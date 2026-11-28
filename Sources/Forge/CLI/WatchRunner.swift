@@ -19,6 +19,8 @@ actor WatchRunner {
   private let onlyWhenRenamed: Bool
   private var running: [UUID: Task<Void, Never>] = [:]
   private var folderIsGone = false
+  /// The folder watched, which its files' folders are read from.
+  private var root: URL?
   private let settings: AppSettings
 
   init(
@@ -36,6 +38,7 @@ actor WatchRunner {
 
   func run(folder: MonitoredFolder) async throws {
     let watcher = MonitoredFolderWatcher()
+    root = folder.url
     memory.remember(folder.url, subfolders: folder.includeSubfolders)
     try await watcher.startWatching(
       folder: folder,
@@ -115,7 +118,8 @@ actor WatchRunner {
     guard !produced.contains(path) else { return }
 
     let preset: RulePreset
-    switch Arrival.of(url, folderPreset: self.preset, presets: others, onlyWhenRenamed: onlyWhenRenamed, renamed: renamed) {
+    switch Arrival.of(url, folderPreset: self.preset, presets: others, onlyWhenRenamed: onlyWhenRenamed, renamed: renamed,
+                       in: root.map { PathWords(file: url, root: $0) } ?? PathWords()) {
     case .leave: return
     case .run(let chosen): preset = chosen
     case .ask(let request):

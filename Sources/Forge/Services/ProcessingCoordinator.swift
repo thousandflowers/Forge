@@ -85,7 +85,8 @@ actor ProcessingCoordinator {
           actions: preset.actions,
           presetName: preset.name,
           backupURL: result.backupURL,
-          isSomethingElse: preset.tools(for: file).contains(where: \.makesSomethingElse) || ProcessingHistory.isSomethingElse(result.outputURL, than: file.fileType) ? true : nil
+          isSomethingElse: preset.tools(for: file).contains(where: \.makesSomethingElse) || ProcessingHistory.isSomethingElse(result.outputURL, than: file.fileType) ? true : nil,
+          folder: preset.folderRun
         )
         // The record is bookkeeping. A conversion whose output is written and
         // whose history could not be saved is a conversion that worked.
@@ -112,7 +113,8 @@ actor ProcessingCoordinator {
           additionalOutputs: nil,
           destinationFolder: destinationURL,
           actions: preset.actions,
-          presetName: preset.name
+          presetName: preset.name,
+          folder: preset.folderRun
         )
         try? await self.persistence.appendHistory(history)
         throw error
@@ -240,7 +242,12 @@ actor ProcessingCoordinator {
       }
     }
     for chain in wanted {
-      var actions = NameTokens.applying(to: chain.actions, from: file.fileName, tools: preset.readsTools, width: widths.count < 2).settlingFormat(of: file.fileType)
+      // The folders first and the name over them: the nearer word wins.
+      // `_800px_1600px` on the file itself is one of each, whatever a folder says.
+      var inherited = preset.inherited
+      if widths.count > 1 { inherited.width = nil }
+      let folders = NameTokens.applying(inherited, to: chain.actions, of: file.fileType)
+      var actions = NameTokens.applying(to: folders, from: file.fileName, tools: preset.readsTools, width: widths.count < 2).settlingFormat(of: file.fileType)
       if actions.tools.contains(.pictures) { actions = try PDFPictures.settled(actions, for: file) }
       if actions.tools.contains(.lighter) {
         preset.onlyIfLighter = true
@@ -856,7 +863,7 @@ actor ProcessingCoordinator {
   }
 
   /// The first name in the `name`, `name 2`, `name 3` sequence that is free.
-  private static func freeURL(_ desired: URL) throws -> URL {
+  static func freeURL(_ desired: URL) throws -> URL {
     let fileManager = FileManager.default
     let folder = desired.deletingLastPathComponent()
     let base = desired.deletingPathExtension().lastPathComponent

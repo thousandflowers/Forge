@@ -73,6 +73,13 @@ struct RulePreset: Identifiable, Codable, Hashable, Sendable {
   /// not part of what comes out. For this run only.
   var isAnswered = false
 
+  /// What the folders the file is in say, from the one dropped or watched
+  /// down. The file's own name still beats it. For this run only.
+  var inherited = NameTokens.Read()
+
+  /// The folder this file was dropped in, for history. For this run only.
+  var folderRun: FolderRun?
+
   init(
     id: UUID = UUID(),
     name: String,
@@ -304,9 +311,19 @@ extension RulePreset {
   /// Whether the file's name carries this preset's trigger word, as `_word`
   /// before the extension.
   func isTriggered(by url: URL) -> Bool {
-    guard let word = nameTrigger?.trimmingCharacters(in: .whitespaces).lowercased(), !word.isEmpty else { return false }
-    let stem = url.deletingPathExtension().lastPathComponent.lowercased()
-    return stem.split(separator: "_").dropFirst().contains(Substring(word))
+    isTriggered(stem: url.deletingPathExtension().lastPathComponent)
+  }
+
+  /// A folder's name has no extension to take off: `clients_web` is called that whole.
+  func isTriggered(stem: String) -> Bool {
+    guard let word = triggerWord else { return false }
+    return stem.lowercased().split(separator: "_").dropFirst().contains(Substring(word))
+  }
+
+  /// Its own word, as a name is compared with it.
+  var triggerWord: String? {
+    guard let word = nameTrigger?.trimmingCharacters(in: .whitespaces).lowercased(), !word.isEmpty else { return nil }
+    return word
   }
 
   /// The stem with the trigger word taken out: `foto_web` becomes `foto`.

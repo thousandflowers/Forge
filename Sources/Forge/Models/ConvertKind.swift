@@ -183,6 +183,14 @@ enum ConvertKind: String, CaseIterable, Codable, Sendable {
     }
   }
 
+  /// Metadata taken out: `PrivacyFilter` knows pictures, films, sound and PDFs.
+  var supportsPrivacy: Bool {
+    switch self {
+    case .image, .video, .audio, .document: return true
+    case .data, .model, .subtitle, .font, .archive: return false
+    }
+  }
+
   /// Words out of the file: OCR for anything with pixels, transcription for
   /// anything with a soundtrack.
   var supportsTextExtraction: Bool {

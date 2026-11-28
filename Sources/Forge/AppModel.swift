@@ -772,7 +772,8 @@ final class AppModel: ObservableObject {
       let path = folder.url.standardizedFileURL.path
       guard folder.isActive, path == parent || (folder.includeSubfolders && parent.hasPrefix(path == "/" ? path : path + "/")) else { return false }
       return Arrival.of(
-        url, folderPreset: presets.first { $0.id == folder.ruleId }, presets: presets, onlyWhenRenamed: folder.onlyWhenRenamed
+        url, folderPreset: presets.first { $0.id == folder.ruleId }, presets: presets, onlyWhenRenamed: folder.onlyWhenRenamed,
+        in: PathWords(file: url, root: folder.url)
       ) != .leave
     }
   }
@@ -842,7 +843,9 @@ final class AppModel: ObservableObject {
       folderPreset: presets.first { $0.id == folder.ruleId },
       presets: presets,
       onlyWhenRenamed: folder.onlyWhenRenamed,
-      renamed: renamed
+      renamed: renamed,
+      // The watched folder and the ones inside it say what a dropped one would.
+      in: PathWords(file: url, root: folder.url)
     )
     guard arrival != .leave, let file = try? ProcessableFile(url: url) else {
       return // nothing asked for, or not something Forge converts

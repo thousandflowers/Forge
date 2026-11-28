@@ -10,23 +10,32 @@ enum Arrival: Equatable {
   case run(RulePreset)
   case ask(AskRequest)
 
+  /// The preset made up for a file whose name, or folder, says what it wants.
+  static let fromItsName = "From its name"
+
   /// - Parameter renamed: whether the file was there under another name. One that
   ///   comes with a tool in its name is only called that.
-  static func of(_ url: URL, folderPreset: RulePreset?, presets: [RulePreset], onlyWhenRenamed: Bool, renamed: Bool = true) -> Arrival {
-    let found = plain(url, folderPreset: folderPreset, presets: presets, onlyWhenRenamed: onlyWhenRenamed, renamed: renamed)
-    guard renamed, !NameTokens.read(url.lastPathComponent).tools.isEmpty else { return found }
+  /// - Parameter folders: the folders it is in, from the one dropped or watched
+  ///   down. What their names say is added under what the file's own name says.
+  static func of(_ url: URL, folderPreset: RulePreset?, presets: [RulePreset], onlyWhenRenamed: Bool, renamed: Bool = true, in folders: PathWords = PathWords()) -> Arrival {
+    let inherited = folders.read(for: UTType(filenameExtension: url.pathExtension), presets: presets)
+    let found = plain(url, folderPreset: folders.preset(for: url, in: presets) ?? folderPreset, presets: presets,
+                      onlyWhenRenamed: onlyWhenRenamed, renamed: renamed, inherits: !inherited.isEmpty)
+    let readsTools = renamed && !NameTokens.read(url.lastPathComponent).tools.isEmpty
     switch found {
     case .leave: return .leave
     case .run(var preset):
-      preset.readsTools = true
+      preset.readsTools = preset.readsTools || readsTools
+      preset.inherited = inherited
       return .run(preset)
     case .ask(var request):
-      request.preset.readsTools = true
+      request.preset.readsTools = request.preset.readsTools || readsTools
+      request.preset.inherited = inherited
       return .ask(request)
     }
   }
 
-  private static func plain(_ url: URL, folderPreset: RulePreset?, presets: [RulePreset], onlyWhenRenamed: Bool, renamed: Bool) -> Arrival {
+  private static func plain(_ url: URL, folderPreset: RulePreset?, presets: [RulePreset], onlyWhenRenamed: Bool, renamed: Bool, inherits: Bool) -> Arrival {
     // A preset's own word first: the user made it up, so it beats Forge's.
     if let called = presets.first(where: { $0.isEnabled && $0.isTriggered(by: url) }) {
       guard called.accepts(url) else { return .leave }
@@ -43,8 +52,9 @@ enum Arrival: Equatable {
     }
     if onlyWhenRenamed, name.isEmpty { return .leave }
     if let folderPreset, folderPreset.accepts(url) { return .run(folderPreset) }
-    // A name that says what it wants needs no preset to say it again.
-    return name.isEmpty ? .leave : .run(RulePreset(name: "From its name", description: "", category: .custom))
+    // A name that says what it wants needs no preset to say it again, and
+    // neither does a folder's.
+    return name.isEmpty && !inherits ? .leave : .run(RulePreset(name: fromItsName, description: "", category: .custom))
   }
 }
 
