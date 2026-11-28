@@ -1,4 +1,5 @@
 import SwiftUI
+import os
 import UniformTypeIdentifiers
 
 /// Single source of truth for the app: presets, monitored folders, history,
@@ -41,6 +42,9 @@ final class AppModel: ObservableObject {
   /// a drop that happened somewhere else, and the Convert screen takes them as
   /// one, adding to what is already there.
   @Published var opened: [URL] = []
+  /// Folders dropped to be converted whole, waiting for their summary to be
+  /// agreed to. The Convert screen shows them one at a time.
+  @Published var droppedFolders: [DroppedFolder] = []
   /// The sidebar section on screen; the View menu's ⌘1…⌘7 set it.
   @Published var section: AppSection? = .process
   /// The preset being written, when the editor is up. It covers the whole
@@ -442,6 +446,17 @@ final class AppModel: ObservableObject {
   /// The originals may have moved, been renamed or been converted in place
   /// since. What is still there is run; what is gone is named rather than
   /// skipped in silence.
+  /// The folder a file was converted as part of, again, as it is now: new
+  /// files and all, and the same summary to agree to first.
+  func rerunFolder(_ entry: ProcessingHistory) {
+    guard let run = entry.folder else { return }
+    guard FileManager.default.fileExists(atPath: run.root.path) else {
+      lastError = "\(run.root.lastPathComponent) is no longer where it was, so it cannot be converted again."
+      return
+    }
+    droppedFolders.append(DroppedFolder(root: run.root, preset: run.presetId.flatMap { id in presets.first { $0.id == id } }))
+  }
+
   func rerun(_ entry: ProcessingHistory) {
     guard let preset = entry.rerunPreset else {
       lastError = "That run was recorded before Forge kept the steps, so it cannot be repeated."
@@ -970,6 +985,35 @@ final class AppModel: ObservableObject {
   }
 
   /// A conversion the Convert screen has been handed rather than dropped.
+  /// A folder dropped whole, and the preset it was dropped on, if it was.
+  struct DroppedFolder: Identifiable, Equatable {
+    let id = UUID()
+    let root: URL
+    let preset: RulePreset?
+  }
+
+  /// Folders put aside to be planned whole; the rest are files.
+  func takeFolders(from urls: [URL], preset: RulePreset? = nil) -> [URL] {
+    let folders = urls.filter(FolderPlan.isFolder)
+    droppedFolders += folders.map { DroppedFolder(root: $0, preset: preset) }
+    return urls.filter { !folders.contains($0) }
+  }
+
+  /// A folder converted whole, its outputs kept out of the watched folders'
+  /// way and its files in History.
+  func convert(_ plan: FolderPlan, presetId: UUID?, shouldContinue: @escaping @Sendable () -> Bool,
+               onFinished: @escaping @Sendable () -> Void) async -> FolderPlan.Outcome {
+    let made = OSAllocatedUnfairLock(initialState: [URL]())
+    let outcome = await plan.run(coordinator: coordinator, limit: settings.maxConcurrentNative, presetId: presetId, shouldContinue: shouldContinue) { event in
+      guard case .finished(_, _, _, let outputs, _) = event else { return }
+      made.withLock { $0 += outputs }
+      onFinished()
+    }
+    made.withLock { $0 }.forEach(remember)
+    await refreshHistory()
+    return outcome
+  }
+
   struct PendingConversion: Equatable {
     let files: [URL]
     let preset: RulePreset

@@ -165,6 +165,11 @@ private struct HistoryRow: View {
       Button("Run Again on the Same File") { model.rerun(entry) }
         .disabled(!FileManager.default.fileExists(atPath: entry.fileURL.path))
 
+      if let folder = entry.folder {
+        Button("Run Again on “\(folder.root.lastPathComponent)”") { model.rerunFolder(entry) }
+          .disabled(!FileManager.default.fileExists(atPath: folder.root.path))
+      }
+
       Divider()
     }
 

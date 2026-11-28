@@ -57,11 +57,7 @@ struct Convert: AsyncParsableCommand {
       // for the answer; a window cannot, and uses whatever is known by then.
       _ = ExternalBridge.pandocFormats
       let saved = try await ForgeCommand.presets()
-      let isFolder = { (path: String) -> Bool in
-        var folder: ObjCBool = false
-        return FileManager.default.fileExists(atPath: path, isDirectory: &folder) && folder.boolValue
-          && (try? URL(fileURLWithPath: path).resourceValues(forKeys: [.isPackageKey]))?.isPackage != true
-      }
+      let isFolder = { FolderPlan.isFolder(URL(fileURLWithPath: $0)) }
       var failed = 0
       let folders = files.filter(isFolder), loose = files.filter { !isFolder($0) }
       if !folders.isEmpty { failed += try await convert(folders: folders, saved: saved) }

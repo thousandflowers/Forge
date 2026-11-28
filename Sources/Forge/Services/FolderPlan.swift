@@ -53,6 +53,13 @@ struct FolderPlan: Sendable {
     return FolderPlan(root: root, output: output, items: items)
   }
 
+  /// A folder to plan, as opposed to a file: a package such as an app is a
+  /// folder on disk and a file to whoever drops it.
+  static func isFolder(_ url: URL) -> Bool {
+    let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+    return values?.isDirectory == true && values?.isPackage != true
+  }
+
   /// Every file to plan, in a steady order. Hidden files are left out, links
   /// are not followed, and a package - an app, a photo library - is one file.
   static func files(in root: URL) throws -> [URL] {
@@ -85,19 +92,32 @@ struct FolderPlan: Sendable {
   }
 
   /// "47 files: 32 images → _800px + _privacy · 12 videos → _privacy · 3 documents copied unchanged"
-  var summary: String { Self.summary(of: items.map { ($0, $0.action == .copy ? Self.copied : nil) }) }
+  var summary: String { Self.summary(of: lines) }
 
   /// The same summary once it has run, with what happened in place of the plan.
   static func summary(of lines: [(item: Item, outcome: String?)]) -> String {
     guard !lines.isEmpty else { return "No files in it." }
-    var groups: [(kind: Noun, what: String, count: Int)] = []
+    let total = lines.count == 1 ? "1 file" : "\(lines.count) files"
+    return total + ": " + groups(of: lines).map(\.text).joined(separator: " · ")
+  }
+
+  /// Files that went, or go, the same way: "32 images → _800px + _privacy".
+  struct Group: Hashable, Sendable {
+    let kind: Noun, what: String
+    var count: Int
+    var text: String { "\(count) \(count == 1 ? kind.one : kind.many) \(what)" }
+  }
+
+  static func groups(of lines: [(item: Item, outcome: String?)]) -> [Group] {
+    var groups: [Group] = []
     for (item, outcome) in lines {
       let what = outcome ?? "→ " + item.words.joined(separator: " + ")
-      if let at = groups.firstIndex(where: { $0.kind == item.kind && $0.what == what }) { groups[at].count += 1 } else { groups.append((item.kind, what, 1)) }
+      if let at = groups.firstIndex(where: { $0.kind == item.kind && $0.what == what }) { groups[at].count += 1 } else { groups.append(Group(kind: item.kind, what: what, count: 1)) }
     }
-    let total = lines.count == 1 ? "1 file" : "\(lines.count) files"
-    return total + ": " + groups.map { "\($0.count) \($0.count == 1 ? $0.kind.one : $0.kind.many) \($0.what)" }.joined(separator: " · ")
+    return groups
   }
+
+  var lines: [(item: Item, outcome: String?)] { items.map { ($0, $0.action == .copy ? Self.copied : nil) } }
 
   var toConvert: Int { items.filter { $0.action != .copy }.count }
 

@@ -96,7 +96,7 @@ struct MCPServer {
 
   private func convert(_ arguments: Object) async throws -> String {
     let paths = try paths(arguments)
-    let folders = paths.filter(Self.isFolder)
+    let folders = paths.filter { FolderPlan.isFolder(URL(fileURLWithPath: $0)) }
     // A folder's names can say it all; a file alone has to be told.
     let asks = ["preset", "to", "do", "maxBytes"].contains { arguments[$0] != nil }
     let preset = asks || folders.count < paths.count ? try await preset(arguments) : nil
@@ -141,12 +141,6 @@ struct MCPServer {
     let outcome = await plan.run(coordinator: coordinator, limit: AppSettings().maxConcurrentNative,
                                  presetId: arguments["preset"] == nil ? nil : preset?.id)
     return [plan.output.path, outcome.summary]
-  }
-
-  private static func isFolder(_ path: String) -> Bool {
-    var folder: ObjCBool = false
-    return FileManager.default.fileExists(atPath: path, isDirectory: &folder) && folder.boolValue
-      && (try? URL(fileURLWithPath: path).resourceValues(forKeys: [.isPackageKey]))?.isPackage != true
   }
 
   private func join(_ arguments: Object) async throws -> String {
