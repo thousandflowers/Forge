@@ -164,12 +164,16 @@ private struct HistoryRow: View {
       // confirmation before anything is replaced.
       Button("Run Again on the Same File") { model.rerun(entry) }
         .disabled(!FileManager.default.fileExists(atPath: entry.fileURL.path))
+    }
 
-      if let folder = entry.folder {
-        Button("Run Again on “\(folder.root.lastPathComponent)”") { model.rerunFolder(entry) }
-          .disabled(!FileManager.default.fileExists(atPath: folder.root.path))
-      }
+    // Outside the check above: a folder run only by its words records no
+    // steps of its own, and is planned again from its folders' names.
+    if let folder = entry.folder {
+      Button("Run Again on “\(folder.root.lastPathComponent)”") { model.rerunFolder(entry) }
+        .disabled(!FileManager.default.fileExists(atPath: folder.root.path))
+    }
 
+    if entry.isRepeatable || entry.folder != nil {
       Divider()
     }
 
