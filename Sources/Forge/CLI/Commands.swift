@@ -19,10 +19,19 @@ struct Convert: AsyncParsableCommand {
           forge convert thesis.pdf --do pages2-5 --out ./out
           forge convert scan.pdf --to txt --ocr-language it-IT --out ./text
           forge convert *.png --to jpeg --overwrite
+          forge convert delivery_10MB_privacy --dry-run
+          forge convert shoot --preset "Web JPEG" --out ~/Desktop
+
+        A folder is converted whole, into "name (Forge)" beside it (or under
+        --out), laid out the same. The words in the names of the folders
+        inside it are read like a file's own: delivery_10MB_privacy makes
+        every picture in it lighter than ten megabytes and takes the
+        metadata out of every file that has any. Files nothing is asked of
+        are copied as they are. A folder is never converted in place.
         """
     )
 
-    @Argument(help: "Files to convert.", completion: .file())
+    @Argument(help: "Files or folders to convert.", completion: .file())
     var files: [String]
 
     @OptionGroup var recipe: RecipeOptions
@@ -34,22 +43,73 @@ struct Convert: AsyncParsableCommand {
     @Flag(name: [.customShort("q"), .long], help: "Only report failures.")
     var quiet = false
 
+    @Flag(name: .customLong("dry-run"), help: "Say what would be done to each folder or file, and do nothing.")
+    var dryRun = false
+
     private static func complain(_ line: String) {
       FileHandle.standardError.write(Data((line + "\n").utf8))
     }
 
     func run() async throws {
       guard !files.isEmpty else { throw ValidationError("No files given.") }
-
-      let (mode, outputURL) = try destination.resolve()
-      var settings = destination.settings
-      if let jobs { settings.maxConcurrentNative = max(1, min(8, jobs)) }
-
       // Asked before the files are looked at: what pandoc reads decides
       // whether an .rst or an .org is a file Forge knows. The tool can wait
       // for the answer; a window cannot, and uses whatever is known by then.
       _ = ExternalBridge.pandocFormats
-      let preset = try recipe.resolve(saved: try await ForgeCommand.presets())
+      let saved = try await ForgeCommand.presets()
+      let isFolder = { (path: String) -> Bool in
+        var folder: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &folder) && folder.boolValue
+          && (try? URL(fileURLWithPath: path).resourceValues(forKeys: [.isPackageKey]))?.isPackage != true
+      }
+      var failed = 0
+      let folders = files.filter(isFolder), loose = files.filter { !isFolder($0) }
+      if !folders.isEmpty { failed += try await convert(folders: folders, saved: saved) }
+      if !loose.isEmpty { failed += try await convert(files: loose, saved: saved) }
+      if failed > 0 { throw ExitCode.failure }
+    }
+
+    private var settings: AppSettings {
+      var settings = destination.settings
+      if let jobs { settings.maxConcurrentNative = max(1, min(8, jobs)) }
+      return settings
+    }
+
+    /// Each folder whole, through the plan the app uses.
+    func convert(folders: [String], saved: [RulePreset]) async throws -> Int {
+      guard !destination.overwrite, !destination.move else {
+        throw ValidationError("A folder is never converted in place: what comes out goes into “name (Forge)” beside it, or under --out. Leave out --overwrite and --move.")
+      }
+      let base = recipe.asksSomething ? try recipe.resolve(saved: saved) : nil
+      let into = destination.out.map { URL(fileURLWithPath: $0) }
+      var failed = 0
+      for path in folders {
+        let plan = try FolderPlan.make(URL(fileURLWithPath: path), preset: base, presets: saved, into: into)
+        if dryRun {
+          print("\(plan.root.path) → \(plan.output.path)")
+          print(plan.summary)
+          continue
+        }
+        guard plan.toConvert > 0 else {
+          Self.complain("failed     \(path): nothing in its name or its folders' names asks for anything. Give --preset or --to, or name it for what it wants, like \(plan.root.lastPathComponent)_privacy")
+          failed += 1
+          continue
+        }
+        if let into { try FileManager.default.createDirectory(at: into, withIntermediateDirectories: true) }
+        let outcome = await plan.run(coordinator: ProcessingCoordinator(settings: settings), limit: settings.maxConcurrentNative,
+                                     presetId: recipe.preset == nil ? nil : base?.id)
+        // stdout is what was made, as it is for files.
+        print(plan.output.path)
+        if !quiet { Self.complain(outcome.summary) }
+        failed += outcome.failed
+      }
+      return failed
+    }
+
+    private func convert(files: [String], saved: [RulePreset]) async throws -> Int {
+      let (mode, outputURL) = try destination.resolve()
+      let settings = settings
+      let preset = try recipe.resolve(saved: saved)
 
       // Each path is taken on its own. One that could not be opened used to
       // stop the whole batch before anything was converted; it is now a
@@ -57,12 +117,6 @@ struct Convert: AsyncParsableCommand {
       var sources: [ProcessableFile] = []
       var turnedAway = 0
       for path in files {
-        var isFolder: ObjCBool = false
-        if FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), isFolder.boolValue {
-          Self.complain("failed     \(path): this is a folder. Give the files in it, for example \(path)/*")
-          turnedAway += 1
-          continue
-        }
         do {
           let file = try ProcessableFile(url: URL(fileURLWithPath: path))
           // The preset says which files it is for; the window only offers it
@@ -79,6 +133,10 @@ struct Convert: AsyncParsableCommand {
         }
       }
       for note in recipe.notes(for: sources) { Self.complain("note       \(note)") }
+      if dryRun {
+        for file in sources { print("\(file.fileName): \(preset.words(for: file))") }
+        return turnedAway
+      }
 
       if let outputURL {
         do {
@@ -109,7 +167,7 @@ struct Convert: AsyncParsableCommand {
       if !quiet {
         Self.complain(Reporter.summary(report))
       }
-      if report.failed > 0 { throw ExitCode.failure }
+      return report.failed
     }
   }
 }

@@ -25,13 +25,13 @@ struct FolderPlan: Sendable {
     /// The folder it comes out in.
     let folder: URL
     let action: Action
-    /// "images", as it is counted in the summary.
-    let kind: String
+    /// "image", "images", as it is counted in the summary.
+    let kind: Noun
     /// What is done to it, as it is written: `web`, `_privacy`.
     let words: [String]
   }
 
-  static let copied = "copied as they are"
+  static let copied = "copied unchanged"
 
   let root: URL
   /// `name (Forge)`, beside the folder dropped.
@@ -72,7 +72,8 @@ struct FolderPlan: Sendable {
   private static func item(_ url: URL, arrival: Arrival, folder: URL) -> Item {
     let isPackage = (try? url.resourceValues(forKeys: [.isPackageKey]))?.isPackage == true
     let file = isPackage ? nil : try? ProcessableFile(url: url)
-    let kind = file.flatMap { ConvertKind(fileType: $0.fileType)?.plural } ?? (isPackage ? "packages" : "other files")
+    let kind = file.flatMap { ConvertKind(fileType: $0.fileType) }.map { Noun(one: $0.title, many: $0.plural) }
+      ?? (isPackage ? Noun(one: "package", many: "packages") : Noun(one: "other file", many: "other files"))
     // A file that asks is not asked here: one question per file of a folder
     // is not a question anybody wants. It is copied, and can be dropped alone.
     guard let file, case .run(let preset) = arrival else { return Item(source: url, folder: folder, action: .copy, kind: kind, words: []) }
@@ -83,19 +84,19 @@ struct FolderPlan: Sendable {
     return Item(source: url, folder: folder, action: .convert(preset), kind: kind, words: named + said)
   }
 
-  /// "47 files: 32 images → _800px + _privacy · 12 videos → _privacy · 3 documents copied as they are"
+  /// "47 files: 32 images → _800px + _privacy · 12 videos → _privacy · 3 documents copied unchanged"
   var summary: String { Self.summary(of: items.map { ($0, $0.action == .copy ? Self.copied : nil) }) }
 
   /// The same summary once it has run, with what happened in place of the plan.
   static func summary(of lines: [(item: Item, outcome: String?)]) -> String {
     guard !lines.isEmpty else { return "No files in it." }
-    var groups: [(key: String, count: Int)] = []
+    var groups: [(kind: Noun, what: String, count: Int)] = []
     for (item, outcome) in lines {
-      let key = item.kind + " " + (outcome ?? "→ " + item.words.joined(separator: " + "))
-      if let at = groups.firstIndex(where: { $0.key == key }) { groups[at].count += 1 } else { groups.append((key, 1)) }
+      let what = outcome ?? "→ " + item.words.joined(separator: " + ")
+      if let at = groups.firstIndex(where: { $0.kind == item.kind && $0.what == what }) { groups[at].count += 1 } else { groups.append((item.kind, what, 1)) }
     }
     let total = lines.count == 1 ? "1 file" : "\(lines.count) files"
-    return total + ": " + groups.map { "\($0.count) \($0.key)" }.joined(separator: " · ")
+    return total + ": " + groups.map { "\($0.count) \($0.count == 1 ? $0.kind.one : $0.kind.many) \($0.what)" }.joined(separator: " · ")
   }
 
   var toConvert: Int { items.filter { $0.action != .copy }.count }
@@ -165,6 +166,11 @@ struct FolderPlan: Sendable {
     func add(_ id: UUID, _ status: ProcessingStatus) { lock.withLock { results[id] = status } }
     var all: [UUID: ProcessingStatus] { lock.withLock { results } }
   }
+}
+
+/// A kind of file, as it is counted.
+struct Noun: Hashable, Sendable {
+  let one: String, many: String
 }
 
 /// Where each folder inside the one dropped comes out: with its words taken

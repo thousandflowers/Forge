@@ -35,7 +35,7 @@ final class FolderPlanTests: BaseTestCase {
     let plan = try FolderPlan.make(root, presets: [])
     XCTAssertEqual(plan.items.map(\.source.lastPathComponent), ["photo.png", "Tool.app"])
     XCTAssertEqual(plan.items.last?.action, .copy, "a package is one file, and Forge does not convert it")
-    XCTAssertEqual(plan.items.last?.kind, "packages")
+    XCTAssertEqual(plan.items.last?.kind.many, "packages")
   }
 
   func testWhatComesOutIsBesideItLaidOutTheSameWithoutTheWords() throws {
@@ -66,7 +66,7 @@ final class FolderPlanTests: BaseTestCase {
     try write("{}", to: root.appendingPathComponent("notes.json"))
 
     let plan = try FolderPlan.make(root, presets: [])
-    XCTAssertEqual(plan.summary, "3 files: 1 images → _50px + _q60 + _privacy · 1 data files copied as they are · 1 images → _100px + _privacy")
+    XCTAssertEqual(plan.summary, "3 files: 1 image → _50px + _q60 + _privacy · 1 data file copied unchanged · 1 image → _100px + _privacy")
 
     let outcome = await plan.run(coordinator: coordinator(), limit: 2)
     XCTAssertEqual(outcome.failed, 0)
@@ -89,10 +89,10 @@ final class FolderPlanTests: BaseTestCase {
     small.name = "Small"
 
     let plan = try FolderPlan.make(root, preset: small, presets: [small])
-    XCTAssertEqual(plan.summary, "2 files: 1 images → Small · 1 data files copied as they are")
+    XCTAssertEqual(plan.summary, "2 files: 1 image → Small · 1 data file copied unchanged")
     let outcome = await plan.run(coordinator: coordinator(), limit: 1, presetId: small.id)
     XCTAssertEqual(contents(of: plan.output), ["a.jpeg", "b.json"])
-    XCTAssertEqual(outcome.summary, "2 files: 1 images → Small · 1 data files copied as they are")
+    XCTAssertEqual(outcome.summary, "2 files: 1 image → Small · 1 data file copied unchanged")
 
     let history = try await store.loadHistory()
     XCTAssertEqual(history.first?.folder, FolderRun(root: root.standardizedFileURL, presetId: small.id), "so the whole folder can be run again")
@@ -113,6 +113,6 @@ final class FolderPlanTests: BaseTestCase {
     try picture(root.appendingPathComponent("a.png"))
     let plan = try FolderPlan.make(root, presets: [])
     XCTAssertEqual(plan.toConvert, 0)
-    XCTAssertEqual(plan.summary, "1 file: 1 images copied as they are")
+    XCTAssertEqual(plan.summary, "1 file: 1 image copied unchanged")
   }
 }
