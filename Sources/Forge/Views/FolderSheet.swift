@@ -19,6 +19,7 @@ struct FolderSheet: View {
   @State private var isRunning = false
   @State private var finished = 0
   private let stopping = OSAllocatedUnfairLock(initialState: false)
+  private static let mostLines = 8
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -31,26 +32,9 @@ struct FolderSheet: View {
 
       Divider()
 
-      ScrollView {
-        VStack(alignment: .leading, spacing: 10) {
-          if let problem {
-            Text(problem).foregroundStyle(.secondary)
-          } else if let plan {
-            ForEach(FolderPlan.groups(of: outcome?.lines ?? plan.lines), id: \.self) { group in
-              Label(group.text, systemImage: icon(for: group))
-            }
-            if isRunning {
-              ProgressView(value: Double(finished), total: Double(max(plan.toConvert, 1)))
-                .padding(.top, 6)
-            }
-          } else {
-            ProgressView().controlSize(.small)
-          }
-        }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-      }
-      .frame(maxHeight: 360)
+      // As tall as what it says. A ScrollView shrank the sheet to a line and
+      // a half; a long list is cut short instead, and says how much is left.
+      groups.fixedSize(horizontal: false, vertical: true)
 
       Divider()
 
@@ -81,6 +65,31 @@ struct FolderSheet: View {
     .translucentSheet()
     .interactiveDismissDisabled(isRunning)
     .task { load() }
+  }
+
+  private var groups: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      if let problem {
+        Text(problem).foregroundStyle(.secondary)
+      } else if let plan {
+        let all = FolderPlan.groups(of: outcome?.lines ?? plan.lines)
+        ForEach(all.prefix(Self.mostLines), id: \.self) { group in
+          Label(group.text, systemImage: icon(for: group))
+        }
+        if all.count > Self.mostLines {
+          let rest = all.dropFirst(Self.mostLines).reduce(0) { $0 + $1.count }
+          Text("and \(rest) more file\(rest == 1 ? "" : "s")").foregroundStyle(.secondary)
+        }
+        if isRunning {
+          ProgressView(value: Double(finished), total: Double(max(plan.toConvert, 1)))
+            .padding(.top, 6)
+        }
+      } else {
+        ProgressView().controlSize(.small)
+      }
+    }
+    .padding(20)
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 
   private var title: String {
