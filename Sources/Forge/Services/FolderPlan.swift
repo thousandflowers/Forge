@@ -41,13 +41,16 @@ struct FolderPlan: Sendable {
   /// - Parameter preset: the one it was dropped on, if it was. What the
   ///   folders and names say is added over it.
   /// - Parameter parent: where `name (Forge)` goes, if not beside it.
-  static func make(_ root: URL, preset: RulePreset? = nil, presets: [RulePreset], into parent: URL? = nil) throws -> FolderPlan {
+  /// - Parameter wordsFrom: the folder whose name the words start from, if
+  ///   above this one: the watched folder a folder was renamed in.
+  static func make(_ root: URL, preset: RulePreset? = nil, presets: [RulePreset], into parent: URL? = nil, wordsFrom top: URL? = nil) throws -> FolderPlan {
     let root = root.absoluteURL.standardizedFileURL
+    let top = top?.absoluteURL.standardizedFileURL ?? root
     let base = PathWords.plain(root.lastPathComponent, presets: presets)
     let output = try ProcessingCoordinator.freeURL((parent ?? root.deletingLastPathComponent()).appendingPathComponent("\(base) (Forge)"))
     var mirror = Mirror(root: root, output: output, presets: presets)
     let items = try files(in: root).map { url in
-      let arrival = Arrival.of(url, folderPreset: preset, presets: presets, onlyWhenRenamed: false, in: PathWords(file: url, root: root))
+      let arrival = Arrival.of(url, folderPreset: preset, presets: presets, onlyWhenRenamed: false, in: PathWords(file: url, root: top))
       return item(url, arrival: arrival, folder: mirror.folder(for: url.deletingLastPathComponent()))
     }
     return FolderPlan(root: root, output: output, items: items)

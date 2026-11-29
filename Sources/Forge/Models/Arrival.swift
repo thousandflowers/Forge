@@ -35,6 +35,32 @@ enum Arrival: Equatable {
     }
   }
 
+  /// Whether a folder that turns up in a watched folder is converted whole, as
+  /// if it had been dropped on Forge: its name says something, and where only
+  /// renames count, it was renamed.
+  static func takesWhole(_ url: URL, presets: [RulePreset], onlyWhenRenamed: Bool, renamed: Bool) -> Bool {
+    guard FolderPlan.isFolder(url), says(folderNamed: url.lastPathComponent, presets: presets) else { return false }
+    return renamed || !onlyWhenRenamed
+  }
+
+  /// `delivery_800px_privacy`, `clients_web`: words at the end of its name.
+  static func says(folderNamed name: String, presets: [RulePreset]) -> Bool {
+    !name.hasPrefix(".") && PathWords.plain(name, presets: presets) != name
+  }
+
+  /// What the watcher asks of a folder as it turns up: whether to wait for it
+  /// whole rather than look inside it. One it passes over is learnt by its
+  /// name, so that giving it words later counts as renaming it.
+  /// ponytail: the presets are the ones there when watching began; a preset
+  /// added since is known to the folder once watching restarts.
+  static func wholeFolders(presets: [RulePreset], memory: RenameMemory?) -> @Sendable (URL) -> Bool {
+    { url in
+      let whole = says(folderNamed: url.lastPathComponent, presets: presets)
+      if !whole { memory?.know(url) }
+      return whole
+    }
+  }
+
   private static func plain(_ url: URL, folderPreset: RulePreset?, presets: [RulePreset], onlyWhenRenamed: Bool, renamed: Bool, inherits: Bool) -> Arrival {
     // A preset's own word first: the user made it up, so it beats Forge's.
     if let called = presets.first(where: { $0.isEnabled && $0.isTriggered(by: url) }) {

@@ -42,6 +42,8 @@ A folder's name works the same way, for every file inside it. Drop `delivery_800
 - Each file takes only what it can do. A PDF in a folder `_mute` is copied as it is, and so is anything Forge does not open.
 - Hidden files and links are left out, and an app or a photo library is copied whole.
 
+It does not have to be dropped. In a watched folder, rename a folder inside it to `delivery_800px_privacy` and the same happens on its own, as it does for a file renamed there.
+
 From the command line, `forge convert delivery_800px_privacy --dry-run` says what would happen without writing anything.
 
 ## Or any other way you like

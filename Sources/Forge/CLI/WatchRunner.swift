@@ -13,6 +13,8 @@ actor WatchRunner {
   /// Files this run has written, so a destination inside the watched folder
   /// does not feed itself.
   private var produced: Set<String> = []
+  /// Folders this run is filling, `name (Forge)`: everything in them is its own.
+  private var producedFolders: Set<String> = []
   /// The other saved presets: a file renamed to carry one's trigger word asks
   /// for that preset, here as in the app.
   private let others: [RulePreset]
@@ -42,7 +44,8 @@ actor WatchRunner {
     memory.remember(folder.url, subfolders: folder.includeSubfolders)
     try await watcher.startWatching(
       folder: folder,
-      onGone: { [weak self] in Task { await self?.folderWentAway() } }
+      onGone: { [weak self] in Task { await self?.folderWentAway() } },
+      takesWhole: Arrival.wholeFolders(presets: others, memory: memory)
     ) { [weak self] url in
       await self?.handle(url)
     }
@@ -82,6 +85,24 @@ actor WatchRunner {
     running[id] = nil
   }
 
+  /// A folder given words here: converted whole into `name (Forge)`, as the
+  /// app does, and as `forge convert` does with a folder.
+  private func convertFolder(_ url: URL) async {
+    let renamed = memory.nameBefore(url) != nil
+    guard Arrival.takesWhole(url, presets: others, onlyWhenRenamed: onlyWhenRenamed, renamed: renamed) else { return }
+    do {
+      let plan = try FolderPlan.make(url, preset: preset, presets: others, into: mode == .overwrite ? nil : destination, wordsFrom: root)
+      guard plan.toConvert > 0 else { return }
+      producedFolders.insert(plan.output.standardizedFileURL.path)
+      let outcome = await plan.run(coordinator: coordinator, limit: settings.maxConcurrentNative)
+      memory.know(plan.output)
+      print(plan.output.path)
+      FileHandle.standardError.write(Data((outcome.summary + "\n").utf8))
+    } catch {
+      FileHandle.standardError.write(Data("failed     \(url.lastPathComponent): \(error.localizedDescription)\n".utf8))
+    }
+  }
+
   /// Given another extension, and to become what it says, where it is.
   private func retype(_ url: URL, _ job: Retype) async {
     do {
@@ -112,6 +133,8 @@ actor WatchRunner {
 
   private func convert(_ url: URL) async {
     let path = url.standardizedFileURL.path
+    guard !producedFolders.contains(where: { path == $0 || path.hasPrefix($0 + "/") }) else { return }
+    if FolderPlan.isFolder(url) { return await convertFolder(url) }
     let before = memory.nameBefore(url)
     if let before, let job = Retype.wanted(of: url, before: before) { return await retype(url, job) }
     let renamed = before != nil
