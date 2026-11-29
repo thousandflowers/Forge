@@ -35,6 +35,15 @@ Choose a folder to watch, and rename a file in it:
 
 Turn on **Only when renamed** and every other file in the folder is left alone, so a whole Desktop can be watched. Your own presets can have a word too: give one the word `web`, and `photo_web.jpg` runs it.
 
+A folder's name works the same way, for every file inside it. Drop `delivery_800px_privacy` on the window, the Dock icon or a preset, and Forge first says what it will do (`32 images → _800px + _privacy · 3 data files copied unchanged`), then writes everything into `delivery (Forge)` beside it, laid out the same, with the words taken out of the folder names. The original is never touched.
+
+- Words add up along the way: a photo in `delivery_privacy/rossi_800px/` gets both.
+- When two say different things, the one nearer the file wins: `photo_q60.jpg` in `clients_q80/` comes out at 60.
+- Each file takes only what it can do. A PDF in a folder `_mute` is copied as it is, and so is anything Forge does not open.
+- Hidden files and links are left out, and an app or a photo library is copied whole.
+
+From the command line, `forge convert delivery_800px_privacy --dry-run` says what would happen without writing anything.
+
 ## Or any other way you like
 
 - **Drop it** on the window, on the Dock icon or on the menu bar.
