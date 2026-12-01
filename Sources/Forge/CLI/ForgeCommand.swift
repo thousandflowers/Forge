@@ -53,7 +53,9 @@ struct DestinationOptions: ParsableArguments {
     case (false, let path?):
       return (move ? .moveTo : .copyTo, URL(fileURLWithPath: path))
     case (false, nil):
-      throw ValidationError("Choose a destination: --out <folder>, or --overwrite to convert in place.")
+      // Nowhere said: beside each original, under a name that is free.
+      guard !move else { throw ValidationError("--move needs somewhere to move to: --out <folder>.") }
+      return (.copyTo, nil)
     }
   }
 

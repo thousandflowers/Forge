@@ -247,7 +247,7 @@ struct PresetEditorView: View {
 
   /// The top bar with files in the maker: back, keep it, or convert once.
   private func conversionBar(_ conversion: EditorConversion) -> some View {
-    let needsFolder = destinationMode != .overwrite && destinationURL == nil
+    let needsFolder = destinationMode == .moveTo && destinationURL == nil
     return ConversionBar(
       title: conversion.title,
       suggestedName: conversion.sources.first.map {

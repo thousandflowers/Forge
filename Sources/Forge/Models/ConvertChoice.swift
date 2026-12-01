@@ -15,7 +15,10 @@ struct ConvertChoice: Equatable {
   var destinationMode: DestinationMode = .copyTo
   var destinationURL: URL?
 
-  var needsDestination: Bool { destinationMode != .overwrite }
+  /// Only a move has to be told where. A copy with nowhere said goes beside
+  /// its original, under a new name; Convert used to stay grey until a folder
+  /// was chosen, which was one more thing to do before the first conversion.
+  var needsDestination: Bool { destinationMode == .moveTo }
   var hasDestination: Bool { !needsDestination || destinationURL != nil }
 
   /// The formats the whole batch comes out as.

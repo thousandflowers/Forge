@@ -316,7 +316,9 @@ struct QuickConvertSheet: View {
     switch choice.destinationMode {
     case .overwrite:
       parts.append(sources.count == 1 ? "replacing the original" : "replacing the originals")
-    case .moveTo, .copyTo:
+    case .copyTo:
+      parts.append(choice.destinationURL.map { "into \($0.lastPathComponent)" } ?? DestinationPicker.beside(sources.count).lowercased())
+    case .moveTo:
       parts.append(choice.destinationURL.map { "into \($0.lastPathComponent)" } ?? "choose a folder")
     }
     return parts.joined(separator: " · ")
