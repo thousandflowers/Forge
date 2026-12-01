@@ -262,9 +262,18 @@ extension Bundle {
     return Self.versionFromExecutablePath() ?? "development build"
   }
 
+  /// Where the program really is, not what was typed to start it: typed as
+  /// `forge` and found on the PATH, the first argument is the word "forge",
+  /// which is a path to nothing, and the version came out as "development
+  /// build" for everybody who installed the command the way the README says.
   static func versionFromExecutablePath() -> String? {
-    guard let executable = CommandLine.arguments.first else { return nil }
-    let resolved = URL(fileURLWithPath: executable).resolvingSymlinksInPath()
+    let executable = Bundle.main.executableURL ?? CommandLine.arguments.first.map { URL(fileURLWithPath: $0) }
+    return executable.flatMap(version(ofBundleHolding:))
+  }
+
+  /// The version of the app an executable is in, through any links to it.
+  static func version(ofBundleHolding executable: URL) -> String? {
+    let resolved = executable.resolvingSymlinksInPath()
     // .../Forge.app/Contents/MacOS/Forge -> .../Forge.app/Contents/Info.plist
     let contents = resolved.deletingLastPathComponent().deletingLastPathComponent()
     let plist = contents.appendingPathComponent("Info.plist")

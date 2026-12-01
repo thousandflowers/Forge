@@ -781,7 +781,7 @@ final class MediaProcessor: FileProcessor, @unchecked Sendable {
     // samples it while the export runs. It has to keep polling through the
     // statuses before `.exporting` too: sampling only while already exporting
     // meant the loop exited immediately and no progress was ever reported.
-    let box = ExportBox(session)
+    let box = ExportRun(session)
     let reporter = Task {
       while !Task.isCancelled {
         switch box.session.status {
@@ -798,11 +798,13 @@ final class MediaProcessor: FileProcessor, @unchecked Sendable {
     defer { reporter.cancel() }
 
     await withTaskCancellationHandler {
-      await box.session.export()
+      await box.export()
     } onCancel: {
-      box.session.cancelExport()
+      box.stop()
     }
 
+    // Stopped before it began, the session has nothing to say for itself.
+    if box.wasStopped, session.status != .completed { throw CancellationError() }
     switch session.status {
     case .completed:
       break
@@ -1223,9 +1225,3 @@ final class MediaProcessor: FileProcessor, @unchecked Sendable {
   }
 }
 
-/// Reading `progress` and calling `cancelExport()` from another task is what
-/// an export session is for, but the class itself predates `Sendable`.
-private final class ExportBox: @unchecked Sendable {
-  let session: AVAssetExportSession
-  init(_ session: AVAssetExportSession) { self.session = session }
-}

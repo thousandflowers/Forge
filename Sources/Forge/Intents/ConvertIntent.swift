@@ -27,7 +27,21 @@ struct ConvertFilesIntent: AppIntent {
   }
 
   func perform() async throws -> some IntentResult & ReturnsValue<[IntentFile]> {
-    let presets = try await PersistenceManager.shared.loadAllPresets()
+    let written = try await Self.convert(
+      files.map { (url: $0.fileURL, name: $0.filename) }, with: presetName, into: destination?.fileURL
+    )
+    return .result(value: written.map { IntentFile(fileURL: $0) })
+  }
+
+  /// What the action does, apart from how Shortcuts hands it its files: so it
+  /// can be run where there is no Shortcuts, which is how it is tested.
+  static func convert(
+    _ files: [(url: URL?, name: String)],
+    with presetName: String,
+    into folder: URL?,
+    persistence: PersistenceManager = .shared
+  ) async throws -> [URL] {
+    let presets = try await persistence.loadAllPresets()
     guard let preset = presets.first(where: {
       $0.name.caseInsensitiveCompare(presetName) == .orderedSame
     }) else {
@@ -35,15 +49,15 @@ struct ConvertFilesIntent: AppIntent {
       throw ConversionIntentError.noSuchPreset(asked: presetName, available: names)
     }
 
-    guard let folder = destination?.fileURL else {
+    guard let folder else {
       throw ConversionIntentError.noDestination
     }
 
     var sources: [ProcessableFile] = []
     var refused: [String] = []
     for file in files {
-      guard let url = file.fileURL, let source = try? ProcessableFile(url: url) else {
-        refused.append(file.filename)
+      guard let url = file.url, let source = try? ProcessableFile(url: url) else {
+        refused.append(file.name)
         continue
       }
       sources.append(source)
@@ -57,7 +71,7 @@ struct ConvertFilesIntent: AppIntent {
     }
 
     let settings = AppSettings.load()
-    let coordinator = ProcessingCoordinator(settings: settings)
+    let coordinator = ProcessingCoordinator(settings: settings, persistence: persistence)
     let collected = OutputCollector()
 
     let report = await Batch.run(
@@ -77,7 +91,7 @@ struct ConvertFilesIntent: AppIntent {
     guard report.failed == 0 else {
       throw ConversionIntentError.someFailed(count: report.failed)
     }
-    return .result(value: collected.files())
+    return collected.all()
   }
 }
 
@@ -116,10 +130,10 @@ private final class OutputCollector: @unchecked Sendable {
     lock.unlock()
   }
 
-  func files() -> [IntentFile] {
+  func all() -> [URL] {
     lock.lock()
     defer { lock.unlock() }
-    return urls.map { IntentFile(fileURL: $0) }
+    return urls
   }
 }
 

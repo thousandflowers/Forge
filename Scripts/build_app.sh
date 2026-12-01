@@ -14,8 +14,20 @@ VERSION="$(./Scripts/version.sh)"
 APP="build/Forge.app"
 CONTENTS="$APP/Contents"
 
+# What Shortcuts lists is not found by looking at the app: it is read from a
+# folder in it, Metadata.appintents, which Xcode writes and SwiftPM does not.
+# Without it the Convert Files action was in the code and nowhere else. Two
+# things make it here: the compiler is asked to write down the constants of
+# everything that is an intent (the protocols it looks for are Xcode's own
+# list), and Apple's processor turns those into the folder, further down.
+INTENT_FLAGS=(
+  -Xswiftc -emit-const-values
+  -Xswiftc -Xfrontend -Xswiftc -const-gather-protocols-file
+  -Xswiftc -Xfrontend -Xswiftc "$PWD/Resources/intents/protocols.json"
+)
+
 echo "==> Building Forge $VERSION (arm64 + x86_64)"
-swift build -c release --arch arm64 --arch x86_64
+swift build -c release --arch arm64 --arch x86_64 "${INTENT_FLAGS[@]}"
 # Asked, not assumed: the universal build moved from .build/apple to .build/out
 # between toolchains, and copying from the old path shipped a stale binary
 # left there by an earlier build without a word.
@@ -100,6 +112,28 @@ cat > "$CONTENTS/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
+
+echo "==> Describing the Shortcuts action"
+WORK="$(mktemp -d)"
+# Beside the objects of the build just made, not of a debug build or the tests
+# that share the folder: .build/out/Products/Release -> .build/out.
+find "$(dirname "$(dirname "$BIN_DIR")")" -name '*.swiftconstvalues' -path '*/Forge.build/Release/*' -path '*arm64*' > "$WORK/constvals.list"
+find "$PWD/Sources/Forge" -name '*.swift' > "$WORK/sources.list"
+[ -s "$WORK/constvals.list" ] || { echo "The compiler wrote no constants: Shortcuts would not list the action." >&2; exit 1; }
+xcrun appintentsmetadataprocessor \
+  --output "$CONTENTS/Resources" \
+  --toolchain-dir "$(dirname "$(dirname "$(dirname "$(xcrun --find swiftc)")")")" \
+  --module-name Forge \
+  --sdk-root "$(xcrun --show-sdk-path)" \
+  --xcode-version "$(xcodebuild -version | awk '/Build version/ {print $3}')" \
+  --platform-family macOS \
+  --deployment-target 13.0 \
+  --target-triple arm64-apple-macos13.0 \
+  --source-file-list "$WORK/sources.list" \
+  --swift-const-vals-list "$WORK/constvals.list" \
+  --force --no-app-shortcuts-localization 2>/dev/null
+grep -q ConvertFilesIntent "$CONTENTS/Resources/Metadata.appintents/extract.actionsdata" \
+  || { echo "Metadata.appintents does not name the Convert Files action." >&2; exit 1; }
 
 echo "==> Signing"
 # Ad-hoc unless a real identity is provided, so the bundle is at least sealed.

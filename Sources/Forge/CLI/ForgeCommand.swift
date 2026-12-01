@@ -1,5 +1,6 @@
 import ArgumentParser
 import Foundation
+import os
 import UniformTypeIdentifiers
 
 /// The `forge` command line tool.
@@ -303,7 +304,10 @@ enum CLI {
     let stops = [SIGINT, SIGTERM].map { number -> DispatchSourceSignal in
       signal(number, SIG_IGN)
       let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
-      source.setEventHandler { work.cancel() }
+      source.setEventHandler {
+        stoppedBy.withLock { $0 = number }
+        work.cancel()
+      }
       source.resume()
       return source
     }
@@ -322,8 +326,12 @@ enum CLI {
     }
   }
 
-  /// What a shell reports for a command stopped with Ctrl-C: 128 + SIGINT.
-  static let interruptedStatus: Int32 = 128 + SIGINT
+  /// What a shell reports for a command that was stopped: 128 and the signal
+  /// that stopped it. Ctrl-C is 130; `kill` is 143, and was reported as 130
+  /// too, so a script could not tell which it had been.
+  static var interruptedStatus: Int32 { status(stoppedBy: stoppedBy.withLock { $0 }) }
+  static func status(stoppedBy signal: Int32) -> Int32 { 128 + signal }
+  private static let stoppedBy = OSAllocatedUnfairLock<Int32>(initialState: SIGINT)
 }
 
 extension Codec: ExpressibleByArgument {}

@@ -43,6 +43,27 @@ final class BundleTests: XCTestCase {
     }
   }
 
+  /// `forge`, installed as a link somewhere on the PATH, is still the app it
+  /// points into, and says that app's version.
+  func test_aLinkToTheToolSaysTheAppsVersion() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("forge-tests-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let contents = root.appendingPathComponent("Forge.app/Contents")
+    try FileManager.default.createDirectory(at: contents.appendingPathComponent("MacOS"), withIntermediateDirectories: true)
+    let executable = contents.appendingPathComponent("MacOS/Forge")
+    FileManager.default.createFile(atPath: executable.path, contents: Data())
+    try PropertyListSerialization.data(fromPropertyList: ["CFBundleShortVersionString": "9.8.7"], format: .xml, options: 0)
+      .write(to: contents.appendingPathComponent("Info.plist"))
+    let bin = root.appendingPathComponent("bin")
+    try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+    let link = bin.appendingPathComponent("forge")
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: executable)
+
+    XCTAssertEqual(Bundle.version(ofBundleHolding: link), "9.8.7")
+    XCTAssertEqual(Bundle.version(ofBundleHolding: executable), "9.8.7")
+    XCTAssertNil(Bundle.version(ofBundleHolding: bin.appendingPathComponent("nothing")))
+  }
+
   /// The one library compiled in is named, from the version the package asks for.
   func test_theLibraryCompiledInIsInTheNotices() throws {
     let package = try text("Package.swift")

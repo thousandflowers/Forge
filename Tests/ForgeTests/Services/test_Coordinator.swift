@@ -41,6 +41,49 @@ final class CoordinatorTests: BaseTestCase {
     XCTAssertTrue(exists(source), "the source must survive a cancel")
   }
 
+  /// An export session started after it was cancelled raises an exception
+  /// that closes the program. Stop pressed in the instant a film began did
+  /// that. Stopped first, the export is not begun, and nothing is raised.
+  func test_anExportStoppedBeforeItBegins_isNotBegun() async throws {
+    let source = try await Fixture.video(at: path("clip.mp4"), seconds: 1)
+    let session = try XCTUnwrap(AVAssetExportSession(asset: AVURLAsset(url: source), presetName: AVAssetExportPresetPassthrough))
+    session.outputURL = path("out.mov")
+    session.outputFileType = .mov
+    let run = ExportRun(session)
+
+    run.stop()
+    await run.export()
+
+    XCTAssertTrue(run.wasStopped)
+    XCTAssertEqual(session.status, .unknown, "it was begun all the same")
+    XCTAssertFalse(exists(path("out.mov")))
+  }
+
+  /// And stopped at every moment around its beginning, it ends one way or the
+  /// other and Forge is still here. A crash ends the test run, which is how
+  /// this fails.
+  func test_stoppingAFilmAtAnyMoment_neverClosesForge() async throws {
+    let source = try await Fixture.video(at: path("clip.mp4"), seconds: 2, size: CGSize(width: 640, height: 360))
+    let destination = try folder("out")
+    for delay in stride(from: UInt64(0), through: 60_000_000, by: 3_000_000) {
+      let coordinator = coordinator()
+      let work = Task {
+        try await coordinator.processFile(
+          try ProcessableFile(url: source),
+          with: .make(format: .mov, category: .video),
+          destinationMode: .copyTo,
+          destinationURL: destination
+        ) { _ in }
+      }
+      try await Task.sleep(nanoseconds: delay)
+      work.cancel()
+      await coordinator.cancelAll()
+      _ = try? await work.value
+    }
+    XCTAssertTrue(exists(source))
+    XCTAssertTrue(contents(of: destination).allSatisfy { !$0.hasPrefix(".forge-") }, "\(contents(of: destination))")
+  }
+
   /// Overwrite replaces the file it was handed. Another file that happens to
   /// hold the converted name is not part of that promise: it used to be
   /// replaced without a word, and without a backup, since the backup is taken

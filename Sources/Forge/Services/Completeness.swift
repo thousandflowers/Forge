@@ -41,6 +41,8 @@ enum Completeness {
   /// end of its own.
   private static func jpeg(_ url: URL) -> String? {
     guard let bytes = try? Data(contentsOf: url, options: .mappedIfSafe), bytes.count > 4 else { return nil }
+    // Something that does not begin as a JPEG is not one that was cut short.
+    guard bytes.starts(with: [0xFF, 0xD8]) else { return nil }
     guard let scan = lastMarker(0xDA, in: bytes) else { return nil }
     return lastMarker(0xD9, in: bytes, after: scan) == nil ? "the picture stops before its end" : nil
   }
@@ -59,6 +61,11 @@ enum Completeness {
     guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
     defer { try? handle.close() }
     guard let size = try? handle.seekToEnd(), size > 12 else { return nil }
+    // Noise with .png on the end was told it was "incomplete" and to wait for
+    // the rest of it to arrive. It is not a PNG at all, and whoever opens it
+    // says so.
+    try? handle.seek(toOffset: 0)
+    guard (try? handle.read(upToCount: 4)) == Data([0x89, 0x50, 0x4E, 0x47]) else { return nil }
     try? handle.seek(toOffset: size - min(size, 64))
     let tail = handle.readDataToEndOfFile()
     return tail.range(of: Data("IEND".utf8)) == nil ? "the picture stops before its end" : nil

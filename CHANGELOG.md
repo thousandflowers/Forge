@@ -12,7 +12,10 @@ the commits; this is what somebody using it would notice.
   and deleted the original. An original is now deleted only after everything
   that replaces it is there, not empty and whole; room is checked before
   writing; and a full disk, a read-only folder and a name too long each say
-  what they are.
+  what they are. No conversion is turned down for the size of its original:
+  whether a file fits is found out by writing it.
+- **Stop could close Forge.** Pressed in the instant a film began, it made
+  macOS end the program.
 - **A recording could be sent to Apple.** Transcription asked for on-device
   recognition only where the language had a model on the Mac, and used
   Apple's servers otherwise. It now only ever runs on the Mac, and a language
@@ -22,9 +25,19 @@ the commits; this is what somebody using it would notice.
   network.
 - A file name at the 255-character limit is shortened instead of refused.
 - Blender on an Intel Mac was offered as 5.3.0; it is 4.5.9.
+- `forge --version` said "development build" when the command was a link on
+  the PATH, which is how the README and Homebrew install it.
+- What `forge` left behind when it was killed is taken away by the next
+  Forge to start work. Only the app did that, at launch.
+- `forge` stopped with `kill` exits 143, not Ctrl-C's 130.
+- Noise with `.png` on the end is told it is not a picture, not that it is
+  "incomplete" and to wait for the rest.
 
 ### Added
 
+- **Shortcuts lists the Convert Files action.** It was written in 0.2.0 and
+  never appeared: Shortcuts reads an action from a folder in the app that
+  the build did not make. It does now.
 - **A folder is converted whole.** Drop `delivery_800px_privacy` on the
   window, the Dock or a preset, or rename a folder in a watched folder, and
   every file inside takes the words in the names above it. `forge convert`
