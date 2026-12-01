@@ -91,7 +91,14 @@ PLIST
 
 echo "==> Signing"
 # Ad-hoc unless a real identity is provided, so the bundle is at least sealed.
-codesign --force --deep --sign "${CODESIGN_IDENTITY:--}" "$APP"
+# With a Developer ID it is signed the way the notary asks: hardened runtime
+# and a timestamp. Forge needs no entitlement for that - it loads no code of
+# anybody else's, and the tools it runs are processes of their own.
+if [ -n "${CODESIGN_IDENTITY:-}" ] && [ "$CODESIGN_IDENTITY" != "-" ]; then
+  codesign --force --deep --options runtime --timestamp --sign "$CODESIGN_IDENTITY" "$APP"
+else
+  codesign --force --deep --sign - "$APP"
+fi
 
 echo "==> Verifying"
 lipo -archs "$CONTENTS/MacOS/Forge"

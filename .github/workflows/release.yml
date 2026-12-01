@@ -11,6 +11,10 @@ jobs:
   release:
     runs-on: macos-26
     timeout-minutes: 60
+    env:
+      # False today: there is no Developer ID yet, and nothing below that
+      # needs one runs.
+      HAS_DEVELOPER_ID: ${{ secrets.DEVELOPER_ID_P12 != '' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,17 +30,52 @@ jobs:
       - name: Test
         run: swift test
 
+      # Signing and notarization, ready and not switched on. These steps run
+      # only once the repository has a DEVELOPER_ID_P12 secret; until then the
+      # release is ad-hoc signed, as it has always been. docs/NOTARIZATION.md
+      # lists the five secrets.
+      - name: Import the Developer ID certificate
+        if: env.HAS_DEVELOPER_ID == 'true'
+        env:
+          DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/forge-signing.keychain-db"
+          PASSWORD="$(uuidgen)"
+          echo "$DEVELOPER_ID_P12" | base64 --decode > "$RUNNER_TEMP/developer-id.p12"
+          security create-keychain -p "$PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/developer-id.p12" -k "$KEYCHAIN" -P "$DEVELOPER_ID_P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -k "$PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/developer-id.p12"
+          IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN" | awk -F'"' '/Developer ID Application/ {print $2; exit}')"
+          test -n "$IDENTITY"
+          echo "CODESIGN_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+
       - name: Build the app
         run: ./Scripts/build_app.sh
 
       - name: Package the DMG
         run: ./Scripts/make_dmg.sh
 
+      - name: Notarize the DMG
+        if: env.HAS_DEVELOPER_ID == 'true'
+        env:
+          NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
+          NOTARY_TEAM_ID: ${{ secrets.NOTARY_TEAM_ID }}
+          NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
+        run: ./Scripts/notarize.sh
+
       - name: Verify the DMG really contains a launchable app
         run: |
           VERSION="$(./Scripts/version.sh)"
           hdiutil attach "build/Forge-$VERSION.dmg" -nobrowse -readonly -mountpoint /tmp/forge
           test -f "/tmp/forge/Forge.app/Contents/MacOS/Forge"
+          test -f "/tmp/forge/Open Me First.txt"
+          test -L "/tmp/forge/Applications"
+          test -f "/tmp/forge/.background/background.tiff"
           lipo -archs /tmp/forge/Forge.app/Contents/MacOS/Forge
           plutil -p /tmp/forge/Forge.app/Contents/Info.plist
           hdiutil detach /tmp/forge
