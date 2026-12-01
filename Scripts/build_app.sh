@@ -84,6 +84,18 @@ cat > "$CONTENTS/Info.plist" <<PLIST
   </array>
   <key>NSSpeechRecognitionUsageDescription</key>
   <string>Forge uses speech recognition on this Mac to turn recordings into text. Nothing is uploaded.</string>
+  <!-- What macOS shows when it asks about a folder. Without these it asks
+       all the same, and says only that Forge "would like to access files". -->
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>Forge reads the files you ask it to convert on your Desktop, and writes the converted ones there. Nothing leaves your Mac.</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>Forge reads the files you ask it to convert in Documents, and writes the converted ones there. Nothing leaves your Mac.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>Forge reads the files you ask it to convert in Downloads, and writes the converted ones there. Nothing leaves your Mac.</string>
+  <key>NSRemovableVolumesUsageDescription</key>
+  <string>Forge reads the files you ask it to convert on a disk you plugged in, and writes the converted ones where you say.</string>
+  <key>NSNetworkVolumesUsageDescription</key>
+  <string>Forge reads the files you ask it to convert on a network disk, and writes the converted ones where you say.</string>
   $ICON_ENTRY
 </dict>
 </plist>

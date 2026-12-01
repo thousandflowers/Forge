@@ -222,4 +222,4 @@ SwiftUI  ──▶  ProcessingCoordinator  ──▶  one processor for each kin
 
 Fork, branch, keep `swift test` green, open a pull request.
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). What is somebody else's, in the app and among the tools it can fetch, is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
