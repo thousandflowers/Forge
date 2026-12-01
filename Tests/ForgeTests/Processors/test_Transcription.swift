@@ -29,6 +29,46 @@ final class TranscriptionTests: BaseTestCase {
     }
   }
 
+  // MARK: - Never off the Mac
+
+  /// The framework's own default is to send a recording to Apple when the
+  /// language has no model here. Forge asked for on-device "where it could",
+  /// which is the same thing said politely.
+  func test_aRequestNeverLeavesTheMac() {
+    XCTAssertTrue(Transcription.request(for: path("talk.m4a")).requiresOnDeviceRecognition)
+  }
+
+  func test_theLanguagesOnThisMacAreAmongTheOnesThereAre() {
+    let all = Set(Transcription.supportedLocales.map { $0.replacingOccurrences(of: "_", with: "-") })
+    XCTAssertTrue(Set(Transcription.onDeviceLocales).isSubset(of: all))
+  }
+
+  /// A language that would have to go to a server is refused before anything
+  /// is asked or sent, with where to get it.
+  func test_aLanguageNotOnThisMacIsRefusedWithWhereToGetIt() async throws {
+    let here = Set(Transcription.onDeviceLocales)
+    let away = Transcription.supportedLocales
+      .map { $0.replacingOccurrences(of: "_", with: "-") }
+      .first { !here.contains($0) }
+    let locale = try XCTUnwrap(away.map { $0 }, "every language is on this Mac; nothing to refuse")
+    let source = try Fixture.audio(at: path("tone.wav"), seconds: 1)
+
+    do {
+      _ = try await Transcription.text(of: source, locale: locale) { _ in }
+      XCTFail("\(locale) has no model on this Mac and was transcribed all the same")
+    } catch {
+      let said = error.localizedDescription
+      XCTAssertTrue(said.contains("Dictation"), said)
+      XCTAssertTrue(said.contains("does not send"), said)
+    }
+  }
+
+  func test_theRefusalNamesTheLanguageAsPeopleDo() {
+    let said = Transcription.refusal(for: Locale(identifier: "de-DE")).localizedDescription
+    let name = Locale.current.localizedString(forIdentifier: "de-DE") ?? "de-DE"
+    XCTAssertTrue(said.contains(name), said)
+  }
+
   /// The pipeline itself is not exercised here. Recognition is permission
   /// gated and slow - ninety seconds on a recording with no words in it - so
   /// running it in the suite would trade a great deal of time for very little.

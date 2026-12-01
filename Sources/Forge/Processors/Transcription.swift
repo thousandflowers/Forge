@@ -5,8 +5,11 @@ import Speech
 /// Turns a recording into text, on device.
 ///
 /// The Speech framework asks for permission the first time, and refuses to run
-/// without it. It also declines to work off-device here on purpose: a file the
-/// user asked Forge to convert should not be uploaded to anyone.
+/// without it. It is also only ever asked to work on this Mac: a file the user
+/// asked Forge to convert is not uploaded to anyone. A language whose model is
+/// not on the Mac is refused, with where to get it, and is never sent to
+/// Apple's servers instead - which is what the framework does unless told not
+/// to, and what Forge did until 0.3.2 for every language but the Mac's own.
 enum Transcription {
 
   /// Locales the recogniser offers, as BCP-47 tags.
@@ -14,10 +17,52 @@ enum Transcription {
     SFSpeechRecognizer.supportedLocales().map(\.identifier).sorted()
   }
 
-  /// The same, as people call them.
+  /// The same, as people call them, the ones this Mac can do first: a
+  /// language whose model is not here is listed, and says so, because choosing
+  /// it is how somebody finds out where to get it.
   static let languages: [(tag: String, name: String)] = supportedLocales
-    .map { ($0.replacingOccurrences(of: "_", with: "-"), Locale.current.localizedString(forIdentifier: $0) ?? $0) }
-    .sorted { $0.1.localizedStandardCompare($1.1) == .orderedAscending }
+    .map { identifier -> (tag: String, name: String, isHere: Bool) in
+      let tag = identifier.replacingOccurrences(of: "_", with: "-")
+      let name = Locale.current.localizedString(forIdentifier: identifier) ?? identifier
+      let isHere = onDeviceLocales.contains(tag)
+      return (tag, isHere ? name : "\(name) (not on this Mac)", isHere)
+    }
+    .sorted { ($0.isHere ? 0 : 1, $0.name) < ($1.isHere ? 0 : 1, $1.name) }
+    .map { ($0.tag, $0.name) }
+
+  /// The locales whose model is on this Mac, and so the only ones Forge will
+  /// transcribe. Asked once: it means making a recogniser for each.
+  static let onDeviceLocales: [String] = SFSpeechRecognizer.supportedLocales()
+    .filter(isOnDevice)
+    .map { $0.identifier.replacingOccurrences(of: "_", with: "-") }
+    .sorted()
+
+  static func isOnDevice(_ locale: Locale) -> Bool {
+    SFSpeechRecognizer(locale: locale)?.supportsOnDeviceRecognition ?? false
+  }
+
+  /// What to say about a language that would have to leave the Mac.
+  static func refusal(for locale: Locale) -> ProcessingError {
+    let name = Locale.current.localizedString(forIdentifier: locale.identifier) ?? locale.identifier
+    return .validationFailed(
+      message: "Speech recognition for \(name) is not on this Mac, and Forge does not send recordings anywhere. "
+        + "To add it, open System Settings, Keyboard, Dictation: turn Dictation on and add \(name) under Languages. "
+        + "macOS downloads it, and then this works. Not every language can be downloaded."
+    )
+  }
+
+  /// The request for a recording, which never leaves the Mac. The one place a
+  /// request is made, so there is one line to get right.
+  static func request(for url: URL) -> SFSpeechURLRecognitionRequest {
+    let request = SFSpeechURLRecognitionRequest(url: url)
+    request.shouldReportPartialResults = false
+    // Where a sentence ends is where a subtitle wants to.
+    request.addsPunctuation = true
+    // Always, and not "where it can": left false, the framework sends the
+    // recording to Apple when the language has no model here.
+    request.requiresOnDeviceRecognition = true
+    return request
+  }
 
   static func supports(_ locale: String) -> Bool {
     supportedLocales.contains { $0.caseInsensitiveCompare(locale) == .orderedSame }
@@ -78,6 +123,11 @@ enum Transcription {
       )
     }
 
+    // And whether it can be done here, before asking for permission: a
+    // language that would have to go to a server is not asked about at all.
+    let chosen = locale.map(Locale.init(identifier:)) ?? Locale.current
+    if SFSpeechRecognizer(locale: chosen) != nil, !isOnDevice(chosen) { throw refusal(for: chosen) }
+
     switch await authorize() {
     case .authorized:
       break
@@ -115,13 +165,10 @@ enum Transcription {
       throw ProcessingError.conversionFailed(reason: "Speech recognition for \(chosen.identifier) is not available right now.")
     }
 
-    let request = SFSpeechURLRecognitionRequest(url: url)
-    request.shouldReportPartialResults = false
-    // Where a sentence ends is where a subtitle wants to.
-    request.addsPunctuation = true
-    // Keep the recording on the machine. A conversion is not a reason to send
-    // someone's audio to a server.
-    request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
+    // Asked again of the recogniser that will do the work: the model can be
+    // removed between the question and now.
+    guard recognizer.supportsOnDeviceRecognition else { throw refusal(for: chosen) }
+    let request = Self.request(for: url)
 
     let gate = ResultGate()
 

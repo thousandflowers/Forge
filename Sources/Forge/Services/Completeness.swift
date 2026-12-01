@@ -93,9 +93,7 @@ enum Completeness {
   private static func probed(_ url: URL) -> String? {
     guard let ffprobe = ExternalTools.locate("ffprobe") else { return nil }
     func ask(_ arguments: [String]) -> String {
-      let process = Process()
-      process.executableURL = ffprobe
-      process.arguments = ["-v", "error"] + arguments + ["-of", "csv=p=0", url.path]
+      let process = ExternalTools.process(for: ffprobe, ["-v", "error"] + arguments + ["-of", "csv=p=0", url.path])
       let said = Pipe()
       process.standardOutput = said
       process.standardError = FileHandle.nullDevice

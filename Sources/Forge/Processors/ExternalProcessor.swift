@@ -684,9 +684,7 @@ enum ExternalBridge {
         return String(fields[1])
       })
     }
-    let process = Process()
-    process.executableURL = tool
-    process.arguments = [argument]
+    let process = ExternalTools.process(for: tool, [argument])
     let pipe = Pipe()
     process.standardOutput = pipe
     process.standardError = FileHandle.nullDevice

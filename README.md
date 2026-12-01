@@ -121,6 +121,17 @@ A photograph carries where it was taken, and a PDF carries who wrote it. Forge c
 
 Forge can also suggest faces and names to cover up. It misses things, so every box starts unticked and nothing is covered until you say so. It is help, not anonymization.
 
+## What goes over the network
+
+Two things, and neither is a file of yours:
+
+- Opening the **Store** fetches the list of presets from this repository on GitHub.
+- Pressing **Download** on a tool fetches that tool from whoever makes it.
+
+That is all. There is no account, no analytics, no crash reporting and no update check.
+
+A recording is turned into text only in a language whose model is on your Mac. A language that would have to go to Apple's servers is refused, and Forge says where to add it: System Settings, Keyboard, Dictation. The tools Forge runs (ffmpeg, pandoc, LibreOffice and the rest) are run with no access to the network, so a document that names a picture on somebody's server is converted without asking that server for it.
+
 ## Install
 
 Take the `.dmg` from [Releases](https://github.com/thousandflowers/Forge/releases/latest), open it, and drag Forge to Applications. It runs on Apple silicon and Intel, on macOS 13 Ventura or later.
