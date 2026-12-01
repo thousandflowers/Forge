@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: What Forge does and how
+    url: https://github.com/thousandflowers/Forge#readme
+    about: The README, with every word a file's name can carry.

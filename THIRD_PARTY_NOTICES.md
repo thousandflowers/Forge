@@ -48,6 +48,11 @@ your `PATH`), and uses the ones above when it finds them, along with
 (MIT) for web fonts. Those are run as they are: Forge does not check their
 version or their fingerprint, because they are yours.
 
+## Pictures
+
+The photograph of a harbour in the README's animation is by Tyler Wanlass,
+from Unsplash, under the Unsplash licence.
+
 ## The website
 
 The site's typefaces are under the SIL Open Font License; the text is in

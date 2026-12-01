@@ -1,0 +1,47 @@
+name: Something broke
+description: A conversion failed, came out wrong, or Forge did something it should not have.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you got. The exact message Forge showed, if there was one.
+    validations:
+      required: true
+  - type: input
+    id: conversion
+    attributes:
+      label: From what to what
+      description: The kind of file and what it was meant to become, and how you asked (a name, a preset, the window, the command line).
+      placeholder: "holiday.heic renamed holiday_2MB.jpg in a watched folder"
+    validations:
+      required: true
+  - type: input
+    id: forge
+    attributes:
+      label: Forge version
+      description: Forge menu, About Forge. Or `forge --version`.
+      placeholder: "0.3.2"
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: macOS version and Mac
+      placeholder: "macOS 15.2, MacBook Air M2"
+    validations:
+      required: true
+  - type: textarea
+    id: tools
+    attributes:
+      label: Tools
+      description: If the conversion used a tool (ffmpeg, pandoc, LibreOffice and so on), which one, and whether Forge downloaded it or you had it already. The Store's Tools shelf says.
+  - type: checkboxes
+    id: file
+    attributes:
+      label: The file
+      description: A file that shows the problem is the fastest way to a fix. Attach one only if nothing in it is private.
+      options:
+        - label: I attached a file that shows it, and it holds nothing private
+        - label: I cannot share the file

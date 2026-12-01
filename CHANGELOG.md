@@ -1,0 +1,137 @@
+# Changelog
+
+What changed in each release of Forge, newest first. The full history is in
+the commits; this is what somebody using it would notice.
+
+## 0.3.2 - not released yet
+
+### Fixed
+
+- **An original could be lost on a full disk.** Moving a picture onto a disk
+  without room for it wrote an empty or cut-short file, reported it converted,
+  and deleted the original. An original is now deleted only after everything
+  that replaces it is there, not empty and whole; room is checked before
+  writing; and a full disk, a read-only folder and a name too long each say
+  what they are.
+- **A recording could be sent to Apple.** Transcription asked for on-device
+  recognition only where the language had a model on the Mac, and used
+  Apple's servers otherwise. It now only ever runs on the Mac, and a language
+  whose model is missing is refused, with where to add it.
+- **A tool could fetch what a document linked to.** Every tool Forge runs
+  (ffmpeg, pandoc, LibreOffice and the rest) now runs with no access to the
+  network.
+- A file name at the 255-character limit is shortened instead of refused.
+- Blender on an Intel Mac was offered as 5.3.0; it is 4.5.9.
+
+### Added
+
+- **A folder is converted whole.** Drop `delivery_800px_privacy` on the
+  window, the Dock or a preset, or rename a folder in a watched folder, and
+  every file inside takes the words in the names above it. `forge convert`
+  and the MCP server take a folder too, and `--dry-run` says what would happen.
+- The disk image opens on an arrow to Applications and a file called
+  "Open Me First", with what to do when macOS stops the first launch.
+- macOS says why Forge wants a folder when it asks about Desktop, Documents,
+  Downloads, a plugged-in disk or a network disk.
+- `THIRD_PARTY_NOTICES.md`, with the licence of everything that is not Forge's.
+
+### Changed
+
+- The README, the site and the Capabilities screen say what Forge does today:
+  no drop on the menu bar icon itself, no Shortcuts action yet, starter
+  presets rather than other people's, and WebP without JPEG XL.
+- The disk image's volume is called "Forge", without the version.
+
+## 0.3.1 - 2026-11-26
+
+### Fixed
+
+- A file renamed in the Finder is converted at once. A file that another
+  program was only reading was waited for as though it were still being
+  written, for up to five minutes.
+
+## 0.3.0 - 2026-11-25
+
+### Added
+
+- **A welcome.** The first launch makes a folder of real files in the Finder
+  and walks through renaming one, with sound.
+- **The notch.** On a Mac that has one, a dragged file opens it, the menu of
+  what the file can become comes out of it, and it says what Forge is doing.
+- **Twenty-seven more words**, from `_scan` and `_voice` to `_askpassword`
+  and `_tables`. Everything Forge does to a file is in the Convert window too,
+  and is a preset that is ready.
+- **Tools without Homebrew.** ffmpeg, pandoc, WebP, LibreOffice, calibre,
+  DuckDB, Blender and Typst are downloaded from whoever makes them and checked
+  against a fingerprint.
+- Fifty more formats read and written by Forge itself. Office files are drawn
+  the way macOS draws them; Adobe, CAD and other 3D files are opened.
+- One Store, for presets and tools, and Settings in a window of its own.
+- The menu bar keeps what was made last.
+
+### Fixed
+
+- A damaged file is refused instead of closing Forge.
+- No saving is claimed for what is not the same file in another form.
+
+## 0.2.2 - 2026-11-23
+
+### Added
+
+- A tool a file needs can be installed from where the need is, and what an
+  installed tool writes is offered in the Convert sheet.
+- **Same as Last**: one remembered conversion for each kind of file.
+- A file an "Only if" leaves alone is Skipped, not Failed.
+
+### Fixed
+
+- A wallpaper called `_4k` was shrunk to four kilobytes.
+- Documents lost their links, footnotes, pictures and tables; films lost
+  soundtracks and subtitles; a song lost its cover and an audiobook its
+  chapters.
+- Cut-off files were converted as if whole.
+- Films and recordings macOS could not read were refused while ffmpeg sat
+  installed.
+- A watched folder missed what arrived.
+- The sheet offered conversions it then refused.
+
+## 0.2.1 - 2026-11-22
+
+### Fixed
+
+- A move could lose the original, and a name could leave its folder.
+- Removing the location left the city; identifying details stayed in
+  pictures and PDFs.
+- A transcript kept only its last minute, and recordings transcribed together
+  were refused.
+- A merge lost pages, and a locked PDF came out blank.
+- Pictures came out the wrong shape, with a line down the edge, or on their
+  side.
+- A data file could crash Forge.
+
+## 0.2.0 - 2026-11-22
+
+### Added
+
+- **Say it in the name.** Rename a file in a watched folder and it becomes
+  what you called it.
+- **The preset editor**, in the shape of Shortcuts: blocks, **If**, splits
+  that are joined again or merged into one PDF, and a preview of the sample
+  file after each step.
+- Watched folders, History with undo, and a gallery of presets.
+- `forge` on the command line and `forge mcp` for assistants, sharing the
+  app's presets and history.
+- Transcription, reading aloud, text recognition, privacy filters and a size
+  ceiling that is measured, not hoped for.
+- Files reach Forge from the Dock, Open With and Services.
+
+### Fixed
+
+- Video and audio conversions, which crashed the app in 0.1.0.
+- Replacing an original read and wrote the same file, and destroyed it.
+- Ctrl-C stops a conversion and leaves nothing behind.
+
+## 0.1.0 - 2026-07-12
+
+The first release: pictures converted with Apple's frameworks, in a window
+with presets. Apple silicon only.
