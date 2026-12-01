@@ -336,17 +336,12 @@ enum Joiner {
   }
 
   static func export(_ session: AVAssetExportSession) async throws {
-    let box = SessionBox(session)
-    await withTaskCancellationHandler { await box.session.export() } onCancel: { box.session.cancelExport() }
-    if session.status == .cancelled { throw CancellationError() }
+    let box = ExportRun(session)
+    await withTaskCancellationHandler { await box.export() } onCancel: { box.stop() }
+    if session.status == .cancelled || (box.wasStopped && session.status != .completed) { throw CancellationError() }
     guard session.status == .completed else {
       throw session.error ?? ProcessingError.conversionFailed(reason: "The videos could not be joined")
     }
-  }
-
-  private final class SessionBox: @unchecked Sendable {
-    let session: AVAssetExportSession
-    init(_ session: AVAssetExportSession) { self.session = session }
   }
 }
 
