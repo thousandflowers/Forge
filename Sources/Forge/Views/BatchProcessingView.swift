@@ -138,6 +138,9 @@ struct BatchProcessingView: View {
         onConvert: convert
       )
     }
+    .sheet(item: Binding(get: { model.droppedFolders.first }, set: { if $0 == nil, !model.droppedFolders.isEmpty { model.droppedFolders.removeFirst() } })) { dropped in
+      FolderSheet(dropped: dropped)
+    }
     .sheet(item: $reviewing) { file in
       RedactionReviewSheet(file: file) { written in
         model.remember(written)
@@ -305,6 +308,8 @@ struct BatchProcessingView: View {
   /// the whole reason the files were dropped, so it is asked straight away
   /// rather than waiting to be found in a toolbar.
   private func add(_ urls: [URL]) {
+    let urls = model.takeFolders(from: urls)
+    guard !urls.isEmpty else { return }
     let wasEmpty = vm.files.isEmpty
     vm.add(urls)
     guard !vm.files.isEmpty else { return }
@@ -469,12 +474,14 @@ struct BatchProcessingView: View {
   private func take(_ pending: AppModel.PendingConversion) {
     // Never cleared while a batch runs: that emptied the rows mid-run. Files
     // dropped on a preset join what is already here.
+    let files = model.takeFolders(from: pending.files, preset: pending.preset)
+    model.pending = nil
+    guard !files.isEmpty else { return }
     if pending.replacesList, !vm.isProcessing { vm.clear() }
-    vm.add(pending.files)
+    vm.add(files)
     vm.adhoc = pending.preset
     vm.choice.destinationMode = pending.mode
     vm.choice.destinationURL = pending.destination
-    model.pending = nil
     guard !vm.files.isEmpty else { return }
     route()
   }
@@ -532,7 +539,8 @@ struct BatchProcessingView: View {
   private func addFiles() {
     let panel = NSOpenPanel()
     panel.allowsMultipleSelection = true
-    panel.canChooseDirectories = false
+    // A folder is converted whole, as its name and its folders' names say.
+    panel.canChooseDirectories = true
     panel.canChooseFiles = true
     if panel.runModal() == .OK { add(panel.urls) }
   }

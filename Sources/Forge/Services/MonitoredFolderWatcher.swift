@@ -25,6 +25,12 @@ final class MonitoredFolderWatcher {
   private var root: URL?
   private var includeSubfolders = false
   private var handler: FileAddedHandler?
+  /// Whether a folder that turns up is handed over whole, once it stops
+  /// changing, instead of being looked inside.
+  private var takesWhole: (@Sendable (URL) -> Bool)?
+  /// Folders waiting to be handed over whole: how much was in them when last
+  /// seen, and since when.
+  private var pendingWhole: [String: (size: Int64, since: Date)] = [:]
   /// Files seen but not yet settled: the size they were last seen at, since
   /// when, and when they first turned up.
   private var pending: [String: (size: Int64, since: Date, arrived: Date)] = [:]
@@ -53,15 +59,19 @@ final class MonitoredFolderWatcher {
   ///   after which nothing more can arrive.
   /// - Parameter begun: called before anything is handed over, with what went
   ///   wrong if it could not be watched.
+  /// - Parameter takesWhole: asked of each folder that turns up. Yes, and the
+  ///   folder itself is handed over once it stops changing.
   func start(
     folder: MonitoredFolder,
     onGone: (@Sendable () -> Void)? = nil,
+    takesWhole: (@Sendable (URL) -> Bool)? = nil,
     begun: @escaping @Sendable (Error?) -> Void,
     handler: @escaping FileAddedHandler
   ) {
     queue.async { [self] in
       do {
         try open(folder, onGone: onGone, handler: handler)
+        self.takesWhole = takesWhole
         begun(nil)
       } catch {
         begun(error)
@@ -73,10 +83,11 @@ final class MonitoredFolderWatcher {
   func startWatching(
     folder: MonitoredFolder,
     onGone: (@Sendable () -> Void)? = nil,
+    takesWhole: (@Sendable (URL) -> Bool)? = nil,
     handler: @escaping FileAddedHandler
   ) async throws {
     try await withCheckedThrowingContinuation { (waiting: CheckedContinuation<Void, Error>) in
-      start(folder: folder, onGone: onGone, begun: { error in
+      start(folder: folder, onGone: onGone, takesWhole: takesWhole, begun: { error in
         if let error { waiting.resume(throwing: error) } else { waiting.resume() }
       }, handler: handler)
     }
@@ -153,9 +164,11 @@ final class MonitoredFolderWatcher {
     timer?.cancel()
     timer = nil
     pending.removeAll()
+    pendingWhole.removeAll()
     handedOver.removeAll()
     root = nil
     handler = nil
+    takesWhole = nil
     onGone = nil
   }
 
@@ -176,6 +189,13 @@ final class MonitoredFolderWatcher {
     // A folder dragged in is one event, for the folder: what is in it has to
     // be looked for.
     if Self.isFolderArrival(flags) {
+      // One whose name says what it wants is converted whole, the way a
+      // folder dropped on Forge is: nothing in it is handed over by itself.
+      if FolderPlan.isFolder(url), let takesWhole, takesWhole(url) {
+        pendingWhole[path] = (size: Self.contentSize(url), since: Date())
+        startTimerIfNeeded()
+        return
+      }
       guard includeSubfolders else { return }
       let inside = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.isRegularFileKey])
       while let file = inside?.nextObject() as? URL {
@@ -183,6 +203,9 @@ final class MonitoredFolderWatcher {
       }
       return
     }
+
+    // Still arriving inside a folder that is waited for whole.
+    if pendingWhole.keys.contains(where: { path.hasPrefix($0 + "/") }) { return }
 
     let grewAgain = Self.isMoreOfAFile(flags)
       && handedOver[path].map { Date().timeIntervalSince($0) < Self.longestWaitForAWriter } ?? false
@@ -232,6 +255,18 @@ final class MonitoredFolderWatcher {
     return url.deletingLastPathComponent().standardizedFileURL.path == rootPath
   }
 
+  /// What is in a folder, as one number that changes while it is still being
+  /// filled: every byte, and one more for each file.
+  private static func contentSize(_ url: URL) -> Int64 {
+    guard let inside = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey]) else { return 0 }
+    var total: Int64 = 0
+    for case let file as URL in inside {
+      guard let values = try? file.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]), values.isRegularFile == true else { continue }
+      total += Int64(values.fileSize ?? 0) + 1
+    }
+    return total
+  }
+
   private static func fileSize(_ url: URL) -> Int64? {
     let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
     return attributes?[.size] as? Int64
@@ -275,7 +310,22 @@ final class MonitoredFolderWatcher {
       }
     }
 
-    if pending.isEmpty {
+    for (path, seen) in pendingWhole {
+      let url = URL(fileURLWithPath: path)
+      guard FolderPlan.isFolder(url) else {
+        pendingWhole.removeValue(forKey: path)
+        continue
+      }
+      let size = Self.contentSize(url)
+      if size != seen.size {
+        pendingWhole[path] = (size: size, since: now)
+      } else if now.timeIntervalSince(seen.since) >= Self.settleInterval {
+        pendingWhole.removeValue(forKey: path)
+        ready.append(url)
+      }
+    }
+
+    if pending.isEmpty, pendingWhole.isEmpty {
       timer?.cancel()
       timer = nil
     }

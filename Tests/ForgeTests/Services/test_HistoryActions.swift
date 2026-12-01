@@ -175,6 +175,37 @@ final class HistoryActionTests: BaseTestCase {
 
   // MARK: - Fixtures
 
+  // MARK: - A folder
+
+  /// A file converted as part of a dropped folder runs the folder again, as
+  /// it is now and with the preset it was dropped on, through the same summary.
+  func test_aFoldersRunIsTheFolderAgain() async throws {
+    let model = AppModel(persistence: store)
+    let web = RulePreset(name: "Web", description: "", category: .image, actions: [.convertFormat(to: .jpeg)])
+    model.presets = [web]
+    let root = try folder("shoot_privacy")
+    var entry = Self.entry(file: root.appendingPathComponent("a.png"), actions: [.convertFormat(to: .jpeg)])
+    entry.folder = FolderRun(root: root, presetId: web.id)
+
+    model.rerunFolder(entry)
+    XCTAssertEqual(model.droppedFolders.map(\.root), [root])
+    XCTAssertEqual(model.droppedFolders.first?.preset?.id, web.id)
+
+    entry.folder = FolderRun(root: path("gone"), presetId: nil)
+    model.rerunFolder(entry)
+    XCTAssertEqual(model.droppedFolders.count, 1, "a folder no longer there is said, not planned")
+    XCTAssertNotNil(model.lastError)
+  }
+
+  func test_aFolderDroppedIsPlannedAndTheFilesBesideItAreNot() throws {
+    let model = AppModel(persistence: store)
+    let root = try folder("shoot")
+    let file = path("loose.png")
+    try Fixture.image(at: file, width: 32, height: 32)
+    XCTAssertEqual(model.takeFolders(from: [root, file]), [file])
+    XCTAssertEqual(model.droppedFolders.map(\.root), [root])
+  }
+
   private static func entry(
     file: URL = URL(fileURLWithPath: "/tmp/holiday.png"),
     actions: [Forge.Operation]?,

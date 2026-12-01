@@ -49,6 +49,14 @@ enum SizeInName {
     return nil
   }
 
+  /// A ceiling as it would be written in a name: `10MB`, `1.5GB`.
+  static func word(for bytes: Int) -> String {
+    let unit = units.first { Double(bytes) >= $0.bytes } ?? units[units.count - 1]
+    let number = Double(bytes) / unit.bytes
+    let written = number == number.rounded() ? String(Int(number)) : String(format: "%g", number)
+    return written + unit.suffix.uppercased()
+  }
+
   /// The chain with that ceiling in it, if the name asked for one.
   static func applying(to operations: [Operation], from fileName: String) -> [Operation] {
     NameTokens.applying(to: operations, from: fileName)

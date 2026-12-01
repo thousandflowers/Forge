@@ -38,6 +38,9 @@ struct ProcessingHistory: Identifiable, Codable, Sendable {
   var isSomethingElse: Bool?
   /// When this was undone, if it was.
   var undoneAt: Date?
+  /// The folder this file was converted as part of, so the whole folder can be
+  /// run again. Optional, so history written before this still decodes.
+  var folder: FolderRun?
 
   var isUndone: Bool { undoneAt != nil }
 
@@ -117,6 +120,14 @@ extension ProcessingHistory {
   var rerunPreset: RulePreset? {
     preset(named: presetName ?? "Again", description: "")
   }
+}
+
+/// A folder dropped to be converted, as it is run again.
+struct FolderRun: Codable, Hashable, Sendable {
+  /// The folder that was dropped.
+  var root: URL
+  /// The preset it was dropped on, if it was.
+  var presetId: UUID?
 }
 
 /// Where a file has got to. The first two are only ever shown on screen; the

@@ -1,4 +1,5 @@
 import SwiftUI
+import os
 import UniformTypeIdentifiers
 
 /// Single source of truth for the app: presets, monitored folders, history,
@@ -41,6 +42,9 @@ final class AppModel: ObservableObject {
   /// a drop that happened somewhere else, and the Convert screen takes them as
   /// one, adding to what is already there.
   @Published var opened: [URL] = []
+  /// Folders dropped to be converted whole, waiting for their summary to be
+  /// agreed to. The Convert screen shows them one at a time.
+  @Published var droppedFolders: [DroppedFolder] = []
   /// The sidebar section on screen; the View menu's ⌘1…⌘7 set it.
   @Published var section: AppSection? = .process
   /// The preset being written, when the editor is up. It covers the whole
@@ -62,6 +66,9 @@ final class AppModel: ObservableObject {
   /// The same paths in the order they were written, so the oldest can go first.
   private var producedOrder: [String] = []
   private static let producedLimit = 512
+  /// Folders Forge is filling: `name (Forge)`, written while a folder renamed
+  /// in a watched one is converted. Whatever lands in them is Forge's own.
+  private var producedFolders: Set<String> = []
 
   /// - Parameter persistence: where presets, folders and history live. Tests
   ///   pass a scratch store; anything else writing to the real one is a bug
@@ -442,6 +449,17 @@ final class AppModel: ObservableObject {
   /// The originals may have moved, been renamed or been converted in place
   /// since. What is still there is run; what is gone is named rather than
   /// skipped in silence.
+  /// The folder a file was converted as part of, again, as it is now: new
+  /// files and all, and the same summary to agree to first.
+  func rerunFolder(_ entry: ProcessingHistory) {
+    guard let run = entry.folder else { return }
+    guard FileManager.default.fileExists(atPath: run.root.path) else {
+      lastError = "\(run.root.lastPathComponent) is no longer where it was, so it cannot be converted again."
+      return
+    }
+    droppedFolders.append(DroppedFolder(root: run.root, preset: run.presetId.flatMap { id in presets.first { $0.id == id } }))
+  }
+
   func rerun(_ entry: ProcessingHistory) {
     guard let preset = entry.rerunPreset else {
       lastError = "That run was recorded before Forge kept the steps, so it cannot be repeated."
@@ -772,7 +790,8 @@ final class AppModel: ObservableObject {
       let path = folder.url.standardizedFileURL.path
       guard folder.isActive, path == parent || (folder.includeSubfolders && parent.hasPrefix(path == "/" ? path : path + "/")) else { return false }
       return Arrival.of(
-        url, folderPreset: presets.first { $0.id == folder.ruleId }, presets: presets, onlyWhenRenamed: folder.onlyWhenRenamed
+        url, folderPreset: presets.first { $0.id == folder.ruleId }, presets: presets, onlyWhenRenamed: folder.onlyWhenRenamed,
+        in: PathWords(file: url, root: folder.url)
       ) != .leave
     }
   }
@@ -788,6 +807,7 @@ final class AppModel: ObservableObject {
     watcher.start(
       folder: folder,
       onGone: { [weak self] in Task { @MainActor in self?.stoppedWatching(folder) } },
+      takesWhole: Arrival.wholeFolders(presets: presets, memory: memory),
       begun: { [weak self] error in
         guard let error else { return memory.remember(folder.url, subfolders: folder.includeSubfolders) }
         Task { @MainActor in
@@ -827,6 +847,7 @@ final class AppModel: ObservableObject {
   }
 
   private func processIncoming(_ url: URL, folder: MonitoredFolder) async {
+    if FolderPlan.isFolder(url) { return await processIncomingFolder(url, folder: folder) }
     // Known from now on even where Forge wrote it: it may be renamed next.
     let before = memories[folder.id]?.nameBefore(url)
     if let before, let job = await Task.detached(operation: { Retype.wanted(of: url, before: before) }).value {
@@ -842,7 +863,9 @@ final class AppModel: ObservableObject {
       folderPreset: presets.first { $0.id == folder.ruleId },
       presets: presets,
       onlyWhenRenamed: folder.onlyWhenRenamed,
-      renamed: renamed
+      renamed: renamed,
+      // The watched folder and the ones inside it say what a dropped one would.
+      in: PathWords(file: url, root: folder.url)
     )
     guard arrival != .leave, let file = try? ProcessableFile(url: url) else {
       return // nothing asked for, or not something Forge converts
@@ -878,6 +901,26 @@ final class AppModel: ObservableObject {
     }
 
     await refreshHistory()
+  }
+
+  /// A folder given words in a watched folder: converted whole, the way one
+  /// dropped on Forge is, without asking, the way a file renamed there is.
+  private func processIncomingFolder(_ url: URL, folder: MonitoredFolder) async {
+    let renamed = memories[folder.id]?.nameBefore(url) != nil
+    guard !wroteThis(url), let folder = folders.first(where: { $0.id == folder.id }), folder.isActive,
+          Arrival.takesWhole(url, presets: presets, onlyWhenRenamed: folder.onlyWhenRenamed, renamed: renamed) else { return }
+    let preset = presets.first { $0.id == folder.ruleId }
+    // Into the folder's destination, or beside it where the folder has none.
+    let into = preset == nil || folder.destinationMode == .overwrite ? nil : folder.destinationURL
+    do {
+      let plan = try FolderPlan.make(url, preset: preset, presets: presets, into: into, wordsFrom: folder.url)
+      guard plan.toConvert > 0 else { return }
+      producedFolders.insert(plan.output.standardizedFileURL.path)
+      _ = await convert(plan, presetId: preset?.id, shouldContinue: { true }, onFinished: {})
+      memories[folder.id]?.know(plan.output)
+    } catch {
+      report(error, doing: "converting “\(url.lastPathComponent)”")
+    }
   }
 
   /// Given another extension, and to become what it says: where it is, as
@@ -930,7 +973,8 @@ final class AppModel: ObservableObject {
   /// Whether this is a file Forge wrote, which is how a watched folder that
   /// also receives the output avoids converting its own results.
   func wroteThis(_ url: URL) -> Bool {
-    produced.contains(url.standardizedFileURL.path)
+    let path = url.standardizedFileURL.path
+    return produced.contains(path) || producedFolders.contains { path == $0 || path.hasPrefix($0 + "/") }
   }
 
   func remember(_ url: URL) {
@@ -967,6 +1011,35 @@ final class AppModel: ObservableObject {
   }
 
   /// A conversion the Convert screen has been handed rather than dropped.
+  /// A folder dropped whole, and the preset it was dropped on, if it was.
+  struct DroppedFolder: Identifiable, Equatable {
+    let id = UUID()
+    let root: URL
+    let preset: RulePreset?
+  }
+
+  /// Folders put aside to be planned whole; the rest are files.
+  func takeFolders(from urls: [URL], preset: RulePreset? = nil) -> [URL] {
+    let folders = urls.filter(FolderPlan.isFolder)
+    droppedFolders += folders.map { DroppedFolder(root: $0, preset: preset) }
+    return urls.filter { !folders.contains($0) }
+  }
+
+  /// A folder converted whole, its outputs kept out of the watched folders'
+  /// way and its files in History.
+  func convert(_ plan: FolderPlan, presetId: UUID?, shouldContinue: @escaping @Sendable () -> Bool,
+               onFinished: @escaping @Sendable () -> Void) async -> FolderPlan.Outcome {
+    let made = OSAllocatedUnfairLock(initialState: [URL]())
+    let outcome = await plan.run(coordinator: coordinator, limit: settings.maxConcurrentNative, presetId: presetId, shouldContinue: shouldContinue) { event in
+      guard case .finished(_, _, _, let outputs, _) = event else { return }
+      made.withLock { $0 += outputs }
+      onFinished()
+    }
+    made.withLock { $0 }.forEach(remember)
+    await refreshHistory()
+    return outcome
+  }
+
   struct PendingConversion: Equatable {
     let files: [URL]
     let preset: RulePreset
