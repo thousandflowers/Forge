@@ -3,7 +3,7 @@
 What changed in each release of Forge, newest first. The full history is in
 the commits; this is what somebody using it would notice.
 
-## 0.3.2 - not released yet
+## 0.3.2 - 2026-12-01
 
 ### Fixed
 
