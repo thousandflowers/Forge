@@ -10,7 +10,7 @@ import UniformTypeIdentifiers
 struct ConvertFilesIntent: AppIntent {
   static var title: LocalizedStringResource = "Convert Files"
   static var description = IntentDescription(
-    "Convert files with one of Forge's presets, using only Apple frameworks."
+    "Convert files with one of Forge's presets, on this Mac."
   )
 
   @Parameter(title: "Files", supportedTypeIdentifiers: ["public.item"])

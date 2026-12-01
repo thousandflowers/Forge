@@ -1,9 +1,10 @@
 # Roadmap
 
-Forge converts files using Apple frameworks only. Nothing has to be installed
-for it to work, and that constraint decides most of what follows: a format
-macOS cannot read or write is a format Forge cannot offer without becoming a
-wrapper around FFmpeg, pandoc or LibreOffice.
+Forge converts files with Apple frameworks first. Nothing has to be installed
+for the core to work, and that decides most of what follows: a format macOS
+cannot read or write is offered only through a tool (FFmpeg, pandoc,
+LibreOffice and the rest), which Forge fetches when asked to, from whoever
+makes it, and checks against a pinned SHA-256 before using it.
 
 Everything below was measured on macOS 26 by asking the frameworks, not
 recalled. `forge formats` prints the same answer for your machine.
