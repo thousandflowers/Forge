@@ -50,6 +50,11 @@ the commits; this is what somebody using it would notice.
 
 ### Changed
 
+- A conversion goes beside its original unless told otherwise, under a name
+  that is free. Convert no longer waits for a folder to be chosen, and
+  `forge convert` no longer needs `--out`.
+- `_ask` in a name asks in any watched folder. It was read only where **Only
+  when renamed** was on.
 - The README, the site and the Capabilities screen say what Forge does today:
   no drop on the menu bar icon itself, no Shortcuts action yet, starter
   presets rather than other people's, and WebP without JPEG XL.

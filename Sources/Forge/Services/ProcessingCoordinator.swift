@@ -862,7 +862,10 @@ actor ProcessingCoordinator {
       )
 
     case .copyTo, .moveTo:
-      guard let folder = destinationFolder else {
+      // With nowhere said, a copy goes beside its original, under a name that
+      // is free: nothing is ever written over. A move with nowhere to move to
+      // is not a move.
+      guard let folder = destinationFolder ?? (destinationMode == .copyTo ? file.url.deletingLastPathComponent() : nil) else {
         throw ProcessingError.validationFailed(
           message: "\(destinationMode.displayName) needs a destination folder"
         )

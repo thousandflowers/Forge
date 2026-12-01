@@ -388,6 +388,12 @@ struct Watch: AsyncParsableCommand {
       }
 
       let (mode, outputURL) = try destination.resolve()
+      // A file converted by hand can land beside its original. A folder that
+      // is watched cannot be where its own results arrive unasked: said, as
+      // it always had to be.
+      if mode == .copyTo, outputURL == nil {
+        throw ValidationError("Choose a destination: --out <folder>, or --overwrite to convert in place.")
+      }
       _ = ExternalBridge.pandocFormats
       let saved = try await ForgeCommand.presets()
       let preset = try recipe.resolve(saved: saved)

@@ -7,7 +7,7 @@
 **Rename a file, and it becomes what you called it.**<br>
 A free, open source file converter for macOS.
 
-[Download](https://github.com/thousandflowers/Forge/releases/latest) · [First launch](#first-launch) · [What it does](#what-it-does-to-a-file) · [Command line](#command-line) · [Next to Permute and Clop](#next-to-permute-and-clop) · [Build it](#build-it-yourself)
+[Download](https://github.com/thousandflowers/Forge/releases/latest) · [First launch](#first-launch) · [What it does](#what-it-does-to-a-file) · [Command line](#command-line) · [Next to the others](#next-to-permute-clop-and-handbrake) · [Build it](#build-it-yourself)
 
 [![Build and Test](https://github.com/thousandflowers/Forge/actions/workflows/build.yml/badge.svg)](https://github.com/thousandflowers/Forge/actions/workflows/build.yml)
 [![macOS 13+](https://img.shields.io/badge/macOS-13%2B-blue.svg)](https://developer.apple.com/macos)
@@ -49,7 +49,7 @@ Choose a folder to watch, and rename a file in it:
 
 Turn on **Only when renamed** and every other file in the folder is left alone, so a whole Desktop can be watched. Your own presets can have a word too: give one the word `web`, and `photo_web.jpg` runs it.
 
-`_ask` on its own is read only in a folder with **Only when renamed** on. Where every file is converted anyway, `how_to_ask.pdf` is taken for a title. The words that ask one thing, `_asksize`, `_askwidth`, `_askquality` and `_askformat`, work in any watched folder.
+`_ask` asks in any watched folder, and so do the words that ask one thing: `_asksize`, `_askwidth`, `_askquality` and `_askformat`. Several files of one kind that ask together are asked about once.
 
 A folder's name works the same way, for every file inside it. Drop `delivery_800px_privacy` on the window, the Dock icon or a preset, and Forge first says what it will do (`32 images → _800px + _privacy · 3 data files copied unchanged`), then writes everything into `delivery (Forge)` beside it, laid out the same, with the words taken out of the folder names. The original is never touched.
 
@@ -182,26 +182,30 @@ forge watch ~/Desktop --preset "Web JPEG" --out ~/Desktop --only-renamed
 forge formats
 ```
 
-It uses the presets you made in the app, writes to the same History, and exits non-zero if a file failed. Converted paths go to stdout, problems to stderr.
+Without `--out`, what is converted lands beside its original, under a name that is free. It uses the presets you made in the app, writes to the same History, and exits non-zero if a file failed. Converted paths go to stdout, problems to stderr.
 
 `forge mcp` lets an assistant convert, over the Model Context Protocol. It works on copies: an original is never replaced from there.
 
-## Next to Permute and Clop
+## Next to Permute, Clop and HandBrake
 
-Two Mac apps people reach for to do part of this, and what is different about each. Both are older than Forge and more finished.
+Three Mac apps people reach for to do part of this, and what is different about each. All three are older than Forge and more finished.
 
-| | Forge | [Permute 4](https://software.charliemonroe.net/permute/) | [Clop](https://lowtechguys.com/clop/) |
-| --- | --- | --- | --- |
-| What it is for | Turning a file into another, of almost any kind | Converting video, audio and pictures | Making pictures, videos and PDFs smaller, by itself |
-| Kinds of file | Pictures, video, sound, PDF, documents, spreadsheets, data, 3D models, subtitles, fonts | Video, audio, pictures | Pictures, video, PDF |
-| How you ask | The file's name, a drop, a watched folder, Shortcuts, the command line | Drop it on the window, with presets | It watches the clipboard and folders; a drop zone; Shortcuts |
-| Price | Free | $14.99, once | Free for the basics, €15 once for the rest |
-| Source | Open, MIT | Closed | Open, GPL 3 |
-| Runs on | macOS 13 or later, Apple silicon and Intel | macOS 26 or later, Apple silicon (Permute 3 for older Macs) | macOS 13 or later |
-| Opens with a double click | Not yet: it is not notarized, see [First launch](#first-launch) | Yes, it is on the Mac App Store | |
-| How long it has been around | Since 2026. Alpha | Years, four major versions | Years |
+| | Forge | [Permute 4](https://software.charliemonroe.net/permute/) | [Clop](https://lowtechguys.com/clop/) | [HandBrake](https://handbrake.fr) |
+| --- | --- | --- | --- | --- |
+| What it is for | Turning a file into another, of almost any kind | Converting video, audio and pictures | Making pictures, videos and PDFs smaller, by itself | Transcoding video, with every setting in reach |
+| Kinds of file | Pictures, video, sound, PDF, documents, spreadsheets, data, 3D models, subtitles, fonts | Video, audio, pictures | Pictures, video, PDF | Video |
+| How you ask | The file's name, a drop, a watched folder, Shortcuts, the command line | Drop it on the window, with presets | It watches the clipboard and folders; a drop zone; Shortcuts | A window with presets and a queue; a command line |
+| Price | Free | $14.99, once | Free for the basics, €15 once for the rest | Free |
+| Source | Open, MIT | Closed | Open, GPL 3 | Open, GPL 2 |
+| Runs on | macOS 13 or later, Apple silicon and Intel | macOS 26 or later, Apple silicon (Permute 3 for older Macs) | macOS 13 or later | macOS, Windows and Linux |
+| How long it has been around | Since 2026. Alpha | Years, four major versions | Years | Many years; version 1.11 |
 
-The empty cell is something this page has no source for. If all you convert is video, Permute is the smoother tool today. If all you want is smaller screenshots without thinking about it, that is Clop. Forge is for when the file could be anything, and you would rather say what you want in its name.
+Where the others are better, plainly:
+
+- **Only video, and you care how it is encoded:** HandBrake has more settings for that than anything here, and years of people testing them.
+- **Video, audio and pictures, with no thought:** Permute is the smoother tool today.
+- **Smaller screenshots and clips without asking:** that is Clop.
+- **Forge** is for when the file could be anything, and you would rather say what you want in its name. It is the youngest of the four, and it is not notarized yet, so macOS stops its first launch ([what to do, once](#first-launch)).
 
 Prices and requirements as their makers stated them in December 2026.
 

@@ -141,6 +141,8 @@ final class OutputHandlingTests: BaseTestCase {
     )
   }
 
+  /// A move with no folder named still says so. A copy has somewhere to go
+  /// now - beside its original - and is tested where that is (CoordinatorTests).
   func test_missingDestinationFolder_reportsAClearError() async throws {
     let source = try Fixture.image(at: path("photo.png"))
 
@@ -148,10 +150,10 @@ final class OutputHandlingTests: BaseTestCase {
       _ = try await coordinator().processFile(
         try ProcessableFile(url: source),
         with: .make(format: .jpeg, category: .image),
-        destinationMode: .copyTo,
+        destinationMode: .moveTo,
         destinationURL: nil
       ) { _ in }
-      XCTFail("a copy with no destination should fail")
+      XCTFail("a move with no destination should fail")
     } catch {
       XCTAssertTrue(error.localizedDescription.lowercased().contains("destination"))
     }

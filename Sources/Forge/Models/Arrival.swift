@@ -71,9 +71,12 @@ enum Arrival: Equatable {
 
     var name = NameTokens.read(url.lastPathComponent)
     if !renamed { name.tools = [] }
-    // Where every file is converted anyway, the bare word is more likely a
-    // title: `how_to_ask.pdf`.
-    if let word = name.ask, onlyWhenRenamed || word != .everything {
+    // The word in the name asks, wherever the name is. The bare word used to
+    // be read only where Only when renamed was on, on the grounds that
+    // `how_to_ask.pdf` is a title: but the same file in the next folder did
+    // ask, and nobody could say why one did and the other did not. A question
+    // costs a press of Esc; a rule nobody can guess costs more.
+    if let word = name.ask {
       return .ask(AskRequest(word: word, over: folderPreset?.accepts(url) == true ? folderPreset : nil))
     }
     if onlyWhenRenamed, name.isEmpty { return .leave }

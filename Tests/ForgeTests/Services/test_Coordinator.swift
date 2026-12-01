@@ -84,6 +84,90 @@ final class CoordinatorTests: BaseTestCase {
     XCTAssertTrue(contents(of: destination).allSatisfy { !$0.hasPrefix(".forge-") }, "\(contents(of: destination))")
   }
 
+  // MARK: - Beside the original
+
+  /// With nowhere said, the copy lands beside its original under a name that
+  /// is free, and the original is as it was.
+  func test_aCopyWithNowhereSaid_landsBesideItsOriginal() async throws {
+    let source = try Fixture.image(at: path("photo.png"), width: 64, height: 64)
+    let before = try Data(contentsOf: source)
+
+    let entry = try await coordinator().processFile(
+      try ProcessableFile(url: source),
+      with: .make(format: .jpeg, category: .image),
+      destinationMode: .copyTo,
+      destinationURL: nil
+    ) { _ in }
+
+    let output = try XCTUnwrap(entry.outputURL)
+    XCTAssertEqual(output.deletingLastPathComponent().standardizedFileURL, source.deletingLastPathComponent().standardizedFileURL)
+    XCTAssertEqual(output.lastPathComponent, "photo.jpeg")
+    XCTAssertEqual(try Data(contentsOf: source), before)
+  }
+
+  /// The same format beside the original is a second file, never the first
+  /// one written over; and a third time is a third file.
+  func test_theSameFormatBesideTheOriginal_neverWritesOverAnything() async throws {
+    let source = try Fixture.image(at: path("photo.png"), width: 64, height: 64)
+    let before = try Data(contentsOf: source)
+    let coordinator = coordinator()
+    var names: [String] = []
+    for _ in 0..<2 {
+      let entry = try await coordinator.processFile(
+        try ProcessableFile(url: source),
+        with: .make(format: .png, resize: ResizeSpec(width: 32, height: nil), category: .image),
+        destinationMode: .copyTo,
+        destinationURL: nil
+      ) { _ in }
+      names.append(try XCTUnwrap(entry.outputURL).lastPathComponent)
+    }
+    XCTAssertEqual(try Data(contentsOf: source), before, "the original was written over")
+    XCTAssertEqual(Set(names).count, 2, "the second copy was written over the first: \(names)")
+    XCTAssertFalse(names.contains("photo.png"))
+  }
+
+  /// A file already holding the name the copy would take is somebody's.
+  func test_aFileAlreadyBesideTheOriginal_isLeftAlone() async throws {
+    let source = try Fixture.image(at: path("photo.png"), width: 64, height: 64)
+    let bystander = try Fixture.image(at: path("photo.jpeg"), width: 300, height: 200)
+    let before = try Data(contentsOf: bystander)
+
+    let entry = try await coordinator().processFile(
+      try ProcessableFile(url: source),
+      with: .make(format: .jpeg, category: .image),
+      destinationMode: .copyTo,
+      destinationURL: nil
+    ) { _ in }
+
+    XCTAssertEqual(try Data(contentsOf: bystander), before)
+    XCTAssertNotEqual(entry.outputURL?.lastPathComponent, "photo.jpeg")
+  }
+
+  /// A move still has to be told where.
+  func test_aMoveWithNowhereSaid_isRefused() async throws {
+    let source = try Fixture.image(at: path("photo.png"), width: 64, height: 64)
+    do {
+      _ = try await coordinator().processFile(
+        try ProcessableFile(url: source), with: .make(format: .jpeg, category: .image),
+        destinationMode: .moveTo, destinationURL: nil
+      ) { _ in }
+      XCTFail("moved to nowhere")
+    } catch {
+      XCTAssertTrue(exists(source))
+    }
+  }
+
+  /// The sheet lets Convert be pressed without a folder for a copy, and not
+  /// for a move.
+  func test_onlyAMoveWaitsForAFolder() {
+    var choice = ConvertChoice().choosing(.jpeg)
+    XCTAssertTrue(choice.hasDestination, "Convert stayed grey until a folder was chosen")
+    choice.destinationMode = .moveTo
+    XCTAssertFalse(choice.hasDestination)
+    choice.destinationMode = .overwrite
+    XCTAssertTrue(choice.hasDestination)
+  }
+
   /// Overwrite replaces the file it was handed. Another file that happens to
   /// hold the converted name is not part of that promise: it used to be
   /// replaced without a word, and without a backup, since the backup is taken

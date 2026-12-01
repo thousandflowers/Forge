@@ -44,8 +44,17 @@ final class CommandParsingTests: BaseTestCase {
     try ForgeCommand.Convert.parse(arguments)
   }
 
-  func test_destinationRequiresSomewhereToPutTheOutput() throws {
+  /// With nowhere said, a copy goes beside its original. It used to be
+  /// refused until a folder was named.
+  func test_withNowhereSaid_aCopyGoesBesideItsOriginal() throws {
     let command = try convert(["a.png", "--to", "jpeg"])
+    XCTAssertEqual(try command.destination.resolve().mode, .copyTo)
+    XCTAssertNil(try command.destination.resolve().url)
+  }
+
+  /// A move with nowhere to move to is not one.
+  func test_aMoveHasToBeToldWhere() throws {
+    let command = try convert(["a.png", "--to", "jpeg", "--move"])
     XCTAssertThrowsError(try command.destination.resolve()) { error in
       XCTAssertTrue("\(error)".contains("--out"), "\(error)")
     }

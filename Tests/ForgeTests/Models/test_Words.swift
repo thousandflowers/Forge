@@ -76,10 +76,22 @@ final class ArrivalTests: XCTestCase {
     }
   }
 
-  /// "How to ask" is a title. Where every file is converted anyway, the bare
-  /// word is not read as an instruction.
-  func test_theBareWordIsOnlyReadWhereNamesAreWhatCounts() {
-    XCTAssertEqual(arrival("how_to_ask.heic"), .run(web))
+  /// The word asks wherever the name is: in a folder where every file is
+  /// converted as much as in one that goes by names. It was read only in the
+  /// second, and nobody could tell why the same name asked here and not there.
+  func test_theBareWordAsksInAnyWatchedFolder() {
+    for renamedOnly in [false, true] {
+      guard case .ask(let request) = arrival("goose_ask.heic", renamedOnly: renamedOnly) else {
+        return XCTFail("_ask did not ask with Only when renamed \(renamedOnly ? "on" : "off")")
+      }
+      XCTAssertEqual(request.questions.first, .forYou)
+    }
+  }
+
+  /// A word that only looks like it does not ask: the word is `ask`, whole.
+  func test_aNameThatOnlyContainsTheLetters_doesNotAsk() {
+    XCTAssertEqual(arrival("basket.heic"), .run(web))
+    XCTAssertEqual(arrival("task_list.heic"), .run(web))
   }
 
   /// Asked over a folder's preset, everything else it says still holds.
@@ -223,6 +235,32 @@ final class AskCenterTests: BaseTestCase {
     }
     XCTAssertEqual(center.current?.files.count, 2)
     XCTAssertEqual(center.waiting, 0)
+  }
+
+  /// Ten photographs called _ask in a watched folder are one question about
+  /// ten photographs, not ten menus one after another.
+  func test_manyFilesThatAskInOneFolder_areAskedOnce() throws {
+    let center = AskCenter(shows: false)
+    let folder = UUID()
+    for index in 0..<10 {
+      let file = try file("photo\(index)_ask.png")
+      guard case .ask(let request) = Arrival.of(file.url, folderPreset: nil, presets: [], onlyWhenRenamed: false) else { return XCTFail() }
+      center.ask(request, from: folder, about: file) { _, _ in [] }
+    }
+    XCTAssertEqual(center.current?.files.count, 10)
+    XCTAssertEqual(center.waiting, 0, "more than one question for one group of files")
+  }
+
+  /// Two folders are two questions: where the files go is each folder's to say.
+  func test_twoFoldersAreTwoQuestions() throws {
+    let center = AskCenter(shows: false)
+    for (name, folder) in [("a_ask.png", UUID()), ("b_ask.png", UUID())] {
+      let file = try file(name)
+      guard case .ask(let request) = Arrival.of(file.url, folderPreset: nil, presets: [], onlyWhenRenamed: false) else { return XCTFail() }
+      center.ask(request, from: folder, about: file) { _, _ in [] }
+    }
+    XCTAssertEqual(center.current?.files.count, 1)
+    XCTAssertEqual(center.waiting, 1)
   }
 
   /// The menu measures with everything chosen so far, not each choice alone.
