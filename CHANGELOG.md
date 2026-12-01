@@ -22,6 +22,10 @@ the commits; this is what somebody using it would notice.
   network.
 - A file name at the 255-character limit is shortened instead of refused.
 - Blender on an Intel Mac was offered as 5.3.0; it is 4.5.9.
+- `forge --version` said "development build" when the command was a link on
+  the PATH, which is how the README and Homebrew install it.
+- What `forge` left behind when it was killed is taken away by the next
+  Forge to start work. Only the app did that, at launch.
 
 ### Added
 
