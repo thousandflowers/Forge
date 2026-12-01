@@ -221,8 +221,8 @@ enum Capabilities {
     [
       Capability(
         id: "webp-encode",
-        title: "WebP and JPEG XL encoding",
-        summary: "Reading both already works; writing them does not.",
+        title: "WebP encoding",
+        summary: "Reading WebP already works; writing it needs an encoder macOS does not have.",
         symbol: "arrow.down.doc",
         status: .needsPack(.init(
           name: "Extra image encoders",
@@ -231,7 +231,7 @@ enum Capabilities {
           tool: ExternalTool(binary: "cwebp", name: "webp", adds: "writing WebP", serves: [.image]),
           isWired: true
         )),
-        evidence: ["webp", "jxl"]
+        evidence: ["webp"]
       ),
       Capability(
         id: "broadcast-video",

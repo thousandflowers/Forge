@@ -15,7 +15,7 @@ A free, open source file converter for macOS.
 
 </div>
 
-Photos, videos, recordings, documents, spreadsheets, 3D models, subtitles, fonts. Forge converts them on your Mac, with the frameworks macOS already has. Your files never leave it.
+Photos, videos, recordings, documents, spreadsheets, 3D models, subtitles, fonts. Forge converts them on your Mac, with the frameworks macOS already has first. What those cannot do is done by tools you choose to download, each one checked against its fingerprint before it is used. Your files never leave your Mac.
 
 > Alpha. It works, it is tested, and it is still changing week to week.
 
@@ -28,20 +28,22 @@ Choose a folder to watch, and rename a file in it:
 | `Letter.md` → `Letter.pdf` | A PDF |
 | `clip.mov` → `clip.gif` | An animated GIF |
 | `holiday.jpg` → `holiday_2MB.jpg` | The same photo, under 2 MB |
-| `holiday.jpg` → `holiday_800px_privacy.jpg` | 800 pixels wide, without the place it was taken |
+| `holiday.jpg` → `holiday_800px_privacy.jpg` | 800 pixels wide, with nothing left in it that says who took it, where, when or with what |
 | `sheet.jpg` → `sheet_scan.jpg` | The sheet in the photo, straightened and lit |
 | `talk.m4a` → `talk.txt` | What is said in it |
 | `anything_ask.jpg` | A small menu beside the pointer asks what you want |
 
 Turn on **Only when renamed** and every other file in the folder is left alone, so a whole Desktop can be watched. Your own presets can have a word too: give one the word `web`, and `photo_web.jpg` runs it.
 
+`_ask` on its own is read only in a folder with **Only when renamed** on. Where every file is converted anyway, `how_to_ask.pdf` is taken for a title. The words that ask one thing, `_asksize`, `_askwidth`, `_askquality` and `_askformat`, work in any watched folder.
+
 ## Or any other way you like
 
-- **Drop it** on the window, on the Dock icon or on the menu bar.
+- **Drop it** on the window, on the Dock icon, or on the drop zone that the menu bar icon opens.
 - **Drag it with a key held down**, and a menu opens over the file with what it can become. It comes out of the notch too, on a Mac that has one.
 - **Right-click it** in the Finder, under Services.
 - **Let a folder do it.** Whatever lands in a watched folder is converted as it arrives.
-- **Call it** from Shortcuts, from the command line, or from an assistant.
+- **Call it** from the command line, or from an assistant.
 
 Dragging, the notch and the conversions nobody asks for are off until you turn them on in Settings.
 
@@ -62,8 +64,8 @@ Forty-five things, each one a block in a preset, a word in a name, and `--do` on
 
 | | |
 | --- | --- |
-| **Pictures** | `_nobg` `_scan` `_enhance` `_upscale2x` `_crop1x1` `_blurbg` `_gray` `_round40` `_border40` `_mark(©)` `_grid3x3` `_layers` |
-| **Videos** | `_trim10-45` `_crop16x9` `_speed2x` `_slowmo2x` `_mute` `_reverse` `_loop3` `_1080p` `_fps30` `_frames5s` `_at12s` `_splitchapters` |
+| **Pictures** | `_nobg` `_scan` `_enhance` `_upscale2x` `_crop1x1` `_rotate90` `_brightness+10` `_blurbg` `_gray` `_round40` `_border40` `_mark(©)` `_grid3x3` `_layers` |
+| **Videos** | `_trim10-45` `_crop16x9` `_speed2x` `_slowmo2x` `_mute` `_reverse` `_loop3` `_1080p` `_fps30` `_frames5s` `_at12s` `_splitchapters` `_sync+200ms` |
 | **Sound** | `_voice` `_normalize` `_nosilence` `_fade3s` `_pitch+2` `_mono` `_wave` |
 | **PDF** | `_lighter` `_pages2-5` `_nopages1` `_splitpages` `_2up` `_numbers` `_tables` `_images` `_dpi300` `_askpassword` `_unlock` |
 | **The rest** | `_min` and `_pretty` for JSON, XML, CSS and JavaScript, `_sha256` and `_base64` for anything |
@@ -93,7 +95,7 @@ A preset is data, not code: a name and a list of things Forge already knows how 
   <img src="docs/screens/store-light.png" alt="The Store, with presets to install" width="820">
 </picture>
 
-Ready-made presets, one for each thing Forge does, and the presets other people have published.
+Ready-made presets, one for each thing Forge does, and a shelf of starter presets kept in this repository. Anybody can add one with a pull request; so far they are all Forge's own.
 
 **Tools** lists what your Mac can do, read from your Mac at that moment, and what is missing. Nothing else has to be installed for the core to work. For the rest (ffmpeg, pandoc, WebP, LibreOffice, calibre, DuckDB, Blender, Typst), press Download: Forge fetches the build it was tried with from whoever makes it, checks its fingerprint before using it, and keeps it in its own folder. No Homebrew, no password. Nothing is fetched until you press.
 
@@ -193,6 +195,7 @@ SwiftUI  ──▶  ProcessingCoordinator  ──▶  one processor for each kin
 ## Not here yet
 
 - Notarization.
+- An action for Shortcuts. It is written, and the app is not yet built in the way that makes Shortcuts list it.
 - Translating subtitles. Doing it offline needs more than macOS 13 has, and Forge will not send your files to a server to do it.
 
 [The roadmap](docs/ROADMAP.md) has the longer list, with what Forge will not do and why.

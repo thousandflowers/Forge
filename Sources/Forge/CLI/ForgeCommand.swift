@@ -10,7 +10,7 @@ import UniformTypeIdentifiers
 struct ForgeCommand: AsyncParsableCommand {
   static let configuration = CommandConfiguration(
     commandName: LaunchMode.toolName,
-    abstract: "Batch file conversion on macOS, using only Apple frameworks.",
+    abstract: "Convert files on macOS: Apple frameworks first, tools you chose to download for the rest.",
     version: Bundle.main.shortVersion,
     subcommands: [Convert.self, Join.self, MCP.self, Presets.self, Formats.self, Watch.self],
     defaultSubcommand: Convert.self
