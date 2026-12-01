@@ -337,8 +337,13 @@ actor ProcessingCoordinator {
     }
     // A move is a move for a merge too: the original goes once the one file
     // it became is safely written.
-    if destinationMode == .moveTo, merged != file.url, FileManager.default.fileExists(atPath: file.url.path) {
-      try FileManager.default.removeItem(at: file.url)
+    if destinationMode == .moveTo {
+      do {
+        try removeSource(of: file, unlessAmong: [merged])
+      } catch {
+        try? FileManager.default.removeItem(at: merged)
+        throw error
+      }
     }
     let size = (try? FileManager.default.attributesOfItem(atPath: merged.path)[.size] as? Int64) ?? 0
     return ProcessingResult(
@@ -462,10 +467,24 @@ actor ProcessingCoordinator {
 
   /// The end of a move: the original goes, unless one of the files just
   /// written took its place.
+  ///
+  /// The one place an original is deleted, and it asks first: every file that
+  /// replaces it has to be there and whole. A full disk used to leave an empty
+  /// file in its place, and the original went all the same.
   private func removeSource(of file: ProcessableFile, unlessAmong written: [URL]) throws {
     let source = file.url.standardizedFileURL
     guard !written.contains(where: { $0.standardizedFileURL == source }),
           FileManager.default.fileExists(atPath: source.path) else { return }
+    guard let folder = written.first?.deletingLastPathComponent() else {
+      throw ProcessingError.conversionFailed(reason: "Nothing was written for \(file.fileName), so it was left where it was.")
+    }
+    for url in written {
+      guard let problem = OutputCheck.problem(with: url, named: url.lastPathComponent, mayBeEmpty: file.fileSize == 0) else { continue }
+      throw DiskSpace.explained(
+        ProcessingError.conversionFailed(reason: "\(problem) \(file.fileName) was left where it was."),
+        at: folder, needing: file.fileSize, for: file.fileName
+      )
+    }
     try FileManager.default.removeItem(at: source)
   }
 
@@ -542,6 +561,15 @@ actor ProcessingCoordinator {
 
     try Task.checkCancellation()
 
+    // Room for it, asked before anything is written. The estimate is the
+    // source's size, or the ceiling asked for when that is smaller.
+    // ponytail: a 4 GB film headed for a 200 MB MP4 still asks for 4 GB; a
+    // per-format estimate if that turns out to refuse real conversions.
+    let destination = plan.workURL.deletingLastPathComponent()
+    let ceiling = ImageProcessor.sizeCeiling(from: operations).map(Int64.init) ?? .max
+    let estimate = min(file.fileSize, ceiling)
+    try DiskSpace.refuseIfShort(at: destination, needing: estimate, for: file.fileName)
+
     // Which processor can open the file is not the whole question: the media
     // path reads an MP4 and cannot write a WMV, and saying so is not the same
     // as the conversion being impossible. So a processor that turns the pair
@@ -580,12 +608,14 @@ actor ProcessingCoordinator {
         throw ProcessingError.leftAlone(reason: Lighter.notLighter)
       } catch let error as ProcessingError {
         guard case .unsupportedConversion = error else {
-          throw Self.naming(error, scratch: plan.workURL, as: file)
+          throw DiskSpace.explained(Self.naming(error, scratch: plan.workURL, as: file), at: destination, needing: estimate, for: file.fileName)
         }
         // Nothing has been written yet, but a processor that turned the pair
         // down after starting must not leave its scratch for the next one.
         try? FileManager.default.removeItem(at: plan.workURL)
         declined = error
+      } catch {
+        throw DiskSpace.explained(error, at: destination, needing: estimate, for: file.fileName)
       }
     }
 
@@ -621,6 +651,12 @@ actor ProcessingCoordinator {
       for url in [plan.workURL] + result.additionalOutputs { try PDFLock.lock(url, with: password) }
     }
 
+    // Whole, before it replaces anything or the original goes: a full disk
+    // used to leave an empty or cut-short file here that was handed over as
+    // converted, and the original was then deleted.
+    try verify([plan.workURL] + result.additionalOutputs, primaryName: plan.finalURL.lastPathComponent,
+               source: file, at: destination, needing: estimate)
+
     let backup = plan.replacesSource && settings.createBackupBeforeOverwrite ? try backUp(file.url) : nil
 
     // Now the file exists, the parts of its name that describe it can be
@@ -637,9 +673,14 @@ actor ProcessingCoordinator {
         || (!result.additionalOutputs.isEmpty && operations.tools.contains(where: \.makesASet))
     )
 
-    if plan.removesSource, plan.finalURL != file.url,
-       FileManager.default.fileExists(atPath: file.url.path) {
-      try FileManager.default.removeItem(at: file.url)
+    if plan.removesSource {
+      do {
+        try removeSource(of: file, unlessAmong: [committed.primary] + committed.extras)
+      } catch {
+        // What arrived is not whole, and is not left looking like a result.
+        ([committed.primary] + committed.extras).forEach { try? FileManager.default.removeItem(at: $0) }
+        throw error
+      }
     }
 
     succeeded = true
@@ -653,6 +694,19 @@ actor ProcessingCoordinator {
       appliedQuality: result.appliedQuality,
       backupURL: backup
     )
+  }
+
+  /// Throws when any of `outputs` is missing, empty or cut short, in words
+  /// about the disk when the disk is what ran out.
+  private func verify(_ outputs: [URL], primaryName: String, source: ProcessableFile, at folder: URL, needing: Int64) throws {
+    for (index, url) in outputs.enumerated() {
+      let name = index == 0 ? primaryName : url.lastPathComponent
+      guard let problem = OutputCheck.problem(with: url, named: name, mayBeEmpty: source.fileSize == 0) else { continue }
+      throw DiskSpace.explained(
+        ProcessingError.conversionFailed(reason: "\(problem) \(source.fileName) was left as it was."),
+        at: folder, needing: needing, for: source.fileName
+      )
+    }
   }
 
   /// An error about the scratch file is an error about the user's file: the
@@ -822,25 +876,49 @@ actor ProcessingCoordinator {
 
   /// Find a free name and create an empty file to hold it, so a conversion
   /// running alongside this one cannot pick the same name.
+  ///
+  /// Claimed with `O_EXCL`, which fails rather than truncates when the name
+  /// was taken a moment ago - by the CLI running beside the app, or by anyone
+  /// else. What the disk says when it refuses is passed on: a read-only folder
+  /// used to be tried ten thousand times and then called "Cannot claim a name".
   private func reserveUniqueURL(_ desired: URL) throws -> URL {
     let fileManager = FileManager.default
-    try fileManager.createDirectory(
-      at: desired.deletingLastPathComponent(),
-      withIntermediateDirectories: true
-    )
+    let folder = desired.deletingLastPathComponent()
+    do {
+      try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+    } catch let error as CocoaError where [.fileWriteNoPermission, .fileWriteVolumeReadOnly].contains(error.code) {
+      throw Self.refusal(errno: EACCES, folder: folder, name: desired.lastPathComponent)
+    }
 
     var candidate = try Self.freeURL(desired)
-    var attempts = 0
-    while !fileManager.createFile(atPath: candidate.path, contents: nil) {
-      attempts += 1
-      guard attempts < 10_000 else {
-        throw ProcessingError.conversionFailed(
-          reason: "Cannot claim a name for \(desired.lastPathComponent)"
-        )
+    for _ in 0..<Self.namesToTry {
+      let descriptor = open(candidate.path, O_CREAT | O_EXCL | O_WRONLY, 0o644)
+      if descriptor >= 0 {
+        close(descriptor)
+        return candidate
       }
+      let failure = errno
+      guard failure == EEXIST else { throw Self.refusal(errno: failure, folder: folder, name: candidate.lastPathComponent) }
       candidate = try Self.freeURL(candidate)
     }
-    return candidate
+    throw ProcessingError.conversionFailed(reason: "Cannot find a free name for \(desired.lastPathComponent) in “\(folder.lastPathComponent)”.")
+  }
+
+  private static let namesToTry = 10_000
+
+  /// What a refusal from the disk means, said about the folder it came from.
+  private static func refusal(errno code: Int32, folder: URL, name: String) -> ProcessingError {
+    let place = "“\(folder.lastPathComponent)”"
+    switch code {
+    case EROFS, EACCES, EPERM:
+      return .conversionFailed(reason: "Cannot write into \(place): it is read-only. Choose another folder, or change its permissions in the Finder.")
+    case ENOSPC, EDQUOT:
+      return .conversionFailed(reason: "There is no space left on the disk holding \(place). Nothing was moved or deleted.")
+    case ENAMETOOLONG:
+      return .conversionFailed(reason: "The name \(name) is longer than a Mac allows. Rename the file to something shorter.")
+    default:
+      return .conversionFailed(reason: "Cannot write into \(place): \(String(cString: strerror(code))).")
+    }
   }
 
   var privacyPolicy: PrivacyPolicy { settings.privacy }
@@ -855,21 +933,20 @@ actor ProcessingCoordinator {
     }
   }
 
-  /// The first name in the `name`, `name 2`, `name 3` sequence that is free.
+  /// The first name in the `name`, `name 2`, `name 3` sequence that is free,
+  /// each one cut to a length the disk takes.
   private static func freeURL(_ desired: URL) throws -> URL {
     let fileManager = FileManager.default
     let folder = desired.deletingLastPathComponent()
     let base = desired.deletingPathExtension().lastPathComponent
     let ext = desired.pathExtension
 
-    var candidate = desired
+    var candidate = folder.appendingPathComponent(FileName.fitted(base, ext: ext))
     var suffix = 2
     while fileManager.fileExists(atPath: candidate.path) {
-      candidate = folder.appendingPathComponent(
-        ext.isEmpty ? "\(base) \(suffix)" : "\(base) \(suffix).\(ext)"
-      )
+      candidate = folder.appendingPathComponent(FileName.fitted(base, suffix: " \(suffix)", ext: ext))
       suffix += 1
-      guard suffix < 10_000 else {
+      guard suffix < namesToTry else {
         throw ProcessingError.conversionFailed(
           reason: "Cannot find a free name for \(desired.lastPathComponent)"
         )
