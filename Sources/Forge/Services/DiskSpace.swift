@@ -1,0 +1,78 @@
+import Foundation
+
+/// Room on the disk a conversion is headed for.
+///
+/// Asked before anything is written, so a disk with no room is a sentence and
+/// not a file cut off half-way; and asked again when a write fails, because
+/// "macOS refused this image in that format" is what ImageIO says about a
+/// full disk, and it is not true.
+enum DiskSpace {
+
+  /// Kept free on top of the estimate: the file system, the scratch file's
+  /// neighbours and the rest of the Mac need a little room too.
+  static let margin: Int64 = 16 << 20
+
+  /// Bytes free on the volume holding `folder`, or nil where it cannot be told.
+  static func free(at folder: URL) -> Int64? {
+    var existing = folder
+    while !FileManager.default.fileExists(atPath: existing.path), existing.pathComponents.count > 1 {
+      existing = existing.deletingLastPathComponent()
+    }
+    guard let values = try? existing.resourceValues(forKeys: [
+      .volumeAvailableCapacityKey, .volumeAvailableCapacityForImportantUsageKey,
+    ]) else { return nil }
+    let plain = values.volumeAvailableCapacity.map(Int64.init)
+    let important = values.volumeAvailableCapacityForImportantUsage
+    // The larger of the two: "important" counts space macOS would free on
+    // demand, and is missing or zero on some disk images.
+    return [plain, important].compactMap { $0 }.max()
+  }
+
+  /// Refuse before writing when `needing` bytes and the margin do not fit.
+  static func refuseIfShort(at folder: URL, needing: Int64, for name: String) throws {
+    guard let free = free(at: folder), free < needing + margin else { return }
+    throw ProcessingError.conversionFailed(reason: sentence(for: name, at: folder, needing: needing, free: free))
+  }
+
+  /// A failed write described as what it was: the disk filling up. Told by
+  /// the error where it says so, and by the disk where it does not - ImageIO
+  /// and the tools Forge calls report a full disk in words of their own. Any
+  /// other failure is passed on as it came.
+  static func explained(_ error: Error, at folder: URL, needing: Int64, for name: String) -> Error {
+    guard error is CancellationError == false else { return error }
+    let free = free(at: folder)
+    guard saysFull(error) || (free ?? .max) < margin else { return error }
+    return ProcessingError.conversionFailed(reason: sentence(for: name, at: folder, needing: needing, free: free ?? 0))
+  }
+
+  private static func saysFull(_ error: Error) -> Bool {
+    let error = error as NSError
+    let codes = [(NSCocoaErrorDomain, CocoaError.fileWriteOutOfSpace.rawValue), (NSPOSIXErrorDomain, Int(ENOSPC)), (NSPOSIXErrorDomain, Int(EDQUOT))]
+    return codes.contains { $0.0 == error.domain && $0.1 == error.code } || error.underlyingErrors.contains(where: saysFull)
+  }
+
+  private static func sentence(for name: String, at folder: URL, needing: Int64, free: Int64) -> String {
+    let volume = (try? folder.resourceValues(forKeys: [.volumeNameKey]))?.volumeName.map { "“\($0)”" } ?? "the disk"
+    let need = needing.formatted(.byteCount(style: .file))
+    let left = free.formatted(.byteCount(style: .file))
+    return "There is not enough space on \(volume) for \(name): it needs about \(need), and \(left) is free. "
+      + "Nothing was moved or deleted."
+  }
+}
+
+/// A file name that the disk will take.
+enum FileName {
+  /// The most a name can be on APFS and HFS+: 255 UTF-16 units. Measured, not
+  /// read: 255 "é" are taken and 256 are not, whatever their bytes come to.
+  static let limit = 255
+
+  /// `base`, cut on a character so that `base + suffix + "." + ext` fits.
+  /// Counted decomposed, the longer of the two ways an accent can be written:
+  /// Foundation hands the disk a name that way, an "é" as two units.
+  static func fitted(_ base: String, suffix: String = "", ext: String) -> String {
+    let tail = suffix + (ext.isEmpty ? "" : "." + ext)
+    var kept = base
+    while !kept.isEmpty, (kept + tail).decomposedStringWithCanonicalMapping.utf16.count > limit { kept.removeLast() }
+    return kept + tail
+  }
+}

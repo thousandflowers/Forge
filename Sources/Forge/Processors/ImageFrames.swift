@@ -154,16 +154,14 @@ enum ImageFrames {
     if let pbm = UTType("public.pbm"), type.conforms(to: pbm), let first = frames.first {
       return writeBitmap(first.image, to: output)
     }
-    guard let destination = CGImageDestinationCreateWithURL(
-      output as CFURL,
-      type.identifier as CFString,
-      frames.count,
-      nil
-    ) else {
+    // Through a sink, not a URL: ImageIO left to write a file itself calls a
+    // full disk a success.
+    guard let sink = ImageSink(writing: output, as: type.identifier as CFString, count: frames.count) else {
       throw ProcessingError.conversionFailed(
         reason: "Cannot write \(FormatCatalog.fileExtension(for: type) ?? type.identifier)"
       )
     }
+    let destination = sink.destination
 
     if let container = containerProperties(for: type, loopCount: loopCount) {
       CGImageDestinationSetProperties(destination, container as CFDictionary)
@@ -177,7 +175,7 @@ enum ImageFrames {
       CGImageDestinationAddImage(destination, frame.image, properties as CFDictionary)
     }
 
-    return CGImageDestinationFinalize(destination)
+    return try sink.finalize()
   }
 
   /// A one-bit Netpbm file: black where the picture is darker than mid grey.
