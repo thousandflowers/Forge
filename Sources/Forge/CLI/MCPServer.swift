@@ -48,7 +48,7 @@ struct MCPServer {
   private static let words = Tool.Kind.allCases.map { "\($0.blank.word) (\($0.summary.lowercased()))" }.joined(separator: ", ")
 
   static let tools: [Object] = {
-    let files: Object = ["type": "array", "items": ["type": "string"], "description": "Paths of the files."]
+    let files: Object = ["type": "array", "items": ["type": "string"], "description": "Paths of the files. A folder is converted whole, into “name (Forge)” beside it, and the words in its folders' names (delivery_10MB_privacy) count as a file's own."]
     let out: Object = ["type": "string", "description": "Folder to write into. Without it, beside each file."]
     return [
       [
@@ -60,6 +60,7 @@ struct MCPServer {
           "preset": ["type": "string", "description": "Name of a saved preset, as the presets tool lists them. It is the whole recipe: give it without to, do and maxBytes."],
           "answers": ["type": "object", "additionalProperties": ["type": "number"], "description": "Answers to what the preset asks, by key. What is not answered takes its usual value."],
           "maxBytes": ["type": "integer", "description": "Come out no larger than this."],
+          "dryRun": ["type": "boolean", "description": "For a folder: say what would be done to the files in it, and do nothing."],
         ] as Object],
       ],
       [
@@ -94,10 +95,24 @@ struct MCPServer {
   }
 
   private func convert(_ arguments: Object) async throws -> String {
-    let preset = try await preset(arguments)
+    let paths = try paths(arguments)
+    let folders = paths.filter { FolderPlan.isFolder(URL(fileURLWithPath: $0)) }
+    // A folder's names can say it all; a file alone has to be told.
+    let asks = ["preset", "to", "do", "maxBytes"].contains { arguments[$0] != nil }
+    let preset = asks || folders.count < paths.count ? try await preset(arguments) : nil
     var lines: [String] = []
     var failed = 0
-    for path in try paths(arguments) {
+    for path in paths {
+      if folders.contains(path) {
+        do {
+          lines += try await convert(folder: path, preset: preset, arguments)
+        } catch {
+          failed += 1
+          lines.append("failed \(path): \((error as? LocalizedError)?.errorDescription ?? String(describing: error))")
+        }
+        continue
+      }
+      guard let preset else { continue }
       do {
         let file = try ProcessableFile(url: URL(fileURLWithPath: path))
         guard preset.accepts(file.url) else { throw CLIError("“\(preset.name)” is not for this kind of file") }
@@ -113,6 +128,19 @@ struct MCPServer {
     // Some of them done is an answer; none of them is not.
     if failed > 0, failed == lines.count { throw CLIError(lines.joined(separator: "\n")) }
     return lines.joined(separator: "\n")
+  }
+
+  /// The folder whole, through the plan the app and the command line use.
+  private func convert(folder path: String, preset: RulePreset?, _ arguments: Object) async throws -> [String] {
+    let plan = try FolderPlan.make(URL(fileURLWithPath: path), preset: preset, presets: try await presets(), into: folder(arguments))
+    if arguments["dryRun"] as? Bool == true { return [plan.output.path, plan.summary] }
+    guard plan.toConvert > 0 else {
+      throw CLIError("nothing in its name or its folders' names asks for anything. Give preset or to, or name it for what it wants.")
+    }
+    if let into = folder(arguments) { try FileManager.default.createDirectory(at: into, withIntermediateDirectories: true) }
+    let outcome = await plan.run(coordinator: coordinator, limit: AppSettings().maxConcurrentNative,
+                                 presetId: arguments["preset"] == nil ? nil : preset?.id)
+    return [plan.output.path, outcome.summary]
   }
 
   private func join(_ arguments: Object) async throws -> String {

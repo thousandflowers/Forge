@@ -109,6 +109,12 @@ struct RecipeOptions: ParsableArguments {
   var codec: Codec?
 
   /// Build the preset this run should use, from a saved one or from the flags.
+  /// Whether anything was given at all. A folder needs nothing: the names
+  /// in it can say it all.
+  var asksSomething: Bool {
+    preset != nil || format != nil || resize != nil || quality != nil || !filter.isEmpty || !ocrLanguages.isEmpty || codec != nil || !tools.isEmpty
+  }
+
   func resolve(saved: [RulePreset]) throws -> RulePreset {
     if let preset {
       // A preset is the whole recipe. The options beside it were dropped
@@ -143,7 +149,7 @@ struct RecipeOptions: ParsableArguments {
       throw ValidationError("--fit says how to fit a new size, and no --resize was given.")
     }
 
-    guard format != nil || resize != nil || quality != nil || !filter.isEmpty || !ocrLanguages.isEmpty || codec != nil || !tools.isEmpty else {
+    guard asksSomething else {
       throw ValidationError("Nothing to do: pass --preset, or one of --to, --do, --resize, --quality, --filter.")
     }
 

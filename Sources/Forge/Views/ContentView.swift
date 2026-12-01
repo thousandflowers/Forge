@@ -53,6 +53,7 @@ struct ContentView: View {
     // screen is where it happens.
     .onChange(of: model.pending) { pending in if pending != nil { model.section = .process } }
     .onChange(of: model.opened) { opened in if !opened.isEmpty { model.section = .process } }
+    .onChange(of: model.droppedFolders) { dropped in if !dropped.isEmpty { model.section = .process } }
     .alert(
       "Forge ran into a problem",
       isPresented: Binding(

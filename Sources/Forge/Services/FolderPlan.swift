@@ -1,0 +1,228 @@
+import Foundation
+import UniformTypeIdentifiers
+
+/// A folder dropped to be converted: every file in it, what each is asked by
+/// the folders it is in and by its own name, and where each comes out.
+///
+/// The app, `forge convert` and the MCP server all plan a folder here, so a
+/// folder means the same thing wherever it is dropped. Each file is decided by
+/// `Arrival.of`, the same as a file arriving in a watched folder: dropping a
+/// folder is that work done once, watching one is the same work done again.
+///
+/// Nothing is written over. What comes out goes into a folder beside the one
+/// dropped, `name (Forge)`, laid out as the original is, and a file nothing is
+/// asked of - a PDF in a folder `_800px` - is copied into it as it is.
+struct FolderPlan: Sendable {
+  enum Action: Hashable, Sendable {
+    case convert(RulePreset)
+    /// Copied as it is: nothing it is asked is for its kind, or it is one
+    /// Forge does not open, or it is a package such as an app.
+    case copy
+  }
+
+  struct Item: Hashable, Sendable {
+    let source: URL
+    /// The folder it comes out in.
+    let folder: URL
+    let action: Action
+    /// "image", "images", as it is counted in the summary.
+    let kind: Noun
+    /// What is done to it, as it is written: `web`, `_privacy`.
+    let words: [String]
+  }
+
+  static let copied = "copied unchanged"
+
+  let root: URL
+  /// `name (Forge)`, beside the folder dropped.
+  let output: URL
+  let items: [Item]
+
+  /// - Parameter preset: the one it was dropped on, if it was. What the
+  ///   folders and names say is added over it.
+  /// - Parameter parent: where `name (Forge)` goes, if not beside it.
+  /// - Parameter wordsFrom: the folder whose name the words start from, if
+  ///   above this one: the watched folder a folder was renamed in.
+  static func make(_ root: URL, preset: RulePreset? = nil, presets: [RulePreset], into parent: URL? = nil, wordsFrom top: URL? = nil) throws -> FolderPlan {
+    let root = root.absoluteURL.standardizedFileURL
+    let top = top?.absoluteURL.standardizedFileURL ?? root
+    let base = PathWords.plain(root.lastPathComponent, presets: presets)
+    let output = try ProcessingCoordinator.freeURL((parent ?? root.deletingLastPathComponent()).appendingPathComponent("\(base) (Forge)"))
+    var mirror = Mirror(root: root, output: output, presets: presets)
+    let items = try files(in: root).map { url in
+      let arrival = Arrival.of(url, folderPreset: preset, presets: presets, onlyWhenRenamed: false, in: PathWords(file: url, root: top))
+      return item(url, arrival: arrival, folder: mirror.folder(for: url.deletingLastPathComponent()))
+    }
+    return FolderPlan(root: root, output: output, items: items)
+  }
+
+  /// A folder to plan, as opposed to a file: a package such as an app is a
+  /// folder on disk and a file to whoever drops it.
+  static func isFolder(_ url: URL) -> Bool {
+    let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+    return values?.isDirectory == true && values?.isPackage != true
+  }
+
+  /// Every file to plan, in a steady order. Hidden files are left out, links
+  /// are not followed, and a package - an app, a photo library - is one file.
+  static func files(in root: URL) throws -> [URL] {
+    let keys: [URLResourceKey] = [.isSymbolicLinkKey, .isPackageKey, .isRegularFileKey]
+    guard let walk = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles, .skipsPackageDescendants]) else {
+      throw ProcessingError.fileNotFound
+    }
+    var found: [URL] = []
+    for case let url as URL in walk {
+      let values = try url.resourceValues(forKeys: Set(keys))
+      if values.isSymbolicLink == true { continue }
+      if values.isPackage == true || values.isRegularFile == true { found.append(url.standardizedFileURL) }
+    }
+    return found.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+  }
+
+  private static func item(_ url: URL, arrival: Arrival, folder: URL) -> Item {
+    let isPackage = (try? url.resourceValues(forKeys: [.isPackageKey]))?.isPackage == true
+    let file = isPackage ? nil : try? ProcessableFile(url: url)
+    let kind = file.flatMap { ConvertKind(fileType: $0.fileType) }.map { Noun(one: $0.title, many: $0.plural) }
+      ?? (isPackage ? Noun(one: "package", many: "packages") : Noun(one: "other file", many: "other files"))
+    // A file that asks is not asked here: one question per file of a folder
+    // is not a question anybody wants. It is copied, and can be dropped alone.
+    guard let file, case .run(let preset) = arrival else { return Item(source: url, folder: folder, action: .copy, kind: kind, words: []) }
+    var own = NameTokens.read(file.fileName)
+    if !preset.readsTools { own.tools = [] }
+    let said = NameTokens.Read.resolving([preset.inherited, own]).words
+    let named = preset.name == Arrival.fromItsName ? [] : [preset.triggerWord ?? preset.name]
+    return Item(source: url, folder: folder, action: .convert(preset), kind: kind, words: named + said)
+  }
+
+  /// "47 files: 32 images → _800px + _privacy · 12 videos → _privacy · 3 documents copied unchanged"
+  var summary: String { Self.summary(of: lines) }
+
+  /// The same summary once it has run, with what happened in place of the plan.
+  static func summary(of lines: [(item: Item, outcome: String?)]) -> String {
+    guard !lines.isEmpty else { return "No files in it." }
+    let total = lines.count == 1 ? "1 file" : "\(lines.count) files"
+    return total + ": " + groups(of: lines).map(\.text).joined(separator: " · ")
+  }
+
+  /// Files that went, or go, the same way: "32 images → _800px + _privacy".
+  struct Group: Hashable, Sendable {
+    let kind: Noun, what: String
+    var count: Int
+    var text: String { "\(count) \(count == 1 ? kind.one : kind.many) \(what)" }
+  }
+
+  static func groups(of lines: [(item: Item, outcome: String?)]) -> [Group] {
+    var groups: [Group] = []
+    for (item, outcome) in lines {
+      let what = outcome ?? "→ " + item.words.joined(separator: " + ")
+      if let at = groups.firstIndex(where: { $0.kind == item.kind && $0.what == what }) { groups[at].count += 1 } else { groups.append(Group(kind: item.kind, what: what, count: 1)) }
+    }
+    return groups
+  }
+
+  var lines: [(item: Item, outcome: String?)] { items.map { ($0, $0.action == .copy ? Self.copied : nil) } }
+
+  var toConvert: Int { items.filter { $0.action != .copy }.count }
+
+  /// What happened to every file.
+  struct Outcome: Sendable {
+    var lines: [(item: Item, outcome: String?)] = []
+    var converted: Int { lines.filter { $0.outcome == nil }.count }
+    var failed: Int { lines.filter { $0.outcome == "failed" || $0.outcome == "could not be copied" }.count }
+    var summary: String { FolderPlan.summary(of: lines) }
+  }
+
+  /// Convert and copy everything planned.
+  ///
+  /// A file the words turn out not to suit - the processors refuse it - is
+  /// copied as it is, like one that was never asked anything: a folder holds
+  /// every kind of file, and none of them is an error for being there.
+  func run(coordinator: ProcessingCoordinator, limit: Int, presetId: UUID? = nil,
+           shouldContinue: @escaping @Sendable () -> Bool = { true },
+           onEvent: @escaping @Sendable (Batch.Event) -> Void = { _ in }) async -> Outcome {
+    let run = FolderRun(root: root, presetId: presetId)
+    var jobs: [Batch.Job] = [], jobOf: [Int: UUID] = [:]
+    for (index, item) in items.enumerated() {
+      guard case .convert(var preset) = item.action, let file = try? ProcessableFile(url: item.source) else { continue }
+      preset.folderRun = run
+      jobs.append(Batch.Job(file: file, preset: preset, destination: item.folder))
+      jobOf[index] = file.id
+    }
+    let finished = Finished()
+    _ = await Batch.run(jobs, mode: .copyTo, limit: limit, coordinator: coordinator, shouldContinue: shouldContinue) { event in
+      if case .finished(let id, let status, _, _, _) = event { finished.add(id, status) }
+      onEvent(event)
+    }
+
+    let results = finished.all
+    var outcome = Outcome()
+    for (index, item) in items.enumerated() {
+      guard let id = jobOf[index], let status = results[id] else {
+        outcome.lines.append((item, copy(item) ? Self.copied : "could not be copied"))
+        continue
+      }
+      switch status {
+      case .completed: outcome.lines.append((item, nil))
+      case .cancelled, .pending, .processing: outcome.lines.append((item, "stopped"))
+      case .failed, .skipped: outcome.lines.append((item, copy(item) ? Self.copied : "failed"))
+      }
+    }
+    return outcome
+  }
+
+  /// Copied beside what was made, never over anything: a name taken is `name 2`.
+  private func copy(_ item: Item) -> Bool {
+    do {
+      try FileManager.default.createDirectory(at: item.folder, withIntermediateDirectories: true)
+      try FileManager.default.copyItem(at: item.source, to: ProcessingCoordinator.freeURL(item.folder.appendingPathComponent(item.source.lastPathComponent)))
+      return true
+    } catch {
+      NSLog("Forge: could not copy %@ into %@: %@", item.source.path, item.folder.path, error.localizedDescription)
+      return false
+    }
+  }
+
+  /// What the conversions said, gathered from wherever they finish.
+  private final class Finished: @unchecked Sendable {
+    private let lock = NSLock()
+    private var results: [UUID: ProcessingStatus] = [:]
+    func add(_ id: UUID, _ status: ProcessingStatus) { lock.withLock { results[id] = status } }
+    var all: [UUID: ProcessingStatus] { lock.withLock { results } }
+  }
+}
+
+/// A kind of file, as it is counted.
+struct Noun: Hashable, Sendable {
+  let one: String, many: String
+}
+
+/// Where each folder inside the one dropped comes out: with its words taken
+/// out of its name, and where two come out with the same name, `name 2`.
+private struct Mirror {
+  let root: URL, output: URL, presets: [RulePreset]
+  private var made: [String: URL] = [:]
+  private var taken: Set<String> = []
+
+  init(root: URL, output: URL, presets: [RulePreset]) {
+    self.root = root
+    self.output = output
+    self.presets = presets
+  }
+
+  mutating func folder(for source: URL) -> URL {
+    let source = source.standardizedFileURL
+    if source.path == root.path { return output }
+    if let known = made[source.path] { return known }
+    let parent = folder(for: source.deletingLastPathComponent())
+    let plain = PathWords.plain(source.lastPathComponent, presets: presets)
+    var name = plain, suffix = 2
+    while taken.contains(parent.appendingPathComponent(name).path.lowercased()) {
+      name = "\(plain) \(suffix)"
+      suffix += 1
+    }
+    let folder = parent.appendingPathComponent(name)
+    taken.insert(folder.path.lowercased())
+    made[source.path] = folder
+    return folder
+  }
+}

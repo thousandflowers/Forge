@@ -23,7 +23,7 @@ enum NameTokens {
     case format = "askformat"
   }
 
-  struct Read: Equatable {
+  struct Read: Hashable, Sendable {
     /// A ceiling on the finished file, in bytes.
     var ceiling: Int?
     /// How much metadata to leave behind.
@@ -38,6 +38,39 @@ enum NameTokens {
     var tools: [Tool] = []
 
     var isEmpty: Bool { ceiling == nil && privacy == nil && width == nil && quality == nil && ask == nil && tools.isEmpty }
+
+    /// The one place where two words for the same thing are settled: the
+    /// nearer one wins. Layers run from the farthest to the nearest - the
+    /// dropped folder, the folders inside it, then the file's own name read
+    /// left to right - so `trip_q80/photo_q60.jpg` and `photo_q80_q60.jpg` are
+    /// both written at sixty.
+    static func resolving(_ layers: [Read]) -> Read {
+      layers.reduce(into: Read()) { result, nearer in
+        result.ceiling = nearer.ceiling ?? result.ceiling
+        result.privacy = nearer.privacy ?? result.privacy
+        result.width = nearer.width ?? result.width
+        result.quality = nearer.quality ?? result.quality
+        result.ask = nearer.ask ?? result.ask
+        // A turn one way is instead of a turn another way, and not instead of
+        // a mirror: the slot says which tool a nearer one replaces.
+        for tool in nearer.tools {
+          result.tools.removeAll { $0.slot == tool.slot }
+          result.tools.append(tool)
+        }
+      }
+    }
+
+    /// The words as they would be written: `_10MB`, `_800px`, `_mute`.
+    var words: [String] {
+      var said: [String] = []
+      if let ceiling { said.append(SizeInName.word(for: ceiling)) }
+      if let width { said.append("\(width)px") }
+      if let quality { said.append("q\(quality)") }
+      if privacy != nil { said.append("privacy") }
+      said += tools.map(\.word)
+      if let ask { said.append(ask.rawValue) }
+      return said.map { "_" + $0 }
+    }
   }
 
   /// The name once its tools have been used. Run a second time a size is the
@@ -96,43 +129,69 @@ enum NameTokens {
 
   /// - Returns: and how many pieces, from the end, are instructions.
   private static func parse(_ fileName: String) -> (read: Read, pieces: Int) {
-    let stem = (fileName as NSString).deletingPathExtension
-    let type = UTType(filenameExtension: (fileName as NSString).pathExtension)
+    parse(stem: (fileName as NSString).deletingPathExtension, type: UTType(filenameExtension: (fileName as NSString).pathExtension))
+  }
+
+  /// What a folder's name asks of a file of that type inside it.
+  ///
+  /// Read like a file's name, from the end, with two differences. A folder
+  /// holds files of every kind, so a word that is for another kind - `_mute`
+  /// over a photo - is still a word, and only passed over for that file.
+  /// And a preset's own word is a word too: `clients_web_privacy` is read to
+  /// its start.
+  static func read(folder name: String, for type: UTType?, skipping presetWords: Set<String> = []) -> Read {
+    parse(stem: name, type: type, folder: presetWords).read
+  }
+
+  /// - Parameter folder: the preset words, where the name is a folder's; nil for a file's.
+  private static func parse(stem: String, type: UTType?, folder presetWords: Set<String>? = nil) -> (read: Read, pieces: Int) {
     let pieces = stem.split(separator: "_").map(String.init)
     // No underscore means no instruction: the whole name is the name.
     guard pieces.count > 1 else { return (Read(), 0) }
 
-    var read = Read()
-    var instructions = 0
+    var layers: [Read] = []
     // Never the first piece: a name made only of instructions is a name, and
     // `10MB.jpg` is a file about ten megabytes.
     for piece in pieces.reversed().dropLast() {
-      let token = piece.lowercased()
-      if token == "privacy" || token == "nometa" {
-        // Typed by hand, about this one file: the most thorough level, since
-        // "privacy" is not a request for half of it.
-        read.privacy = .stripAll
-      } else if let ask = Ask(rawValue: token) {
-        read.ask = ask
-      } else if let bytes = SizeInName.bytes(in: token) {
-        read.ceiling = bytes
-      } else if token.hasSuffix("px"), let width = Int(token.dropLast(2)), width > 0 {
-        read.width = width
-      } else if token.hasPrefix("q"), token.count >= 3, let quality = Int(token.dropFirst()), (10...100).contains(quality) {
-        // Two digits at least: `report_q3.pdf` is a quarter, not a request
-        // to write it at quality three.
-        read.quality = quality
-      } else if let tool = tool(piece, for: type) {
-        read.tools.insert(tool, at: 0)
+      if let said = word(piece, for: type) {
+        layers.insert(said, at: 0)
+      } else if let presetWords, presetWords.contains(piece.lowercased()) || Tool(word: piece) != nil {
+        // A word, for another kind of file or naming a preset.
+        layers.insert(Read(), at: 0)
       } else {
         // Anything else ends the run. Without this, a date or a word in the
         // middle of a name would be stepped over and whatever came before it
         // read as an instruction.
         break
       }
-      instructions += 1
     }
-    return (read, instructions)
+    return (Read.resolving(layers), layers.count)
+  }
+
+  /// What one piece of a name says, or nil when it is not an instruction.
+  private static func word(_ piece: String, for type: UTType?) -> Read? {
+    let token = piece.lowercased()
+    var read = Read()
+    if token == "privacy" || token == "nometa" {
+      // Typed by hand, about this one file: the most thorough level, since
+      // "privacy" is not a request for half of it.
+      read.privacy = .stripAll
+    } else if let ask = Ask(rawValue: token) {
+      read.ask = ask
+    } else if let bytes = SizeInName.bytes(in: token) {
+      read.ceiling = bytes
+    } else if let width = width(of: token) {
+      read.width = width
+    } else if token.hasPrefix("q"), token.count >= 3, let quality = Int(token.dropFirst()), (10...100).contains(quality) {
+      // Two digits at least: `report_q3.pdf` is a quarter, not a request
+      // to write it at quality three.
+      read.quality = quality
+    } else if let tool = tool(piece, for: type) {
+      read.tools = [tool]
+    } else {
+      return nil
+    }
+    return read
   }
 
   /// The chain with the name's instructions in it.
@@ -144,6 +203,11 @@ enum NameTokens {
     var read = read(fileName)
     if !tools { read.tools = [] }
     if !takesWidth { read.width = nil }
+    return applying(read, to: operations, of: UTType(filenameExtension: (fileName as NSString).pathExtension))
+  }
+
+  /// The chain with those instructions in it, each in place of the step of its kind.
+  static func applying(_ read: Read, to operations: [Operation], of type: UTType?) -> [Operation] {
     guard !read.isEmpty else { return operations }
 
     var result = operations
@@ -164,7 +228,7 @@ enum NameTokens {
       result.append(.quality(level: quality))
     }
     for tool in read.tools { result = result.adding(tool) }
-    return read.tools.isEmpty ? result : result.settlingFormat(overriding: true, of: UTType(filenameExtension: (fileName as NSString).pathExtension))
+    return read.tools.isEmpty ? result : result.settlingFormat(overriding: true, of: type)
   }
 }
 
@@ -172,14 +236,14 @@ extension RulePreset {
   /// Everything it would do to that file, with what the file's name says where
   /// the name is listened to.
   func tools(for file: ProcessableFile) -> [Tool] {
-    (actions + NameTokens.applying(to: [], from: file.fileName, tools: readsTools)).everyTool
+    (actions + named(file)).everyTool
   }
 
   /// What it does to that file, in a few words: what its name says, or else what
   /// the preset does, or else what it becomes.
   func words(for file: ProcessableFile) -> String {
     func steps(_ chain: [Operation]) -> [String] { chain.flatMap(\.leaves).filter { !$0.isFormat }.map(PresetChip.text) }
-    let named = steps(NameTokens.applying(to: [], from: file.fileName, tools: readsTools))
+    let named = steps(named(file))
     let all = named.isEmpty ? steps(actions) : named
     guard all.isEmpty else {
       return all.prefix(Self.mostWords).joined(separator: ", ") + (all.count > Self.mostWords ? "…" : "")
@@ -189,4 +253,9 @@ extension RulePreset {
   }
 
   private static let mostWords = 2
+
+  /// What the folders it is in and its own name add, the name over the folders.
+  private func named(_ file: ProcessableFile) -> [Operation] {
+    NameTokens.applying(to: NameTokens.applying(inherited, to: [], of: file.fileType), from: file.fileName, tools: readsTools)
+  }
 }

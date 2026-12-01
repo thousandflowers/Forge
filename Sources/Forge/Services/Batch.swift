@@ -47,11 +47,34 @@ enum Batch {
     isCancelled: @escaping @Sendable (UUID) -> Bool = { _ in false },
     onEvent: @escaping @Sendable (Event) -> Void
   ) async -> Report {
+    await run(files.map { Job(file: $0, preset: preset, destination: destination) }, mode: mode, limit: limit, coordinator: coordinator,
+              engine: engine, shouldContinue: shouldContinue, isCancelled: isCancelled, onEvent: onEvent)
+  }
+
+  /// One file, what to do to it and where it goes: in a dropped folder each
+  /// file has its own.
+  struct Job: Sendable {
+    let file: ProcessableFile
+    let preset: RulePreset
+    let destination: URL?
+  }
+
+  static func run(
+    _ jobs: [Job],
+    mode: DestinationMode,
+    limit: Int,
+    coordinator: ProcessingCoordinator,
+    engine: BatchEngine = .shared,
+    shouldContinue: @escaping @Sendable () -> Bool = { true },
+    isCancelled: @escaping @Sendable (UUID) -> Bool = { _ in false },
+    onEvent: @escaping @Sendable (Event) -> Void
+  ) async -> Report {
     var report = Report()
     let ceiling = max(1, limit)
 
     await withTaskGroup(of: Event?.self) { group in
-      for (index, file) in files.enumerated() {
+      for (index, job) in jobs.enumerated() {
+        let file = job.file, preset = job.preset, destination = job.destination
         let workload = BatchEngine.Workload.of(file, writing: preset.targetFormat)
         group.addTask {
           await engine.acquire(workload, ceiling: ceiling)
