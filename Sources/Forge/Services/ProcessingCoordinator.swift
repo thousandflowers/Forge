@@ -496,7 +496,7 @@ actor ProcessingCoordinator {
       guard let problem = OutputCheck.problem(with: url, named: url.lastPathComponent, mayBeEmpty: file.fileSize == 0) else { continue }
       throw DiskSpace.explained(
         ProcessingError.conversionFailed(reason: "\(problem) \(file.fileName) was left where it was."),
-        at: folder, needing: file.fileSize, for: file.fileName
+        at: folder, for: file.fileName
       )
     }
     try FileManager.default.removeItem(at: source)
@@ -575,14 +575,10 @@ actor ProcessingCoordinator {
 
     try Task.checkCancellation()
 
-    // Room for it, asked before anything is written. The estimate is the
-    // source's size, or the ceiling asked for when that is smaller.
-    // ponytail: a 4 GB film headed for a 200 MB MP4 still asks for 4 GB; a
-    // per-format estimate if that turns out to refuse real conversions.
+    // A disk that is as good as full is refused before anything is written.
+    // Whether there is room for this particular file is found out by writing it.
     let destination = plan.workURL.deletingLastPathComponent()
-    let ceiling = ImageProcessor.sizeCeiling(from: operations).map(Int64.init) ?? .max
-    let estimate = min(file.fileSize, ceiling)
-    try DiskSpace.refuseIfShort(at: destination, needing: estimate, for: file.fileName)
+    try DiskSpace.refuseIfFull(at: destination, for: file.fileName)
 
     // Which processor can open the file is not the whole question: the media
     // path reads an MP4 and cannot write a WMV, and saying so is not the same
@@ -622,14 +618,14 @@ actor ProcessingCoordinator {
         throw ProcessingError.leftAlone(reason: Lighter.notLighter)
       } catch let error as ProcessingError {
         guard case .unsupportedConversion = error else {
-          throw DiskSpace.explained(Self.naming(error, scratch: plan.workURL, as: file), at: destination, needing: estimate, for: file.fileName)
+          throw DiskSpace.explained(Self.naming(error, scratch: plan.workURL, as: file), at: destination, for: file.fileName)
         }
         // Nothing has been written yet, but a processor that turned the pair
         // down after starting must not leave its scratch for the next one.
         try? FileManager.default.removeItem(at: plan.workURL)
         declined = error
       } catch {
-        throw DiskSpace.explained(error, at: destination, needing: estimate, for: file.fileName)
+        throw DiskSpace.explained(error, at: destination, for: file.fileName)
       }
     }
 
@@ -669,7 +665,7 @@ actor ProcessingCoordinator {
     // used to leave an empty or cut-short file here that was handed over as
     // converted, and the original was then deleted.
     try verify([plan.workURL] + result.additionalOutputs, primaryName: plan.finalURL.lastPathComponent,
-               source: file, at: destination, needing: estimate)
+               source: file, at: destination)
 
     let backup = plan.replacesSource && settings.createBackupBeforeOverwrite ? try backUp(file.url) : nil
 
@@ -712,13 +708,13 @@ actor ProcessingCoordinator {
 
   /// Throws when any of `outputs` is missing, empty or cut short, in words
   /// about the disk when the disk is what ran out.
-  private func verify(_ outputs: [URL], primaryName: String, source: ProcessableFile, at folder: URL, needing: Int64) throws {
+  private func verify(_ outputs: [URL], primaryName: String, source: ProcessableFile, at folder: URL) throws {
     for (index, url) in outputs.enumerated() {
       let name = index == 0 ? primaryName : url.lastPathComponent
       guard let problem = OutputCheck.problem(with: url, named: name, mayBeEmpty: source.fileSize == 0) else { continue }
       throw DiskSpace.explained(
         ProcessingError.conversionFailed(reason: "\(problem) \(source.fileName) was left as it was."),
-        at: folder, needing: needing, for: source.fileName
+        at: folder, for: source.fileName
       )
     }
   }

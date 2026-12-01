@@ -35,13 +35,13 @@ final class DataLossTests: BaseTestCase {
   }
 
   private func convert(
-    _ source: URL, to format: UTType, category: PresetCategory = .image,
+    _ source: URL, to format: UTType, quality: Int? = nil, category: PresetCategory = .image,
     _ mode: DestinationMode, into folder: URL?
   ) async -> Outcome {
     do {
       let entry = try await coordinator().processFile(
         try ProcessableFile(url: source),
-        with: .make(format: format, category: category),
+        with: .make(format: format, quality: quality, category: category),
         destinationMode: mode,
         destinationURL: folder
       ) { _ in }
@@ -61,7 +61,10 @@ final class DataLossTests: BaseTestCase {
     let source = try Fixture.noise(at: path("big.png"), width: 4500, height: 4500)
     let before = try Data(contentsOf: source)
 
-    let entry = await convert(source, to: .jpeg, .moveTo, into: disk)
+    // At full quality the JPEG of this noise is well over the disk's 20 MB.
+    // At the usual quality it is 13 MB and fits, which the first version of
+    // this test never noticed: Forge was refusing it for the original's size.
+    let entry = await convert(source, to: .jpeg, quality: 100, .moveTo, into: disk)
 
     XCTAssertFalse(entry.converted, "a file that did not fit was reported as converted")
     XCTAssertTrue(exists(source), "the original was deleted although its copy never arrived")
@@ -76,16 +79,29 @@ final class DataLossTests: BaseTestCase {
     let disk = try smallDisk(megabytes: 20)
     let source = try Fixture.noise(at: path("big.png"), width: 4500, height: 4500)
 
-    let entry = await convert(source, to: .jpeg, .copyTo, into: disk)
+    let entry = await convert(source, to: .jpeg, quality: 100, .copyTo, into: disk)
 
     XCTAssertFalse(entry.converted)
     XCTAssertEqual(visible(in: disk), [], "a cut-short JPEG was handed over")
   }
 
-  /// The estimate can be wrong: a small file that grows - a gradient PNG of a
-  /// megabyte into a hundred megabytes of TIFF - passes the question about
-  /// room and then runs out of it. What was written is looked at before the
-  /// original goes, whatever the estimate said.
+  /// The same picture at the usual quality is 13 MB, fits, and is moved: the
+  /// check that keeps an original safe must not be what stops a conversion.
+  func test_movingOntoADiskWithJustEnoughRoom_moves() async throws {
+    let disk = try smallDisk(megabytes: 20)
+    let source = try Fixture.noise(at: path("big.png"), width: 4500, height: 4500)
+
+    let entry = await convert(source, to: .jpeg, .moveTo, into: disk)
+
+    XCTAssertTrue(entry.converted, entry.failure ?? "")
+    let output = try XCTUnwrap(entry.output)
+    XCTAssertNil(OutputCheck.problem(with: output, named: output.lastPathComponent))
+    XCTAssertFalse(exists(source), "a move that worked left the original behind")
+  }
+
+  /// A small file that grows - a gradient PNG of a megabyte into a hundred
+  /// megabytes of BMP - finds out there is no room only by being written.
+  /// What was written is looked at before the original goes.
   func test_anOutputThatOutgrowsTheDisk_keepsTheOriginal() async throws {
     let disk = try smallDisk(megabytes: 40)
     let source = try Fixture.image(at: path("small.png"), width: 6000, height: 6000)
@@ -100,12 +116,10 @@ final class DataLossTests: BaseTestCase {
     XCTAssertEqual(visible(in: disk), [], "a partial output was left on the disk")
     let said = entry.failure ?? ""
     XCTAssertTrue(said.localizedCaseInsensitiveContains("ran out of space"), said)
-    // The estimate was wrong, so its numbers are not what went wrong.
-    XCTAssertFalse(said.contains("needs about"), said)
   }
 
-  /// Asked first, before a byte is written: a disk with less room than the
-  /// file needs is refused with a sentence about space.
+  /// A disk that is as good as full is refused before a byte is written, in
+  /// a sentence about space.
   func test_aDiskWithNoRoom_isRefusedBeforeWriting() async throws {
     let disk = try smallDisk(megabytes: 20)
     try SmallVolume.fill(disk.appendingPathComponent("filler"), leaving: 1_000_000)
@@ -115,7 +129,32 @@ final class DataLossTests: BaseTestCase {
 
     XCTAssertFalse(entry.converted)
     XCTAssertTrue(exists(source))
-    XCTAssertTrue(entry.failure?.localizedCaseInsensitiveContains("space") == true, entry.failure ?? "")
+    XCTAssertTrue(entry.failure?.localizedCaseInsensitiveContains("not enough space") == true, entry.failure ?? "")
+  }
+
+  /// And a disk with room for the result is not refused because the original
+  /// would not have fitted. Forge asked for room the size of the original:
+  /// a film of five gigabytes could not become a song of fifty megabytes on a
+  /// disk with four free.
+  func test_aBigFileThatBecomesASmallOne_isNotRefusedForItsOwnSize() async throws {
+    let disk = try smallDisk(megabytes: 40)
+    let source = try Fixture.noise(at: path("big.png"), width: 4500, height: 4500)   // about 60 MB
+    XCTAssertGreaterThan(size(of: source), 45_000_000, "the fixture has to be bigger than the disk")
+
+    do {
+      let entry = try await coordinator().processFile(
+        try ProcessableFile(url: source),
+        with: .make(format: .jpeg, resize: ResizeSpec(width: 400, height: nil), category: .image),
+        destinationMode: .copyTo,
+        destinationURL: disk
+      ) { _ in }
+      XCTAssertEqual(entry.status, .completed, entry.errorMessage ?? "")
+      let output = try XCTUnwrap(entry.outputURL)
+      XCTAssertNil(OutputCheck.problem(with: output, named: output.lastPathComponent))
+      XCTAssertLessThan(size(of: output), 2_000_000)
+    } catch {
+      XCTFail("a 60 MB picture headed for a small JPEG was turned down on a 40 MB disk: \(error.localizedDescription)")
+    }
   }
 
   // MARK: - What the output is checked for
@@ -189,6 +228,37 @@ final class DataLossTests: BaseTestCase {
 
   func test_aMissingOutput_isNotAFile() {
     XCTAssertNotNil(OutputCheck.problem(with: path("never-written.pdf"), named: "never-written.pdf"))
+  }
+
+  // MARK: - Said as it is
+
+  /// Noise called .png is not a picture that is still arriving. It was told
+  /// it was "incomplete" and to try again once the rest had come.
+  func test_whatIsNotAPictureAtAll_isNotCalledIncomplete() async throws {
+    var seed: UInt32 = 3
+    let noise = Data((0..<50_000).map { _ -> UInt8 in seed = seed &* 1_664_525 &+ 1_013_904_223; return UInt8(truncatingIfNeeded: seed >> 24) })
+    for name in ["x.png", "x.jpg"] {
+      let url = path(name)
+      try noise.write(to: url)
+      XCTAssertNil(Completeness.whatIsMissing(url), "\(name) is noise, not a file cut short")
+    }
+    let entry = await convert(path("x.png"), to: .jpeg, .copyTo, into: try folder("out"))
+    XCTAssertFalse(entry.converted)
+    XCTAssertFalse(entry.failure?.contains("incomplete") == true, entry.failure ?? "")
+  }
+
+  /// And a picture that really was cut short still is.
+  func test_aPictureCutShort_isStillCalledIncomplete() throws {
+    let whole = try Fixture.noise(at: path("whole.png"), width: 300, height: 300)
+    let data = try Data(contentsOf: whole)
+    try data.prefix(data.count / 2).write(to: path("half.png"))
+    XCTAssertNotNil(Completeness.whatIsMissing(path("half.png")))
+  }
+
+  /// `kill` and Ctrl-C are told apart by what the shell is given back.
+  func test_aStoppedCommandSaysWhatStoppedIt() {
+    XCTAssertEqual(CLI.status(stoppedBy: SIGINT), 130)
+    XCTAssertEqual(CLI.status(stoppedBy: SIGTERM), 143)
   }
 
   // MARK: - Folders and names

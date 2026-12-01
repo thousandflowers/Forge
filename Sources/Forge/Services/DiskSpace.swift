@@ -8,8 +8,16 @@ import Foundation
 /// full disk, and it is not true.
 enum DiskSpace {
 
-  /// Kept free on top of the estimate: the file system, the scratch file's
-  /// neighbours and the rest of the Mac need a little room too.
+  /// Less than this free, and nothing is begun: the file system, the scratch
+  /// file's neighbours and the rest of the Mac need a little room themselves.
+  ///
+  /// There is no guess at how big the result will be, on purpose. Forge used
+  /// to ask for room the size of the original, and a five-gigabyte film could
+  /// not become a fifty-megabyte song on a disk with four free: any guess
+  /// turns a conversion down that would have fitted, and whoever is turned
+  /// down has no way round it. Whether there was room is found out by
+  /// writing, which says so (`explained`), and nothing is moved or deleted
+  /// until what was written has been looked at.
   static let margin: Int64 = 16 << 20
 
   /// Bytes free on the volume holding `folder`, or nil where it cannot be told.
@@ -32,22 +40,23 @@ enum DiskSpace {
     return [plain, important].compactMap { $0 }.max()
   }
 
-  /// Refuse before writing when `needing` bytes and the margin do not fit.
-  static func refuseIfShort(at folder: URL, needing: Int64, for name: String) throws {
-    guard let free = free(at: folder), needing > free - margin else { return }
-    throw ProcessingError.conversionFailed(reason: sentence(for: name, at: folder, needing: needing, free: free))
+  /// Refuse before writing when the disk is as good as full.
+  static func refuseIfFull(at folder: URL, for name: String) throws {
+    guard let free = free(at: folder), free < margin else { return }
+    let left = free.formatted(.byteCount(style: .file))
+    throw ProcessingError.conversionFailed(
+      reason: "There is not enough space on \(volume(of: folder, beginning: false)) for \(name): \(left) is free. Nothing was moved or deleted."
+    )
   }
 
   /// A failed write described as what it was: the disk filling up. Told by
   /// the error where it says so, and by the disk where it does not - ImageIO
   /// and the tools Forge calls report a full disk in words of their own. Any
   /// other failure is passed on as it came.
-  static func explained(_ error: Error, at folder: URL, needing: Int64, for name: String) -> Error {
+  static func explained(_ error: Error, at folder: URL, for name: String) -> Error {
     guard error is CancellationError == false else { return error }
     let free = free(at: folder)
     guard saysFull(error) || (free ?? .max) < margin else { return error }
-    // Not the sentence with the sizes in it: the estimate was let through and
-    // was wrong, and "needs 123 kB, 20 MB is free" is no reason for anything.
     return ProcessingError.conversionFailed(
       reason: "\(volume(of: folder)) ran out of space while \(name) was being written. Nothing was moved or deleted."
     )
@@ -62,14 +71,6 @@ enum DiskSpace {
     let error = error as NSError
     let codes = [(NSCocoaErrorDomain, CocoaError.fileWriteOutOfSpace.rawValue), (NSPOSIXErrorDomain, Int(ENOSPC)), (NSPOSIXErrorDomain, Int(EDQUOT))]
     return codes.contains { $0.0 == error.domain && $0.1 == error.code } || error.underlyingErrors.contains(where: saysFull)
-  }
-
-  private static func sentence(for name: String, at folder: URL, needing: Int64, free: Int64) -> String {
-    let volume = volume(of: folder, beginning: false)
-    let need = needing.formatted(.byteCount(style: .file))
-    let left = free.formatted(.byteCount(style: .file))
-    return "There is not enough space on \(volume) for \(name): it needs about \(need), and \(left) is free. "
-      + "Nothing was moved or deleted."
   }
 }
 
