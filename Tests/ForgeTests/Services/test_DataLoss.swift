@@ -98,7 +98,10 @@ final class DataLossTests: BaseTestCase {
     XCTAssertTrue(exists(source), "the original was deleted although its copy never arrived")
     XCTAssertEqual(try? Data(contentsOf: source), before)
     XCTAssertEqual(visible(in: disk), [], "a partial output was left on the disk")
-    XCTAssertTrue(entry.failure?.localizedCaseInsensitiveContains("space") == true, entry.failure ?? "")
+    let said = entry.failure ?? ""
+    XCTAssertTrue(said.localizedCaseInsensitiveContains("ran out of space"), said)
+    // The estimate was wrong, so its numbers are not what went wrong.
+    XCTAssertFalse(said.contains("needs about"), said)
   }
 
   /// Asked first, before a byte is written: a disk with less room than the

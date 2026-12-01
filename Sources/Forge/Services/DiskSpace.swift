@@ -42,7 +42,16 @@ enum DiskSpace {
     guard error is CancellationError == false else { return error }
     let free = free(at: folder)
     guard saysFull(error) || (free ?? .max) < margin else { return error }
-    return ProcessingError.conversionFailed(reason: sentence(for: name, at: folder, needing: needing, free: free ?? 0))
+    // Not the sentence with the sizes in it: the estimate was let through and
+    // was wrong, and "needs 123 kB, 20 MB is free" is no reason for anything.
+    return ProcessingError.conversionFailed(
+      reason: "\(volume(of: folder)) ran out of space while \(name) was being written. Nothing was moved or deleted."
+    )
+  }
+
+  /// The disk by its name, capitalised to begin a sentence where it has none.
+  private static func volume(of folder: URL, beginning: Bool = true) -> String {
+    (try? folder.resourceValues(forKeys: [.volumeNameKey]))?.volumeName.map { "“\($0)”" } ?? (beginning ? "The disk" : "the disk")
   }
 
   private static func saysFull(_ error: Error) -> Bool {
@@ -52,7 +61,7 @@ enum DiskSpace {
   }
 
   private static func sentence(for name: String, at folder: URL, needing: Int64, free: Int64) -> String {
-    let volume = (try? folder.resourceValues(forKeys: [.volumeNameKey]))?.volumeName.map { "“\($0)”" } ?? "the disk"
+    let volume = volume(of: folder, beginning: false)
     let need = needing.formatted(.byteCount(style: .file))
     let left = free.formatted(.byteCount(style: .file))
     return "There is not enough space on \(volume) for \(name): it needs about \(need), and \(left) is free. "
