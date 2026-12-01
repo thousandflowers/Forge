@@ -1,0 +1,40 @@
+FORGE: THE FIRST LAUNCH
+
+Forge is free and open source, and it is not notarized by Apple yet.
+macOS stops an app like that the first time it is opened. You only
+have to do this once.
+
+1. Drag Forge to the Applications folder.
+
+2. Open it. macOS says it cannot be opened. Close that warning.
+
+3. Then, depending on your macOS:
+
+   macOS 15 (Sequoia) or later
+     Open System Settings, go to Privacy & Security, scroll down,
+     and press "Open Anyway" beside Forge. Confirm with your password.
+
+   macOS 13 (Ventura) and 14 (Sonoma)
+     In Applications, right-click Forge (or hold Control and click)
+     and choose Open. Then press Open in the window that appears.
+
+4. From now on Forge opens like any other app.
+
+
+IF YOU PREFER THE TERMINAL
+
+One line does the same thing:
+
+    xattr -dr com.apple.quarantine /Applications/Forge.app
+
+
+WHY THIS HAPPENS
+
+Notarizing an app needs a paid Apple developer account, which Forge
+does not have yet. Nothing is wrong with the file you downloaded. If
+you want to check it, the release page lists its SHA-256, and
+
+    shasum -a 256 ~/Downloads/Forge-*.dmg
+
+should print the same. The source is at
+https://github.com/thousandflowers/Forge

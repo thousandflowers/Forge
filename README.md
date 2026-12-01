@@ -7,7 +7,7 @@
 **Rename a file, and it becomes what you called it.**<br>
 A free, open source file converter for macOS.
 
-[Download](https://github.com/thousandflowers/Forge/releases/latest) · [What it does](#what-it-does-to-a-file) · [Command line](#command-line) · [Build it](#build-it-yourself)
+[Download](https://github.com/thousandflowers/Forge/releases/latest) · [First launch](#first-launch) · [What it does](#what-it-does-to-a-file) · [Command line](#command-line) · [Build it](#build-it-yourself)
 
 [![Build and Test](https://github.com/thousandflowers/Forge/actions/workflows/build.yml/badge.svg)](https://github.com/thousandflowers/Forge/actions/workflows/build.yml)
 [![macOS 13+](https://img.shields.io/badge/macOS-13%2B-blue.svg)](https://developer.apple.com/macos)
@@ -18,6 +18,16 @@ A free, open source file converter for macOS.
 Photos, videos, recordings, documents, spreadsheets, 3D models, subtitles, fonts. Forge converts them on your Mac, with the frameworks macOS already has first. What those cannot do is done by tools you choose to download, each one checked against its fingerprint before it is used. Your files never leave your Mac.
 
 > Alpha. It works, it is tested, and it is still changing week to week.
+
+## First launch
+
+Forge is not notarized by Apple yet, so macOS stops it the first time. You do this once:
+
+- **macOS 15 or later:** open Forge, close the warning, then go to System Settings, Privacy & Security, and press **Open Anyway**.
+- **macOS 13 and 14:** right-click Forge in Applications and choose **Open**.
+- **Or in Terminal:** `xattr -dr com.apple.quarantine /Applications/Forge.app`
+
+The disk image has a file called **Open Me First** with the same steps.
 
 ## Say it in the name
 
@@ -138,10 +148,7 @@ A recording is turned into text only in a language whose model is on your Mac. A
 
 Take the `.dmg` from [Releases](https://github.com/thousandflowers/Forge/releases/latest), open it, and drag Forge to Applications. It runs on Apple silicon and Intel, on macOS 13 Ventura or later.
 
-It is not notarized, so macOS stops the first launch:
-
-- **macOS 15 or later:** open Forge once, close the warning, then go to System Settings, Privacy & Security, and press **Open Anyway**.
-- **macOS 13 and 14:** right-click the app and choose **Open**.
+It is not notarized, so macOS stops the first launch: [what to do, once](#first-launch).
 
 ## Command line
 
@@ -194,7 +201,7 @@ SwiftUI  ──▶  ProcessingCoordinator  ──▶  one processor for each kin
 
 ## Not here yet
 
-- Notarization.
+- Notarization. The release pipeline is ready for it ([how](docs/NOTARIZATION.md)); what is missing is the Developer ID.
 - An action for Shortcuts. It is written, and the app is not yet built in the way that makes Shortcuts list it.
 - Translating subtitles. Doing it offline needs more than macOS 13 has, and Forge will not send your files to a server to do it.
 
