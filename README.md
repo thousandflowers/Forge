@@ -163,6 +163,12 @@ A recording is turned into text only in a language whose model is on your Mac. A
 
 Take the `.dmg` from [Releases](https://github.com/thousandflowers/Forge/releases/latest), open it, and drag Forge to Applications. It runs on Apple silicon and Intel, on macOS 13 Ventura or later.
 
+Or with Homebrew, which also puts `forge` on your path:
+
+```bash
+brew install --cask thousandflowers/tap/forge
+```
+
 It is not notarized, so macOS stops the first launch: [what to do, once](#first-launch).
 
 ## Command line
