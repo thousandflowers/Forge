@@ -56,7 +56,7 @@ final class Lesson: ObservableObject {
   /// The folder, its files, and somebody watching it.
   func begin() {
     guard let model else { return }
-    Task {
+    Task { [self] in
       do {
         let root = model.lessonRoot
         let made = try await Task.detached(priority: .userInitiated) { try WelcomeSamples.make(in: root) }.value

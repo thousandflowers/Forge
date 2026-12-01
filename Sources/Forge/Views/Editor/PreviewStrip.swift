@@ -237,7 +237,9 @@ struct PreviewImage: View {
   /// What the Finder would show: a frame of a film, the first page of a letter.
   /// Where there is nothing to be seen of it, what stands for it.
   nonisolated static func seen(_ url: URL, maxPixels: Int) async -> NSImage {
-    if let picture = await Task.detached(priority: .userInitiated, operation: { picture(of: url, maxPixels: maxPixels) }).value { return picture }
+    // Already off the main thread: this is not the main actor's, so there is
+    // no task to make and no picture to carry between two of them.
+    if let picture = picture(of: url, maxPixels: maxPixels) { return picture }
     let request = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: maxPixels, height: maxPixels), scale: 1, representationTypes: .thumbnail)
     if let drawn = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { return drawn.nsImage }
     return NSWorkspace.shared.icon(forFile: url.path)

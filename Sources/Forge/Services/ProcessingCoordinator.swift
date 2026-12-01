@@ -20,6 +20,13 @@ actor ProcessingCoordinator {
   ) {
     self.settings = settings
     self.persistence = persistence
+    // What a Forge that was killed left half-written is taken away by the
+    // next one to start work, whichever it is. Only the app did this, at
+    // launch: `forge convert` stopped with kill -9 left an empty file under
+    // the output's name and a hidden one beside it, and the next `forge
+    // convert` walked past them. Nothing can be done at the moment of a
+    // kill -9; this is the moment after.
+    Claims.sweep(root: persistence.root)
     claims = Claims(root: persistence.root)
   }
 
