@@ -35,6 +35,9 @@ the commits; this is what somebody using it would notice.
 
 ### Added
 
+- **Shortcuts lists the Convert Files action.** It was written in 0.2.0 and
+  never appeared: Shortcuts reads an action from a folder in the app that
+  the build did not make. It does now.
 - **A folder is converted whole.** Drop `delivery_800px_privacy` on the
   window, the Dock or a preset, or rename a folder in a watched folder, and
   every file inside takes the words in the names above it. `forge convert`

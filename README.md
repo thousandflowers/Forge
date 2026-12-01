@@ -68,7 +68,7 @@ From the command line, `forge convert delivery_800px_privacy --dry-run` says wha
 - **Drag it with a key held down**, and a menu opens over the file with what it can become. It comes out of the notch too, on a Mac that has one.
 - **Right-click it** in the Finder, under Services.
 - **Let a folder do it.** Whatever lands in a watched folder is converted as it arrives.
-- **Call it** from the command line, or from an assistant.
+- **Call it** from Shortcuts, from the command line, or from an assistant.
 
 Dragging, the notch and the conversions nobody asks for are off until you turn them on in Settings.
 
@@ -194,7 +194,7 @@ Two Mac apps people reach for to do part of this, and what is different about ea
 | --- | --- | --- | --- |
 | What it is for | Turning a file into another, of almost any kind | Converting video, audio and pictures | Making pictures, videos and PDFs smaller, by itself |
 | Kinds of file | Pictures, video, sound, PDF, documents, spreadsheets, data, 3D models, subtitles, fonts | Video, audio, pictures | Pictures, video, PDF |
-| How you ask | The file's name, a drop, a watched folder, the command line | Drop it on the window, with presets | It watches the clipboard and folders; a drop zone; Shortcuts |
+| How you ask | The file's name, a drop, a watched folder, Shortcuts, the command line | Drop it on the window, with presets | It watches the clipboard and folders; a drop zone; Shortcuts |
 | Price | Free | $14.99, once | Free for the basics, €15 once for the rest |
 | Source | Open, MIT | Closed | Open, GPL 3 |
 | Runs on | macOS 13 or later, Apple silicon and Intel | macOS 26 or later, Apple silicon (Permute 3 for older Macs) | macOS 13 or later |
@@ -236,7 +236,6 @@ SwiftUI  ──▶  ProcessingCoordinator  ──▶  one processor for each kin
 ## Not here yet
 
 - Notarization. The release pipeline is ready for it ([how](docs/NOTARIZATION.md)); what is missing is the Developer ID.
-- An action for Shortcuts. It is written, and the app is not yet built in the way that makes Shortcuts list it.
 - Translating subtitles. Doing it offline needs more than macOS 13 has, and Forge will not send your files to a server to do it.
 
 [The roadmap](docs/ROADMAP.md) has the longer list, with what Forge will not do and why.
