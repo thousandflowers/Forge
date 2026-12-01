@@ -42,6 +42,15 @@ struct Toolbox: Sendable {
       return intel
       #endif
     }
+
+    /// The version for this Mac, where the two kinds of Mac get different ones.
+    static func here(arm: String, intel: String) -> String {
+      #if arch(arm64)
+      return arm
+      #else
+      return intel
+      #endif
+    }
   }
 
   // MARK: - What there is to fetch
@@ -97,8 +106,9 @@ struct Toolbox: Sendable {
       commands: ["duckdb"]
     ),
     "Blender": Release(
-      // Its makers stopped at the fourth for an Intel Mac.
-      version: "5.3.0", licence: "GPL 3",
+      // Its makers stopped at the fourth for an Intel Mac, and that is the one
+      // an Intel Mac is told it is getting.
+      version: Release.here(arm: "5.3.0", intel: "4.5.9"), licence: "GPL 3",
       arm: Build("https://download.blender.org/release/Blender5.3/blender-5.3.0-macos-arm64.dmg",
                  "2d802b54766741e612cead50b03ebbc8eb64dadc71eda932573d256b8a784720", 359_893_873),
       intel: Build("https://download.blender.org/release/Blender4.5/blender-4.5.9-macos-x64.dmg",
