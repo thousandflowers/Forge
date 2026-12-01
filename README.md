@@ -7,13 +7,17 @@
 **Rename a file, and it becomes what you called it.**<br>
 A free, open source file converter for macOS.
 
-[Download](https://github.com/thousandflowers/Forge/releases/latest) · [First launch](#first-launch) · [What it does](#what-it-does-to-a-file) · [Command line](#command-line) · [Build it](#build-it-yourself)
+[Download](https://github.com/thousandflowers/Forge/releases/latest) · [First launch](#first-launch) · [What it does](#what-it-does-to-a-file) · [Command line](#command-line) · [Next to Permute and Clop](#next-to-permute-and-clop) · [Build it](#build-it-yourself)
 
 [![Build and Test](https://github.com/thousandflowers/Forge/actions/workflows/build.yml/badge.svg)](https://github.com/thousandflowers/Forge/actions/workflows/build.yml)
 [![macOS 13+](https://img.shields.io/badge/macOS-13%2B-blue.svg)](https://developer.apple.com/macos)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 </div>
+
+<p align="center">
+  <img src="docs/screens/rename.gif" alt="In the Finder, harbor.heic is renamed harbor_800px.heic, and a copy 800 pixels wide appears beside it: 100 KB where the original is 3.6 MB" width="820">
+</p>
 
 Photos, videos, recordings, documents, spreadsheets, 3D models, subtitles, fonts. Forge converts them on your Mac, with the frameworks macOS already has first. What those cannot do is done by tools you choose to download, each one checked against its fingerprint before it is used. Your files never leave your Mac.
 
@@ -182,6 +186,25 @@ It uses the presets you made in the app, writes to the same History, and exits n
 
 `forge mcp` lets an assistant convert, over the Model Context Protocol. It works on copies: an original is never replaced from there.
 
+## Next to Permute and Clop
+
+Two Mac apps people reach for to do part of this, and what is different about each. Both are older than Forge and more finished.
+
+| | Forge | [Permute 4](https://software.charliemonroe.net/permute/) | [Clop](https://lowtechguys.com/clop/) |
+| --- | --- | --- | --- |
+| What it is for | Turning a file into another, of almost any kind | Converting video, audio and pictures | Making pictures, videos and PDFs smaller, by itself |
+| Kinds of file | Pictures, video, sound, PDF, documents, spreadsheets, data, 3D models, subtitles, fonts | Video, audio, pictures | Pictures, video, PDF |
+| How you ask | The file's name, a drop, a watched folder, the command line | Drop it on the window, with presets | It watches the clipboard and folders; a drop zone; Shortcuts |
+| Price | Free | $14.99, once | Free for the basics, €15 once for the rest |
+| Source | Open, MIT | Closed | Open, GPL 3 |
+| Runs on | macOS 13 or later, Apple silicon and Intel | macOS 26 or later, Apple silicon (Permute 3 for older Macs) | macOS 13 or later |
+| Opens with a double click | Not yet: it is not notarized, see [First launch](#first-launch) | Yes, it is on the Mac App Store | |
+| How long it has been around | Since 2026. Alpha | Years, four major versions | Years |
+
+The empty cell is something this page has no source for. If all you convert is video, Permute is the smoother tool today. If all you want is smaller screenshots without thinking about it, that is Clop. Forge is for when the file could be anything, and you would rather say what you want in its name.
+
+Prices and requirements as their makers stated them in December 2026.
+
 ## Build it yourself
 
 ```bash
@@ -221,5 +244,7 @@ SwiftUI  ──▶  ProcessingCoordinator  ──▶  one processor for each kin
 ## Contributing
 
 Fork, branch, keep `swift test` green, open a pull request.
+
+Something broke, or something is missing? [Open an issue](https://github.com/thousandflowers/Forge/issues/new/choose): there is a form for each. What changed in each release is in the [changelog](CHANGELOG.md).
 
 MIT. See [LICENSE](LICENSE). What is somebody else's, in the app and among the tools it can fetch, is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

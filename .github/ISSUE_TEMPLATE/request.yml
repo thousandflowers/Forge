@@ -1,0 +1,27 @@
+name: Something is missing
+description: A format, a word for a file's name, or a way of working Forge does not have.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: want
+    attributes:
+      label: What you were trying to do
+      description: The files you had and what you needed them to become. The task, more than the feature.
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: What you do today instead
+      description: Another app, a script, by hand, or nothing.
+  - type: textarea
+    id: how
+    attributes:
+      label: How you would say it to Forge
+      description: A name (`photo_something.jpg`), a block in a preset, a setting. Optional.
+  - type: checkboxes
+    id: roadmap
+    attributes:
+      label: The roadmap
+      options:
+        - label: I looked at docs/ROADMAP.md, which lists what is planned and what Forge will not do and why
