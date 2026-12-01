@@ -11,7 +11,7 @@
 # the one people will download.
 cask "forge" do
   version "0.3.2"
-  sha256 "4f9e6854d5a0939fec4d135c514f49124f8d5c52bd92ad2757a05c36b0ec0ad6"
+  sha256 "91290ab1faa26baee36ac7c94cfeb83f2c420e2bfb921fe8ee386b3a1c1936cb"
 
   url "https://github.com/thousandflowers/Forge/releases/download/v#{version}/Forge-#{version}.dmg",
       verified: "github.com/thousandflowers/Forge/"
