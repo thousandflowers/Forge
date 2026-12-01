@@ -146,15 +146,69 @@ enum ExternalTools {
     }
   }
 
+  /// A process for a tool, which cannot reach the network.
+  ///
+  /// Every tool Forge starts is started through here. A document can name a
+  /// picture on somebody's server, a playlist can name a film on one, and
+  /// pandoc, LibreOffice and ffmpeg each go and fetch it: the conversion of a
+  /// file on the Mac told a stranger that it happened, and from where. So the
+  /// tool runs in a sandbox whose one rule is that there is no network -
+  /// what `--sandbox` does for pandoc alone, without also hiding the pictures
+  /// that sit beside the document.
+  ///
+  /// - Parameter sandboxesItself: for the one kind of tool that cannot be put
+  ///   in a sandbox because it starts by making its own, and stops with
+  ///   "sandbox initialization failed" inside somebody else's. Said where the
+  ///   tool is called, with what was measured about it.
+  static func process(for tool: URL, _ arguments: [String], sandboxesItself: Bool = false) -> Process {
+    let process = Process()
+    process.executableURL = sandboxesItself ? tool : Offline.runner
+    process.arguments = sandboxesItself ? arguments : ["-p", Offline.profile, tool.path] + arguments
+    if !sandboxesItself {
+      process.environment = ProcessInfo.processInfo.environment.merging(Offline.environment) { _, ours in ours }
+    }
+    return process
+  }
+
+  enum Offline {
+    static let runner = URL(fileURLWithPath: "/usr/bin/sandbox-exec")
+
+    /// Everything a tool could do before, except reach a network. A socket in
+    /// a temporary folder is how LibreOffice talks to itself, and goes nowhere;
+    /// the one the system resolver listens on is not among them, so not even a
+    /// name is looked up.
+    static let profile = """
+      (version 1)
+      (allow default)
+      (deny network*)
+      (allow network* (local unix-socket (path-regex #"^/private/(tmp|var/folders)/")))
+      (allow network* (remote unix-socket (path-regex #"^/private/(tmp|var/folders)/")))
+      """
+
+    /// calibre draws a PDF with a web engine that makes a sandbox of its own
+    /// for each page, cannot inside this one, and crashes (measured: exit 139
+    /// on any book to PDF). Told not to, it draws the same PDF, and the page
+    /// is still inside the sandbox above, without a network.
+    static let environment = ["QTWEBENGINE_DISABLE_SANDBOX": "1"]
+
+    /// Refused rather than run in the open: a Mac without the runner is a Mac
+    /// where "nothing leaves" could not be kept.
+    static func refuseIfMissing(for tool: URL) throws {
+      guard !FileManager.default.isExecutableFile(atPath: runner.path) else { return }
+      throw ProcessingError.conversionFailed(
+        reason: "\(tool.lastPathComponent) was not run: this version of macOS has no way to keep it off the network, and Forge does not run a tool that could send a file somewhere."
+      )
+    }
+  }
+
   /// Run a tool and wait for it.
   ///
   /// Arguments are passed as a list, never as a string for a shell to parse:
   /// a file called `holiday photo; rm -rf.png` is an ordinary filename, and it
   /// must stay one.
-  static func run(_ tool: URL, _ arguments: [String]) throws {
-    let process = Process()
-    process.executableURL = tool
-    process.arguments = arguments
+  static func run(_ tool: URL, _ arguments: [String], sandboxesItself: Bool = false) throws {
+    if !sandboxesItself { try Offline.refuseIfMissing(for: tool) }
+    let process = process(for: tool, arguments, sandboxesItself: sandboxesItself)
 
     // Whatever it has to say is kept, so a failure can say why rather than
     // just "it did not work" - but only the last of it, and drained on a queue
@@ -205,9 +259,7 @@ enum ExternalTools {
   /// nowhere: kept in a pipe nobody reads, a damaged film fills it and the tool
   /// stops for ever. And stopped when whoever asked is.
   static func answer(of tool: URL, _ arguments: [String]) -> String {
-    let process = Process()
-    process.executableURL = tool
-    process.arguments = arguments
+    let process = process(for: tool, arguments)
     process.standardInput = FileHandle.nullDevice
     let pipe = Pipe()
     process.standardOutput = pipe

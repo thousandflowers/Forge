@@ -164,7 +164,8 @@ enum Capabilities {
         summary: "Turn a recording, or a video's soundtrack, into text on device.",
         symbol: "text.bubble",
         status: .installable(.init(
-          adds: "\(Transcription.supportedLocales.count) locales; macOS downloads the on-device models",
+          adds: "\(Transcription.onDeviceLocales.count) of \(Transcription.supportedLocales.count) languages are on this Mac. "
+            + "The rest are added under Dictation; Forge never sends a recording to a server",
           action: "Add Languages",
           settings: URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension")!
         ))

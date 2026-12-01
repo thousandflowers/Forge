@@ -118,9 +118,7 @@ enum Tesseract {
 
   private static func ask() -> Set<String> {
     guard let tesseract = ExternalTools.locate("tesseract") else { return [] }
-    let process = Process()
-    process.executableURL = tesseract
-    process.arguments = ["--list-langs"]
+    let process = ExternalTools.process(for: tesseract, ["--list-langs"])
     let pipe = Pipe()
     process.standardOutput = pipe
     process.standardError = FileHandle.nullDevice

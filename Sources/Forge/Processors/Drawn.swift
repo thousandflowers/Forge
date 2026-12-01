@@ -87,7 +87,13 @@ final class Drawn: NSObject, WKNavigationDelegate {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("forge-office-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
-    try await Task.detached { try ExternalTools.run(URL(fileURLWithPath: "/usr/bin/qlmanage"), ["-p", "-o", folder.path, input.path]) }.value
+    // Quick Look makes a sandbox of its own, and so cannot be started inside
+    // Forge's. Measured with a document linking to a picture on a server: it
+    // writes the link into the page and fetches nothing, and the page is then
+    // drawn by a web view that is refused the network.
+    try await Task.detached {
+      try ExternalTools.run(URL(fileURLWithPath: "/usr/bin/qlmanage"), ["-p", "-o", folder.path, input.path], sandboxesItself: true)
+    }.value
     let inside = folder.appendingPathComponent(input.lastPathComponent + ".qlpreview"), page = inside.appendingPathComponent("Preview.html")
     guard FileManager.default.fileExists(atPath: page.path) else {
       throw ProcessingError.conversionFailed(reason: "macOS cannot show \(input.lastPathComponent): it may be damaged, or want a password.")
