@@ -108,7 +108,7 @@ final class FolderArrivalTests: BaseTestCase {
     try picture(watched.appendingPathComponent("set/photo.png"))
     try Data("{}".utf8).write(to: watched.appendingPathComponent("set/notes.json"))
     let runner = WatchRunner(preset: RulePreset.make(format: .png, category: .image), mode: .copyTo, destination: nil,
-                             settings: AppSettings(), onlyWhenRenamed: true)
+                             settings: AppSettings(), onlyWhenRenamed: true, persistence: store)
     let running = Task { try await runner.run(folder: MonitoredFolder(url: watched, ruleId: UUID(), destinationMode: .copyTo, onlyWhenRenamed: true)) }
     defer { running.cancel() }
 

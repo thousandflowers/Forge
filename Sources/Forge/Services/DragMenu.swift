@@ -226,7 +226,7 @@ final class DragMenu {
   /// The menu for files let go of somewhere, rather than held.
   /// - Parameter notch: what it comes out of, where that is not the pointer.
   func present(_ urls: [URL], outOf notch: NSRect? = nil) {
-    Task {
+    Task { [self] in
       let files = await Task.detached { urls.compactMap { try? ProcessableFile(url: $0) }.filter { ConvertKind(fileType: $0.fileType) != nil } }.value
       guard !files.isEmpty else { NSSound.beep(); return }
       let session = AskSession(request: AskRequest(word: .everything, over: nil), file: files[0], convert: convert, preview: preview)

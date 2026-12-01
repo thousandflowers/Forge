@@ -196,6 +196,59 @@ final class DataLossTests: BaseTestCase {
     XCTAssertTrue(FileManager.default.createFile(atPath: path(name).path, contents: Data()))
   }
 
+  // MARK: - Killed
+
+  /// A process that has certainly ended: its number is nobody's now.
+  private func aProcessThatIsGone() throws -> pid_t {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/true")
+    try process.run()
+    process.waitUntilExit()
+    return process.processIdentifier
+  }
+
+  /// `kill -9` cannot be answered. What it leaves - the empty file holding the
+  /// output's name, the hidden one behind it - is taken away by the next
+  /// Forge to start work, the command line as much as the app.
+  func test_whatAKilledForgeLeft_isTakenAwayByTheNextOne() throws {
+    let out = try folder("out")
+    let reservation = out.appendingPathComponent("long.mp4")
+    let scratch = out.appendingPathComponent(".forge-0F1E2D3C.mp4")
+    let somebodys = out.appendingPathComponent("holiday.mp4")
+    FileManager.default.createFile(atPath: reservation.path, contents: Data())
+    try Data(count: 4096).write(to: scratch)
+    try Data(count: 4096).write(to: somebodys)
+
+    let notes = store.root.appendingPathComponent("Writing", isDirectory: true)
+    try FileManager.default.createDirectory(at: notes, withIntermediateDirectories: true)
+    let note = notes.appendingPathComponent("\(try aProcessThatIsGone())-\(UUID().uuidString).json")
+    // The third is a lie a damaged note could tell: a file with something in
+    // it, under a name that is not one of Forge's.
+    try JSONEncoder().encode([reservation.path, scratch.path, somebodys.path]).write(to: note)
+
+    _ = coordinator()
+
+    XCTAssertFalse(exists(reservation), "the empty file holding the name was left")
+    XCTAssertFalse(exists(scratch), "the half-written file was left")
+    XCTAssertTrue(exists(somebodys), "a file with something in it, not named by Forge, was taken")
+    XCTAssertFalse(exists(note), "the note was left to be read again")
+  }
+
+  /// What a Forge that is still running is writing is not anybody's to tidy.
+  func test_whatARunningForgeIsWriting_isLeftAlone() throws {
+    let out = try folder("out")
+    let scratch = out.appendingPathComponent(".forge-A1B2C3D4.mp4")
+    try Data(count: 4096).write(to: scratch)
+    let notes = store.root.appendingPathComponent("Writing", isDirectory: true)
+    try FileManager.default.createDirectory(at: notes, withIntermediateDirectories: true)
+    let note = notes.appendingPathComponent("\(getpid())-\(UUID().uuidString).json")
+    try JSONEncoder().encode([scratch.path]).write(to: note)
+
+    _ = coordinator()
+
+    XCTAssertTrue(exists(scratch), "a file a running Forge is writing was taken from under it")
+  }
+
   // MARK: - Stopped half-way
 
   /// A move cancelled half-way leaves the original where it was and nothing

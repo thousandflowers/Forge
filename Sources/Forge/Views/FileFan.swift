@@ -10,10 +10,11 @@ struct FileFan: View {
   @State private var under: PresetCategory?
   @Environment(\.accessibilityReduceMotion) private var isStill
 
-  static let kinds: [PresetCategory] = [.image, .document, .video]
+  nonisolated static let kinds: [PresetCategory] = [.image, .document, .video]
 
-  /// What each becomes on this Mac, the usual things first.
-  static func offers() -> [PresetCategory: [String]] {
+  /// What each becomes on this Mac, the usual things first. Asked away from
+  /// the main thread, so it is nobody's in particular.
+  nonisolated static func offers() -> [PresetCategory: [String]] {
     Dictionary(uniqueKeysWithValues: kinds.map { category in
       guard let kind = ConvertKind(rawValue: category.rawValue) else { return (category, []) }
       return (category, kind.leading(of: kind.outputGroups.flatMap(\.formats)).filter { $0.type != nil }.map { $0.label.lowercased() })

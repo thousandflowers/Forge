@@ -27,7 +27,8 @@ actor WatchRunner {
 
   init(
     preset: RulePreset, mode: DestinationMode, destination: URL?, settings: AppSettings,
-    others: [RulePreset] = [], onlyWhenRenamed: Bool = false
+    others: [RulePreset] = [], onlyWhenRenamed: Bool = false,
+    persistence: PersistenceManager = .shared
   ) {
     self.others = others
     self.onlyWhenRenamed = onlyWhenRenamed
@@ -35,7 +36,9 @@ actor WatchRunner {
     self.mode = mode
     self.destination = destination
     self.settings = settings
-    self.coordinator = ProcessingCoordinator(settings: settings)
+    // Said, and not assumed: the test of this wrote a line into the History
+    // of whoever ran the tests, every time.
+    self.coordinator = ProcessingCoordinator(settings: settings, persistence: persistence)
   }
 
   func run(folder: MonitoredFolder) async throws {
