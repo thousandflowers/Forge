@@ -139,6 +139,54 @@ final class DataLossTests: BaseTestCase {
     XCTAssertNil(OutputCheck.problem(with: whole, named: "whole.png"))
   }
 
+  /// What a file is called counts as well as how it begins. A letter that
+  /// opens "FORM 1040" was taken for a sound file with the wrong length, and
+  /// a perfectly good conversion was refused.
+  func test_textThatBeginsLikeAnotherFormat_passes() throws {
+    for (name, opening) in ["form.txt": "FORM 1040, page one of two.", "notes.md": "GIF89a is how a GIF begins.", "about.csv": "%PDF-1.7,is,a,header"] {
+      let url = path(name)
+      try Data(opening.utf8).write(to: url)
+      XCTAssertNil(OutputCheck.problem(with: url, named: name), name)
+    }
+  }
+
+  /// A page with no words on it is an empty text file, and that is an answer.
+  func test_anEmptyTextFile_passes_andAnEmptyPictureDoesNot() {
+    let cases = [
+      "nothing.txt": true, "nothing.csv": true, "nothing.json": true, "nothing.kindnobodyknows": true,
+      "nothing.png": false, "nothing.mp4": false, "nothing.pdf": false, "nothing.docx": false,
+    ]
+    for (name, isFine) in cases {
+      let url = path(name)
+      FileManager.default.createFile(atPath: url.path, contents: Data())
+      XCTAssertEqual(OutputCheck.problem(with: url, named: name) == nil, isFine, name)
+    }
+  }
+
+  /// A film whose first box claims more than a disk can hold is not whole,
+  /// and saying so must not close Forge.
+  func test_aBoxWithAnImpossibleSize_isNotAFile() throws {
+    let url = path("broken.mp4")
+    var bytes = Data([0, 0, 0, 1]) + Data("ftyp".utf8)
+    bytes += Data(repeating: 0xFF, count: 8)          // a 64-bit size with every bit set
+    bytes += Data(count: 64)
+    try bytes.write(to: url)
+    XCTAssertNotNil(OutputCheck.problem(with: url, named: "broken.mp4"))
+  }
+
+  /// A film that is whole passes: the check that keeps an original safe must
+  /// not be what stops a conversion.
+  func test_aWholeFilmAndAWholeSound_pass() async throws {
+    let film = try await Fixture.video(at: path("clip.mp4"), seconds: 1)
+    XCTAssertNil(OutputCheck.problem(with: film, named: "clip.mp4"))
+    let sound = try Fixture.audio(at: path("tone.aiff"), seconds: 1)
+    XCTAssertNil(OutputCheck.problem(with: sound, named: "tone.aiff"))
+    let cut = path("cut.mp4")
+    let data = try Data(contentsOf: film)
+    try data.prefix(data.count / 2).write(to: cut)
+    XCTAssertNotNil(OutputCheck.problem(with: cut, named: "cut.mp4"))
+  }
+
   func test_aMissingOutput_isNotAFile() {
     XCTAssertNotNil(OutputCheck.problem(with: path("never-written.pdf"), named: "never-written.pdf"))
   }

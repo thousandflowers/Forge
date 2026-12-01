@@ -19,8 +19,12 @@ enum DiskSpace {
       existing = existing.deletingLastPathComponent()
     }
     guard let values = try? existing.resourceValues(forKeys: [
-      .volumeAvailableCapacityKey, .volumeAvailableCapacityForImportantUsageKey,
+      .volumeAvailableCapacityKey, .volumeAvailableCapacityForImportantUsageKey, .volumeTotalCapacityKey,
     ]) else { return nil }
+    // A disk that does not say how big it is does not say how full it is
+    // either: some network disks answer nought to both, and nought free was
+    // taken at its word, so nothing could be converted onto them at all.
+    guard let total = values.volumeTotalCapacity, total > 0 else { return nil }
     let plain = values.volumeAvailableCapacity.map(Int64.init)
     let important = values.volumeAvailableCapacityForImportantUsage
     // The larger of the two: "important" counts space macOS would free on
@@ -30,7 +34,7 @@ enum DiskSpace {
 
   /// Refuse before writing when `needing` bytes and the margin do not fit.
   static func refuseIfShort(at folder: URL, needing: Int64, for name: String) throws {
-    guard let free = free(at: folder), free < needing + margin else { return }
+    guard let free = free(at: folder), needing > free - margin else { return }
     throw ProcessingError.conversionFailed(reason: sentence(for: name, at: folder, needing: needing, free: free))
   }
 
