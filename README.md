@@ -42,7 +42,7 @@ Choose a folder to watch, and rename a file in it:
 | `Letter.md` → `Letter.pdf` | A PDF |
 | `clip.mov` → `clip.gif` | An animated GIF |
 | `holiday.jpg` → `holiday_2MB.jpg` | The same photo, under 2 MB |
-| `holiday.jpg` → `holiday_800px_privacy.jpg` | 800 pixels wide, with nothing left in it that says who took it, where, when or with what |
+| `holiday.jpg` → `holiday_800px_privacy.jpg` | 800 pixels wide, without the place, the date, the camera's name and serial numbers, or yours. [What it takes out and what it leaves](#what-leaves-with-your-files) |
 | `sheet.jpg` → `sheet_scan.jpg` | The sheet in the photo, straightened and lit |
 | `talk.m4a` → `talk.txt` | What is said in it |
 | `anything_ask.jpg` | A small menu beside the pointer asks what you want |
@@ -70,7 +70,7 @@ From the command line, `forge convert delivery_800px_privacy --dry-run` says wha
 - **Let a folder do it.** Whatever lands in a watched folder is converted as it arrives.
 - **Call it** from Shortcuts, from the command line, or from an assistant.
 
-Dragging, the notch and the conversions nobody asks for are off until you turn them on in Settings.
+Dragging, dropping on the notch and the conversions nobody asks for are off until you turn them on in Settings. One thing is on from the start: on a Mac with a notch, a conversion shows its progress there. Settings moves that to the menu bar, or turns it off.
 
 ## The window
 
@@ -122,7 +122,7 @@ A preset is data, not code: a name and a list of things Forge already knows how 
 
 Ready-made presets, one for each thing Forge does, and a shelf of starter presets kept in this repository. Anybody can add one with a pull request; so far they are all Forge's own.
 
-**Tools** lists what your Mac can do, read from your Mac at that moment, and what is missing. Nothing else has to be installed for the core to work. For the rest (ffmpeg, pandoc, WebP, LibreOffice, calibre, DuckDB, Blender, Typst), press Download: Forge fetches the build it was tried with from whoever makes it, checks its fingerprint before using it, and keeps it in its own folder. No Homebrew, no password. Nothing is fetched until you press.
+**Tools** lists what your Mac can do, read from your Mac at that moment, and what is missing. Nothing else has to be installed for the core to work. For the rest (ffmpeg, pandoc, WebP, LibreOffice, calibre, DuckDB, Blender, Typst), press Download: Forge fetches the build it was tried with from whoever makes it (for ffmpeg, the build the Jellyfin project makes; [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) has every address), checks its fingerprint before using it, and keeps it in its own folder. No Homebrew, no password. Nothing is fetched until you press.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screens/tools-dark.png">
@@ -144,7 +144,25 @@ Ready-made presets, one for each thing Forge does, and a shelf of starter preset
 
 ## What leaves with your files
 
-A photograph carries where it was taken, and a PDF carries who wrote it. Forge can keep everything, remove the place, or remove whatever identifies a person, a device or a moment: in Settings, in a preset, for one batch, or with `_privacy` in a name. The color profile and the orientation always stay, because without them the picture comes out wrong.
+A photograph carries where it was taken, and a PDF carries who wrote it. Forge can keep everything, remove the place, or remove whatever identifies a person, a device or a moment: in Settings, in a preset, for one batch, or with `_privacy` in a name.
+
+`_privacy` takes out of a picture:
+
+- **The place:** the GPS coordinates, altitude and GPS time, and the city, region and country written beside them.
+- **The moment:** the date and time it was taken, digitized and last changed.
+- **The device:** the make and model of the camera and of the lens, both serial numbers, the software, the name of the computer, and the notes a camera maker writes for itself.
+- **The person:** author, owner, copyright, caption, title, comments, keywords and credits, whether they are written as EXIF, IPTC, XMP or a PNG's own text.
+
+It leaves:
+
+- **How the picture was exposed:** shutter speed, aperture, ISO, brightness, focal length and zoom.
+- **The range of the lens** (`LensInfo`, for example 2.22-9mm f/1.78-2.8), which can say what kind of camera it was.
+- **The clock's distance from UTC** (`OffsetTime`, for example +01:00), which says the time zone and not the time.
+- The color profile, the orientation, the resolution and the size in pixels, because without them the picture comes out wrong.
+
+A tag is taken out because it is on Forge's list, so one that no list names is carried across. If a picture has to say nothing at all, look at the copy with `exiftool` before you send it.
+
+From a PDF it takes the author, the subject, the keywords, the program that made it and the XMP packet, and keeps the title. The copy then names the version of macOS that rewrote it, and the moment it did. From a film or a recording it keeps at most the title, the artist, the album, the artwork and the track number, and takes the rest: the place, the camera, the dates, the comments and the copyright. A memo whose artist is your name still says so, and the copy is dated when Forge made it.
 
 Forge can also suggest faces and names to cover up. It misses things, so every box starts unticked and nothing is covered until you say so. It is help, not anonymization.
 
@@ -153,7 +171,7 @@ Forge can also suggest faces and names to cover up. It misses things, so every b
 Two things, and neither is a file of yours:
 
 - Opening the **Store** fetches the list of presets from this repository on GitHub.
-- Pressing **Download** on a tool fetches that tool from whoever makes it.
+- Pressing **Download** on a tool fetches that tool from whoever makes it, or for ffmpeg from the Jellyfin project, which builds it for the Mac.
 
 That is all. There is no account, no analytics, no crash reporting and no update check.
 
@@ -188,7 +206,7 @@ forge watch ~/Desktop --preset "Web JPEG" --out ~/Desktop --only-renamed
 forge formats
 ```
 
-Without `--out`, what is converted lands beside its original, under a name that is free. It uses the presets you made in the app, writes to the same History, and exits non-zero if a file failed. Converted paths go to stdout, problems to stderr.
+Without `--out`, what `forge convert` and `forge join` make lands beside the original, under a name that is free. `forge watch` has to be told: `--out`, or `--overwrite` to convert in place. `forge` uses the presets you made in the app, writes to the same History, and exits non-zero if a file failed. Converted paths go to stdout, problems to stderr.
 
 `forge mcp` lets an assistant convert, over the Model Context Protocol. It works on copies: an original is never replaced from there.
 
