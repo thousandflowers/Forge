@@ -219,7 +219,7 @@ footer a { color: var(--mute); }
       <div class="rn" role="listitem"><span class="from">Letter.md<span class="arw" role="img" aria-label="becomes">→</span>Letter.<em>pdf</em></span><span class="get">A PDF</span></div>
       <div class="rn" role="listitem"><span class="from">clip.mov<span class="arw" role="img" aria-label="becomes">→</span>clip.<em>gif</em></span><span class="get">An animated GIF</span></div>
       <div class="rn" role="listitem"><span class="from">holiday.jpg<span class="arw" role="img" aria-label="becomes">→</span>holiday<em>_2MB</em>.jpg</span><span class="get">The same photo, under 2 MB</span></div>
-      <div class="rn" role="listitem"><span class="from">holiday.jpg<span class="arw" role="img" aria-label="becomes">→</span>holiday<em>_800px_privacy</em>.jpg</span><span class="get">800 pixels wide, with nothing left in it that says who took it, where, when or with what</span></div>
+      <div class="rn" role="listitem"><span class="from">holiday.jpg<span class="arw" role="img" aria-label="becomes">→</span>holiday<em>_800px_privacy</em>.jpg</span><span class="get">800 pixels wide, without the place, the date, the camera's name and serial numbers, or yours</span></div>
       <div class="rn" role="listitem"><span class="from">sheet.jpg<span class="arw" role="img" aria-label="becomes">→</span>sheet<em>_scan</em>.jpg</span><span class="get">The sheet in the photo, straightened and lit</span></div>
       <div class="rn" role="listitem"><span class="from">talk.m4a<span class="arw" role="img" aria-label="becomes">→</span>talk.<em>txt</em></span><span class="get">What is said in it</span></div>
       <div class="rn" role="listitem"><span class="from">anything<em>_ask</em>.jpg</span><span class="get">A small menu beside the pointer asks what you want</span></div>
@@ -249,7 +249,7 @@ footer a { color: var(--mute); }
   <header class="side reveal">
     <svg class="folder" aria-hidden="true"><use href="#folder"/></svg>
     <h2>Or any other way you like</h2>
-    <p>Dragging, the notch and the conversions nobody asks for are off until you turn them on in Settings.</p>
+    <p>Dragging, dropping on the notch and the conversions nobody asks for are off until you turn them on in Settings. One thing is on from the start: on a Mac with a notch, a conversion shows its progress there. Settings moves that to the menu bar, or turns it off.</p>
   </header>
   <div class="main reveal">
     <ol class="ways">
@@ -307,7 +307,7 @@ footer a { color: var(--mute); }
     <svg class="folder" aria-hidden="true"><use href="#folder"/></svg>
     <h2>The Store</h2>
     <p>Ready-made presets, one for each thing Forge does, and a shelf of starter presets kept in the repository. Anybody can add one with a pull request; so far they are all Forge's own.</p>
-    <p><b>Tools</b> lists what your Mac can do, read from your Mac at that moment, and what is missing. Nothing else has to be installed for the core to work. For the rest, press Download: Forge fetches the build it was tried with from whoever makes it, checks its fingerprint before using it, and keeps it in its own folder. No Homebrew, no password. Nothing is fetched until you press.</p>
+    <p><b>Tools</b> lists what your Mac can do, read from your Mac at that moment, and what is missing. Nothing else has to be installed for the core to work. For the rest, press Download: Forge fetches the build it was tried with from whoever makes it (for ffmpeg, the build the Jellyfin project makes), checks its fingerprint before using it, and keeps it in its own folder. No Homebrew, no password. Nothing is fetched until you press.</p>
   </header>
   <div class="main reveal">
     <img class="shot lt" src="media/screens/tools-light.jpg" alt="The Tools shelf of the Store, with what can be added to this Mac" width="1600" height="1170" loading="lazy">
@@ -342,7 +342,8 @@ footer a { color: var(--mute); }
   </header>
   <div class="main reveal">
     <p class="big">A photograph carries where it was taken, and a PDF carries who wrote it. <span class="quiet">Forge can keep everything, remove the place, or remove whatever identifies a person, a device or a moment: in Settings, in a preset, for one batch, or with</span> <code>_privacy</code> <span class="quiet">in a name.</span></p>
-    <p class="note">The color profile and the orientation always stay, because without them the picture comes out wrong.</p>
+    <p class="note"><code>_privacy</code> takes out of a picture the place, the date and time, the names and serial numbers of the camera and the lens, the software, and the author, owner, copyright, captions and keywords.</p>
+    <p class="note">It leaves how the picture was exposed, the range of the lens, and the clock's distance from UTC, which says the time zone. The color profile, the orientation and the size always stay, because without them the picture comes out wrong. <a href="https://github.com/thousandflowers/Forge#what-leaves-with-your-files">The README has the whole list</a>, with PDFs, films and recordings.</p>
   </div>
 </section>
 
