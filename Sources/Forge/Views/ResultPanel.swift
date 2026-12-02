@@ -101,7 +101,10 @@ private struct ResultCards: View {
     // The one that comes is at the bottom, and those before it move up.
     VStack(spacing: 10) {
       ForEach(center.cards) { card in
-        ResultCardView(card: card, close: { center.close(card.id) }) { inside in
+        ResultCardView(
+          card: card, isUndone: center.undone.contains(card.id), isTooLate: center.tooLate.contains(card.id),
+          isNext: center.nextCard == card.id, undo: { center.undo(card.id) }, open: center.open, close: { center.close(card.id) }
+        ) { inside in
           if inside { center.held.insert(card.id) } else { center.held.remove(card.id) }
         }
         .transition(coming)
@@ -136,20 +139,30 @@ private struct Slide: ViewModifier {
 
 private struct ResultCardView: View {
   let card: ResultCard
+  /// Put back: it says so, and then it goes.
+  let isUndone: Bool
+  let isTooLate: Bool
+  /// The one ⌘Z would put back.
+  let isNext: Bool
+  let undo: () -> Void
+  let open: () -> Void
   let close: () -> Void
   let hover: (Bool) -> Void
   @State private var inside = false
-  @State private var isTooLate = false
+  @Environment(\.accessibilityReduceMotion) private var isStill
 
   var body: some View {
     HStack(spacing: 12) {
       PreviewImage(url: card.file, maxPixels: 160)
         .frame(width: 60, height: 46)
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .saturation(isUndone ? 0 : 1)
+        .opacity(isUndone ? Self.faded : 1)
         .onDrag { NSItemProvider(object: card.file as NSURL) }
         .help("Drag it anywhere")
       VStack(alignment: .leading, spacing: 2) {
         Text(card.title).font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+          .strikethrough(isUndone)
         if let note = card.note {
           Text(note).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         } else {
@@ -163,23 +176,43 @@ private struct ResultCardView: View {
           .lineLimit(1).minimumScaleFactor(0.75)
         }
       }
+      .opacity(isUndone ? Self.faded : 1)
       Spacer(minLength: 4)
-      ResultActions(urls: [card.file])
-      if isTooLate {
-        Text("Too late to undo").font(.caption).foregroundStyle(.secondary)
+      if isUndone {
+        Label("Undone", systemImage: "arrow.uturn.backward").font(.callout.weight(.medium)).foregroundStyle(.secondary)
+          .transition(.opacity)
       } else {
-        Button("Undo") { if card.undo() { close() } else { isTooLate = true } }.controlSize(.small)
+        ResultActions(urls: [card.file])
+        if isTooLate {
+          Text("Too late to undo").font(.caption).foregroundStyle(.secondary)
+        } else {
+          Button(action: undo) {
+            HStack(spacing: 4) {
+              Text("Undo")
+              if isNext { Text("⌘Z").foregroundStyle(.secondary) }
+            }
+          }
+          .controlSize(.small)
+          .help(isNext ? "⌘Z puts it back, here and in the Finder" : "")
+        }
+        Button(action: close) { Image(systemName: "xmark").font(.caption.weight(.bold)) }
+          .buttonStyle(.plain).foregroundStyle(.secondary)
+          .opacity(inside ? 1 : 0.4)
+          .accessibilityLabel(Text("Close"))
       }
-      Button(action: close) { Image(systemName: "xmark").font(.caption.weight(.bold)) }
-        .buttonStyle(.plain).foregroundStyle(.secondary)
-        .opacity(inside ? 1 : 0.4)
-        .accessibilityLabel(Text("Close"))
     }
     .padding(12)
     .frame(width: ResultCards.width, alignment: .leading)
     .floatingGlass(radius: 18)
+    // Anywhere on it that is not a button: where it is kept.
+    .contentShape(Rectangle())
+    .onTapGesture(perform: open)
+    .accessibilityAction(named: Text("Show in History"), open)
+    .animation(isStill ? nil : .easeOut(duration: 0.2), value: isUndone)
     .onHover { inside = $0; hover($0) }
   }
+
+  private static let faded = 0.45
 
   private func size(_ bytes: Int64) -> String { bytes.formatted(.byteCount(style: .file)) }
 }
