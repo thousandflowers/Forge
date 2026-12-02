@@ -17,7 +17,8 @@ The disk image holds the app and nothing more: no tool below is in it.
 ## Fetched when you press Download
 
 The Store's **Tools** shelf can fetch these. Each one comes from whoever
-makes it, over HTTPS, at the version below; Forge compares its SHA-256 with
+makes it (ffmpeg from the Jellyfin project, which builds it for the Mac),
+over HTTPS, at the version below; Forge compares its SHA-256 with
 the one written in `Sources/Forge/Services/Toolbox.swift` before using it and
 throws it away if they differ. It is kept in
 `~/Library/Application Support/Forge/Tools`, and run as a program of its own,
@@ -44,8 +45,7 @@ size, where it comes from and its licence.
 Forge also looks for tools you installed yourself, with Homebrew or any
 other way (in `/opt/homebrew/bin`, `/usr/local/bin`, `/opt/local/bin` and
 your `PATH`), and uses the ones above when it finds them, along with
-`tesseract` (Apache 2.0) for reading text in more languages and `fonttools`
-(MIT) for web fonts. Those are run as they are: Forge does not check their
+`tesseract` (Apache 2.0) for reading text in more languages. Those are run as they are: Forge does not check their
 version or their fingerprint, because they are yours.
 
 ## Pictures
