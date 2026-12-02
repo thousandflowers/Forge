@@ -219,7 +219,7 @@ footer a { color: var(--mute); }
       <div class="rn" role="listitem"><span class="from">Letter.md<span class="arw" role="img" aria-label="becomes">→</span>Letter.<em>pdf</em></span><span class="get">A PDF</span></div>
       <div class="rn" role="listitem"><span class="from">clip.mov<span class="arw" role="img" aria-label="becomes">→</span>clip.<em>gif</em></span><span class="get">An animated GIF</span></div>
       <div class="rn" role="listitem"><span class="from">holiday.jpg<span class="arw" role="img" aria-label="becomes">→</span>holiday<em>_2MB</em>.jpg</span><span class="get">The same photo, under 2 MB</span></div>
-      <div class="rn" role="listitem"><span class="from">holiday.jpg<span class="arw" role="img" aria-label="becomes">→</span>holiday<em>_800px_privacy</em>.jpg</span><span class="get">800 pixels wide, without the place it was taken</span></div>
+      <div class="rn" role="listitem"><span class="from">holiday.jpg<span class="arw" role="img" aria-label="becomes">→</span>holiday<em>_800px_privacy</em>.jpg</span><span class="get">800 pixels wide, with nothing left in it that says who took it, where, when or with what</span></div>
       <div class="rn" role="listitem"><span class="from">sheet.jpg<span class="arw" role="img" aria-label="becomes">→</span>sheet<em>_scan</em>.jpg</span><span class="get">The sheet in the photo, straightened and lit</span></div>
       <div class="rn" role="listitem"><span class="from">talk.m4a<span class="arw" role="img" aria-label="becomes">→</span>talk.<em>txt</em></span><span class="get">What is said in it</span></div>
       <div class="rn" role="listitem"><span class="from">anything<em>_ask</em>.jpg</span><span class="get">A small menu beside the pointer asks what you want</span></div>
@@ -235,8 +235,8 @@ footer a { color: var(--mute); }
   </header>
   <div class="main reveal">
     <div class="words">
-      <div><h3>Pictures</h3><ul><li>_nobg</li><li>_scan</li><li>_enhance</li><li>_upscale2x</li><li>_crop1x1</li><li>_blurbg</li><li>_gray</li><li>_round40</li><li>_border40</li><li>_mark(©)</li><li>_grid3x3</li><li>_layers</li></ul></div>
-      <div><h3>Videos</h3><ul><li>_trim10-45</li><li>_crop16x9</li><li>_speed2x</li><li>_slowmo2x</li><li>_mute</li><li>_reverse</li><li>_loop3</li><li>_1080p</li><li>_fps30</li><li>_frames5s</li><li>_at12s</li><li>_splitchapters</li></ul></div>
+      <div><h3>Pictures</h3><ul><li>_nobg</li><li>_scan</li><li>_enhance</li><li>_upscale2x</li><li>_crop1x1</li><li>_rotate90</li><li>_brightness+10</li><li>_blurbg</li><li>_gray</li><li>_round40</li><li>_border40</li><li>_mark(©)</li><li>_grid3x3</li><li>_layers</li></ul></div>
+      <div><h3>Videos</h3><ul><li>_trim10-45</li><li>_crop16x9</li><li>_speed2x</li><li>_slowmo2x</li><li>_mute</li><li>_reverse</li><li>_loop3</li><li>_1080p</li><li>_fps30</li><li>_frames5s</li><li>_at12s</li><li>_splitchapters</li><li>_sync+200ms</li></ul></div>
       <div><h3>Sound</h3><ul><li>_voice</li><li>_normalize</li><li>_nosilence</li><li>_fade3s</li><li>_pitch+2</li><li>_mono</li><li>_wave</li></ul></div>
       <div><h3>PDF</h3><ul><li>_lighter</li><li>_pages2-5</li><li>_nopages1</li><li>_splitpages</li><li>_2up</li><li>_numbers</li><li>_tables</li><li>_images</li><li>_dpi300</li><li>_askpassword</li><li>_unlock</li></ul></div>
       <div><h3>The rest</h3><ul><li>_min</li><li>_pretty</li><li>_sha256</li><li>_base64</li></ul></div>
@@ -253,7 +253,7 @@ footer a { color: var(--mute); }
   </header>
   <div class="main reveal">
     <ol class="ways">
-      <li><div><b>Drop it</b> on the window, on the Dock icon or on the menu bar.</div><div class="vis"></div></li>
+      <li><div><b>Drop it</b> on the window, on the Dock icon, or on the drop zone that the menu bar icon opens.</div><div class="vis"></div></li>
       <li><div><b>Drag it with a key held down</b>, and a menu opens over the file with what it can become. It comes out of the notch too, on a Mac that has one.</div>
         <div class="vis"><video class="lt" poster="media/tiles-light.jpg" muted loop playsinline preload="metadata" aria-label="Format tiles fanning out over a dragged file"><source src="media/tiles-light.mp4" type="video/mp4"><source src="media/tiles-light.webm" type="video/webm"></video><video class="dk" poster="media/tiles-dark.jpg" muted loop playsinline preload="metadata" aria-label="Format tiles fanning out over a dragged file"><source src="media/tiles-dark.mp4" type="video/mp4"><source src="media/tiles-dark.webm" type="video/webm"></video></div></li>
       <li><div><b>Right-click it</b> in the Finder, under Services.</div><div class="vis"></div></li>
@@ -306,7 +306,7 @@ footer a { color: var(--mute); }
   <header class="side reveal">
     <svg class="folder" aria-hidden="true"><use href="#folder"/></svg>
     <h2>The Store</h2>
-    <p>Ready-made presets, one for each thing Forge does, and the presets other people have published.</p>
+    <p>Ready-made presets, one for each thing Forge does, and a shelf of starter presets kept in the repository. Anybody can add one with a pull request; so far they are all Forge's own.</p>
     <p><b>Tools</b> lists what your Mac can do, read from your Mac at that moment, and what is missing. Nothing else has to be installed for the core to work. For the rest, press Download: Forge fetches the build it was tried with from whoever makes it, checks its fingerprint before using it, and keeps it in its own folder. No Homebrew, no password. Nothing is fetched until you press.</p>
   </header>
   <div class="main reveal">
@@ -358,12 +358,13 @@ footer a { color: var(--mute); }
     <ol>
       <li><b>macOS 15 or later:</b> open Forge once, close the warning, then go to System Settings, Privacy &amp; Security, and press <b>Open Anyway</b>.</li>
       <li><b>macOS 13 and 14:</b> right-click the app and choose <b>Open</b>.</li>
+      <li><b>Or in Terminal:</b> <code>xattr -dr com.apple.quarantine /Applications/Forge.app</code></li>
     </ol>
     <div class="actions">
-      <a class="btn get" href="https://thousand-flowers.itch.io/forge/purchase" target="_blank" rel="noopener">Download Forge 0.3.1</a>
+      <a class="btn get" href="https://thousand-flowers.itch.io/forge/purchase" target="_blank" rel="noopener">Download Forge 0.3.2</a>
       <a href="https://github.com/thousandflowers/Forge">Source on GitHub</a>
     </div>
-    <p class="facts">Free and open source, MIT. Your files never leave your Mac.</p>
+    <p class="facts">Free and open source, MIT. Your files never leave your Mac. Two things go over the network, and neither is a file of yours: the Store's list of presets, and a tool you press Download for.</p>
   </div>
 </section>
 </main>
