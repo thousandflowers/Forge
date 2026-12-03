@@ -99,6 +99,11 @@ final class VocabularyTests: XCTestCase {
     XCTAssertFalse(NameTokens.asksHelp("photo_helper.jpg", before: "photo.jpg"))
     // It was called that already: renamed, it asks nothing new.
     XCTAssertFalse(NameTokens.asksHelp("user_help.pdf", before: "old_help.pdf"))
+    // Typed onto the name it had: a download that is given its name, or a
+    // file called something else altogether, asks nothing.
+    XCTAssertFalse(NameTokens.asksHelp("notes_help.txt", before: "foo.part"))
+    XCTAssertFalse(NameTokens.asksHelp("guide_help.jpg", before: "photo.jpg"))
+    XCTAssertFalse(NameTokens.asksHelp("photo_help.png", before: "photo.jpg"))
     WordMark.current = "@"
     XCTAssertTrue(NameTokens.asksHelp("photo@help.jpg", before: "photo.jpg"))
     XCTAssertFalse(NameTokens.asksHelp("photo_help.jpg", before: "photo.jpg"))
@@ -133,6 +138,24 @@ final class VocabularyTests: XCTestCase {
     web.nameTrigger = "web"
     let listed = try XCTUnwrap(Vocabulary.presets([web]).first)
     XCTAssertEqual(Vocabulary.preset(doing: listed, to: .png, presets: [web])?.id, web.id)
+    // A preset is for the files it is for, whichever list its word is in.
+    XCTAssertNil(Vocabulary.preset(doing: listed, to: .mp3, presets: [web]))
+    // And nothing is done to what is not a kind of file Forge knows.
+    XCTAssertNil(Vocabulary.preset(doing: try entry("privacy"), to: nil))
+    XCTAssertNil(Vocabulary.preset(doing: try entry("privacy"), to: .folder))
+  }
+
+  // MARK: - What the Finder says is selected
+
+  func test_whatTheFinderAnswered() {
+    let list = NSAppleEventDescriptor.list()
+    list.insert(NSAppleEventDescriptor(string: "/tmp/a b.png"), at: 1)
+    list.insert(NSAppleEventDescriptor(string: "/tmp/folder/"), at: 2)
+    XCTAssertEqual(FinderSelection.read(list, failure: nil), .files([URL(fileURLWithPath: "/tmp/a b.png"), URL(fileURLWithPath: "/tmp/folder/")]))
+    XCTAssertEqual(FinderSelection.read(NSAppleEventDescriptor.list(), failure: nil), .files([]))
+    // Refused in System Settings: said, and not passed off as nothing selected.
+    XCTAssertEqual(FinderSelection.read(nil, failure: [NSAppleScript.errorNumber: -1743]), .refused)
+    XCTAssertEqual(FinderSelection.read(nil, failure: [NSAppleScript.errorNumber: -1712]), .files([]), "the Finder took too long")
   }
 
   // MARK: - What an answer in the menu is called

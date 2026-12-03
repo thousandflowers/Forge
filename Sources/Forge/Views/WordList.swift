@@ -18,6 +18,8 @@ struct WordList: View {
   @State var kind: ConvertKind?
   /// Not beside the pointer: there the panel does not take the keyboard.
   var searches = true
+  /// The Finder may not be asked which file is selected.
+  var isRefused = false
   let act: (WordEntry) -> Outcome
 
   @State private var search = ""
@@ -66,6 +68,9 @@ struct WordList: View {
   }
 
   private var hint: String {
+    if isRefused {
+      return "Forge may not ask the Finder which file is selected, so words are copied. To allow it: System Settings, Privacy & Security, Automation."
+    }
     let target = file.map { "“\($0.lastPathComponent)”" } ?? "the file selected in the Finder"
     return "A click does the word to \(target). One with a number is copied, to be typed with yours."
   }

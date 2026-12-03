@@ -71,10 +71,15 @@ enum Vocabulary {
   /// What a word from the list does to a file of that type: what typing it
   /// onto the name would. Nil where it is an example, or not for that file.
   static func preset(doing entry: WordEntry, to type: UTType?, presets: [RulePreset] = []) -> RulePreset? {
-    guard entry.applies else { return nil }
-    if let own = presets.first(where: { $0.isEnabled && $0.triggerWord == entry.word }) { return own }
+    // Nothing is done to what is not a kind of file Forge knows: a folder,
+    // an application, a file without an extension.
+    guard entry.applies, let type, let kind = ConvertKind(fileType: type) else { return nil }
+    if let own = presets.first(where: { $0.isEnabled && $0.triggerWord == entry.word }) {
+      // For the files it is for, whichever list its word was clicked in.
+      return own.suits([kind]) ? own : nil
+    }
     guard let read = NameTokens.word(entry.word, for: type) else { return nil }
-    if let takes = read.takes, let kind = type.flatMap(ConvertKind.init(fileType:)), !takes(kind) { return nil }
+    if let takes = read.takes, !takes(kind) { return nil }
     let actions = NameTokens.applying(read, to: [], of: type)
     return actions.isEmpty ? nil : RulePreset(name: entry.written, description: entry.does, category: .custom, actions: actions)
   }

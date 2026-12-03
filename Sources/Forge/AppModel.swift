@@ -759,6 +759,8 @@ final class AppModel: ObservableObject {
       let parent = url.deletingLastPathComponent().standardizedFileURL.path, root = folder.url.standardizedFileURL.path
       return parent == root || folder.includeSubfolders && parent.hasPrefix(root + "/")
     }
+    // Given that name by Forge a moment ago: no rename by hand to be heard.
+    guard !wroteThis(url) else { return }
     if !isWatched, NameTokens.asksHelp(url.lastPathComponent, before: before) { return showHelp(for: url, before: before) }
     guard let meaning = await Task.detached(operation: { Retype.meant(by: url, before: before) }).value else { return }
     let job: Retype
@@ -944,7 +946,7 @@ final class AppModel: ObservableObject {
     }
     // Called that by Forge: not a file that came, nor one somebody renamed.
     remember(place)
-    if let folder { memories[folder.id]?.know(place) } else { memories.values.forEach { $0.know(place) } }
+    if let folder { memories[folder.id]?.know(place) }
     help.show(for: place)
   }
 
@@ -955,7 +957,11 @@ final class AppModel: ObservableObject {
   /// A click on a word in the list: done to those of the files it can be
   /// done to, and copied where there is none.
   func choose(_ entry: WordEntry, for files: [URL]) -> WordList.Outcome {
-    let able = files.filter { Vocabulary.preset(doing: entry, to: UTType(filenameExtension: $0.pathExtension), presets: presets) != nil }
+    let able = files.filter { url in
+      // The Finder selects folders and disks too.
+      (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+        && Vocabulary.preset(doing: entry, to: UTType(filenameExtension: url.pathExtension), presets: presets) != nil
+    }
     guard !able.isEmpty else {
       copyWord(entry)
       return .copied
@@ -967,8 +973,14 @@ final class AppModel: ObservableObject {
   /// A word from the list, done to a file where it is: what typing it onto
   /// the name would have done.
   func apply(_ entry: WordEntry, to url: URL) async {
+    // One thing at a time to one file: clicked twice in a hurry it is done
+    // once, and what watches the place it is in leaves it alone meanwhile.
+    let path = url.standardizedFileURL.path
+    guard inHand.insert(path).inserted else { return }
+    defer { inHand.remove(path) }
     guard let file = try? ProcessableFile(url: url),
           let preset = Vocabulary.preset(doing: entry, to: file.fileType, presets: presets) else { return }
+    remember(url)
     await convertWhereItIs(file, with: preset)
   }
 

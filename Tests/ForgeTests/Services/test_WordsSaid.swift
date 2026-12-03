@@ -246,6 +246,11 @@ final class WordsInAWatchedFolderTests: BaseTestCase {
     await model.renamedByHand(named, before: "b.png")
     XCTAssertEqual(model.help.current?.file?.lastPathComponent, "b.png")
     XCTAssertEqual(contents(of: elsewhere), ["b.png"])
+    // Given its name back by Forge: that is no rename by hand to be heard.
+    XCTAssertTrue(model.wroteThis(elsewhere.appendingPathComponent("b.png")))
+    await model.renamedByHand(elsewhere.appendingPathComponent("b.png"), before: "b_help.png")
+    XCTAssertEqual(contents(of: elsewhere), ["b.png"])
+    XCTAssertTrue(model.results.cards.isEmpty)
   }
 
   /// A word from the list, done to the file that asked: what typing it
@@ -276,10 +281,21 @@ final class WordsInAWatchedFolderTests: BaseTestCase {
     XCTAssertEqual(copied, ["gray", "mute", "800px"])
     XCTAssertTrue(model.results.cards.isEmpty)
 
+    // A folder, or a file of no kind Forge knows, is not something to do it to.
+    let plain = path("README")
+    try Data("words".utf8).write(to: plain)
+    XCTAssertEqual(model.choose(try entry("privacy"), for: [home, plain]), .copied)
+    XCTAssertEqual(copied.count, 4)
+
+    // Clicked twice in a hurry, it is done once.
     XCTAssertEqual(model.choose(try entry("gray"), for: [source]), .done)
+    _ = model.choose(try entry("gray"), for: [source])
     try await waitFor { !self.model.results.cards.isEmpty }
+    try await Task.sleep(nanoseconds: 1_500_000_000)
     XCTAssertEqual(model.results.cards.count, 1)
-    XCTAssertEqual(copied.count, 3)
+    XCTAssertEqual(model.history.count, 1)
+    XCTAssertEqual(copied.count, 4)
+    XCTAssertNil(model.lastError)
   }
 
   /// A word with a number in it is an example, and an example is not done.

@@ -28,13 +28,18 @@ enum NameTokens {
   static let help = "help"
 
   /// Whether a name just typed asks for the words: `_help` is the last
-  /// thing on it, and was not there before.
+  /// thing on it, was not there before, and was typed onto the name the
+  /// file had. A download given its name, or a file called something else
+  /// altogether, asks nothing: what it was called is not to be put back.
   static func asksHelp(_ name: String, before: String) -> Bool {
+    func stem(_ name: String) -> String { (name as NSString).deletingPathExtension }
     func last(_ name: String) -> String? {
-      let pieces = (name as NSString).deletingPathExtension.split(separator: WordMark.current)
+      let pieces = stem(name).split(separator: WordMark.current)
       return pieces.count > 1 ? pieces.last?.lowercased() : nil
     }
-    return last(name) == help && last(before) != help
+    guard last(name) == help, last(before) != help else { return false }
+    return (name as NSString).pathExtension.lowercased() == (before as NSString).pathExtension.lowercased()
+      && stem(name).hasPrefix(stem(before) + String(WordMark.current))
   }
 
   struct Read: Hashable, Sendable {

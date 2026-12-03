@@ -51,9 +51,16 @@ final class HelpCenter: ObservableObject {
 
 /// What is selected in the Finder, asked of the Finder itself. The first time
 /// macOS asks whether Forge may.
-enum FinderSelection {
+enum FinderSelection: Equatable {
+  case files([URL])
+  /// Forge may not ask: switched off under Automation in System Settings.
+  case refused
+
+  /// Not left waiting on a Finder that is busy: the menu is held meanwhile.
   private static let script = """
-  tell application "Finder" to set chosen to selection as alias list
+  with timeout of 5 seconds
+    tell application "Finder" to set chosen to selection as alias list
+  end timeout
   set paths to {}
   repeat with one in chosen
     set end of paths to POSIX path of one
@@ -61,12 +68,23 @@ enum FinderSelection {
   return paths
   """
 
-  /// - Returns: nil where the Finder was not allowed to say, or did not.
+  /// What macOS answers for an Apple event the user has not allowed.
+  private static let notAllowed = -1743
+
+  // ponytail: on the main thread, where NSAppleScript has to be, so the menu
+  // waits while macOS asks the first time. A helper process if that is felt.
   @MainActor
-  static func files() -> [URL]? {
+  static func now() -> FinderSelection {
     var failure: NSDictionary?
-    guard let said = NSAppleScript(source: script)?.executeAndReturnError(&failure), failure == nil else { return nil }
-    guard said.numberOfItems > 0 else { return [] }
-    return (1...said.numberOfItems).compactMap { said.atIndex($0)?.stringValue }.map { URL(fileURLWithPath: $0) }
+    let said = NSAppleScript(source: script)?.executeAndReturnError(&failure)
+    return read(said, failure: failure)
+  }
+
+  /// Anything but a refusal is nothing selected: a Finder that took too long
+  /// or is not running has no file to do a word to.
+  static func read(_ said: NSAppleEventDescriptor?, failure: NSDictionary?) -> FinderSelection {
+    if let failure { return (failure[NSAppleScript.errorNumber] as? Int) == notAllowed ? .refused : .files([]) }
+    guard let said, said.numberOfItems > 0 else { return .files([]) }
+    return .files((1...said.numberOfItems).compactMap { said.atIndex($0)?.stringValue }.map { URL(fileURLWithPath: $0) })
   }
 }

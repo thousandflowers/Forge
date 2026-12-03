@@ -18,13 +18,20 @@ struct MenuBarView: View {
   @State private var openings = 0
   /// The words, in place of what was made last.
   @State private var showsWords = false
+  /// The Finder may not be asked which file is selected: said under the list.
+  @State private var finderRefuses = false
 
   var body: some View {
     let recent = Recent.entries(of: model.history)
     VStack(spacing: 0) {
       header
       if showsWords {
-        WordList(presets: model.presets, file: nil, kind: nil) { model.choose($0, for: FinderSelection.files() ?? []) }
+        WordList(presets: model.presets, file: nil, kind: nil, isRefused: finderRefuses) { entry in
+          let selection = FinderSelection.now()
+          finderRefuses = selection == .refused
+          if case .files(let files) = selection { return model.choose(entry, for: files) }
+          return model.choose(entry, for: [])
+        }
           .padding(.horizontal, Self.padding + 2)
           .padding(.bottom, Self.padding)
       } else if recent.isEmpty, running.jobs.isEmpty {
