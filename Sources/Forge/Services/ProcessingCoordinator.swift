@@ -9,6 +9,8 @@ actor ProcessingCoordinator {
   private let processors: [FileProcessor] = Conversions.processors
 
   private let persistence: PersistenceManager
+  /// Files kept in iCloud that are not here yet.
+  private let cloud: Cloud
   private var settings: AppSettings
 
   /// Active tasks, so a cancel actually reaches the work in flight.
@@ -16,10 +18,12 @@ actor ProcessingCoordinator {
 
   init(
     settings: AppSettings,
-    persistence: PersistenceManager = .shared
+    persistence: PersistenceManager = .shared,
+    cloud: Cloud = .real
   ) {
     self.settings = settings
     self.persistence = persistence
+    self.cloud = cloud
     // What a Forge that was killed left half-written is taken away by the
     // next one to start work, whichever it is. Only the app did this, at
     // launch: `forge convert` stopped with kill -9 left an empty file under
@@ -68,6 +72,16 @@ actor ProcessingCoordinator {
     let started = Date()
     let task = Task {
       do {
+        // Kept in iCloud and not here yet: asked for and waited for, and not
+        // without end. Opened as it is, with no connection, it would hang on
+        // a download that is not coming.
+        var file = file
+        if self.cloud.isAway(file.url) {
+          try await self.cloud.bringOrSay(file.url)
+          // Opened by its name alone while it was away: read now, for what
+          // it is and how large.
+          file = (try? ProcessableFile(url: file.url, cloud: self.cloud)) ?? file
+        }
         let result = try await self.run(
           file: file,
           preset: preset,
@@ -93,7 +107,8 @@ actor ProcessingCoordinator {
           presetName: preset.name,
           backupURL: result.backupURL,
           isSomethingElse: preset.tools(for: file).contains(where: \.makesSomethingElse) || ProcessingHistory.isSomethingElse(result.outputURL, than: file.fileType) ? true : nil,
-          folder: preset.folderRun
+          folder: preset.folderRun,
+          words: Self.words(of: file, for: preset)
         )
         // The record is bookkeeping. A conversion whose output is written and
         // whose history could not be saved is a conversion that worked.
@@ -245,7 +260,7 @@ actor ProcessingCoordinator {
     let wanted: [(branch: String?, actions: [Operation])] = widths.count < 2 ? resolution.chains : resolution.chains.flatMap { chain in
       widths.map { width in
         ([chain.branch, "\(width)px"].compactMap { $0 }.joined(separator: "-"),
-         chain.actions.filter { $0.id != "resize" } + [.resize(width: width, height: nil, fitMode: .proportional)])
+         chain.actions.unsized + [.resize(width: width, height: nil, fitMode: .proportional)])
       }
     }
     for chain in wanted {
@@ -380,6 +395,13 @@ actor ProcessingCoordinator {
   /// The name template for one branch of a split: `{branch}` becomes the
   /// branch's name; a template that never mentions it gets the name on the
   /// end, so two copies of one file never fight over one name.
+  /// What the name said: as it was typed, where it has just been, and as it
+  /// is read from its end otherwise.
+  private static func words(of file: ProcessableFile, for preset: RulePreset) -> [WordNote]? {
+    let notes = (preset.said ?? NameReport(file.fileName)).notes
+    return notes.isEmpty ? nil : notes
+  }
+
   static func isLeftAlone(_ error: Error) -> Bool {
     if case ProcessingError.leftAlone = error { return true }
     return false
@@ -1077,6 +1099,8 @@ actor ProcessingCoordinator {
   /// used to give `photo.jpg`, `photo 2.jpg` and `photo 3.jpg`, which says
   /// nothing about which is which.
   private static func sizeSuffix(for preset: RulePreset) -> String {
+    // Two shares of one picture are two names as well.
+    if let said = preset.actions.tools.first(where: \.saysASize) { return "-" + said.word }
     guard let resize = preset.resize else { return "" }
     switch (resize.width, resize.height) {
     case let (width?, _): return "-\(width)"

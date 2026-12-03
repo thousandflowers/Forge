@@ -124,7 +124,7 @@ private struct AddFolderSheet: View {
           Toggle("Include subfolders", isOn: $includeSubfolders)
           Toggle(isOn: $onlyWhenRenamed) {
             Text("Only when renamed")
-            Text("Leaves every file alone until its name says what it wants: photo_2MB, photo_privacy, photo_ask, or a preset’s own word.")
+            Text("Leaves every file alone until its name says what it wants: photo_max2MB, photo_privacy, photo_ask, or a preset’s own word.")
           }
         }
         Section("Apply") {

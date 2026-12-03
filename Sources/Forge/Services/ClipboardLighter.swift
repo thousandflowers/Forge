@@ -99,9 +99,12 @@ final class ClipboardLighter {
     return Made(file: lighter.outputURL, before: file.fileSize, after: lighter.outputSize, original: all, count: seen)
   }
 
+  /// Nothing has been copied since.
+  func canUndo(_ made: Made) -> Bool { board.changeCount == made.count }
+
   /// Put the picture back as it was, unless something has been copied since.
   func undo(_ made: Made) -> Bool {
-    guard board.changeCount == made.count else { return false }
+    guard canUndo(made) else { return false }
     let item = NSPasteboardItem()
     made.original.forEach { item.setData($0.value, forType: $0.key) }
     item.setData(Data(), forType: Self.mark)
