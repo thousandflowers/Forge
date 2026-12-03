@@ -74,7 +74,7 @@ struct RecipeOptions: ParsableArguments {
   @Option(name: [.customShort("t"), .customLong("to")], help: "Target format, by extension (jpeg, png, m4a, mp4…).")
   var format: String?
 
-  @Option(help: "Target size as WIDTHxHEIGHT, e.g. 1280x720.")
+  @Option(help: "Target size as WIDTHxHEIGHT, e.g. 1280x720, or a percentage of its size, e.g. 50%.")
   var resize: String?
 
   @Option(help: "Quality, 1 to 100.")
@@ -100,7 +100,7 @@ struct RecipeOptions: ParsableArguments {
   @Option(help: "Answer a question the preset asks, as key=value, e.g. width=640. Unanswered questions take their default.")
   var answer: [String] = []
 
-  @Option(name: .customLong("do"), help: "Something to do to it: mute, speed2x, trim10-45, rotate90, crop1x1, nobg, pages2-5, split4… The same words work in a file's name. Repeat it for more than one.")
+  @Option(name: .customLong("do"), help: "Something to do to it: mute, speed2x, trim10-45, rotate90, crop1x1, half, 1x, nobg, pages2-5, split4… The same words work in a file's name. Repeat it for more than one.")
   var tools: [Tool] = []
 
   /// The languages asked for, whether given one option each or in one list.
@@ -227,6 +227,12 @@ struct RecipeOptions: ParsableArguments {
 
   private func resizeSpec() throws -> ResizeSpec? {
     guard let resize else { return nil }
+    if resize.hasSuffix("%") {
+      guard let percent = Int(resize.dropLast()), Tool.shares.contains(percent), percent != 100 else {
+        throw ValidationError("--resize takes a percentage from \(Tool.shares.lowerBound) to \(Tool.shares.upperBound), e.g. 50%. Got “\(resize)”.")
+      }
+      return ResizeSpec(percent: percent)
+    }
     let parts = resize.lowercased().split(separator: "x", omittingEmptySubsequences: false).map(String.init)
     guard parts.count == 2 else {
       throw ValidationError("--resize wants WIDTHxHEIGHT, e.g. 1280x720. Got “\(resize)”.")

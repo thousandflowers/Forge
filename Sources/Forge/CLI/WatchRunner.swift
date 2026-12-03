@@ -9,6 +9,9 @@ actor WatchRunner {
   private let mode: DestinationMode
   private let destination: URL?
   private let coordinator: ProcessingCoordinator
+  private let cloud: Cloud
+  /// The files kept in iCloud that are waited for.
+  private var awaiting: Set<String> = []
 
   /// Files this run has written, so a destination inside the watched folder
   /// does not feed itself.
@@ -28,8 +31,10 @@ actor WatchRunner {
   init(
     preset: RulePreset, mode: DestinationMode, destination: URL?, settings: AppSettings,
     others: [RulePreset] = [], onlyWhenRenamed: Bool = false,
-    persistence: PersistenceManager = .shared
+    persistence: PersistenceManager = .shared,
+    cloud: Cloud = .real
   ) {
+    self.cloud = cloud
     self.others = others
     self.onlyWhenRenamed = onlyWhenRenamed
     self.preset = preset
@@ -38,7 +43,7 @@ actor WatchRunner {
     self.settings = settings
     // Said, and not assumed: the test of this wrote a line into the History
     // of whoever ran the tests, every time.
-    self.coordinator = ProcessingCoordinator(settings: settings, persistence: persistence)
+    self.coordinator = ProcessingCoordinator(settings: settings, persistence: persistence, cloud: cloud)
   }
 
   func run(folder: MonitoredFolder) async throws {
@@ -138,15 +143,33 @@ actor WatchRunner {
     let path = url.standardizedFileURL.path
     guard !producedFolders.contains(where: { path == $0 || path.hasPrefix($0 + "/") }) else { return }
     if FolderPlan.isFolder(url) { return await convertFolder(url) }
+    // Kept in iCloud and not here yet: left as it is and waited for, before
+    // anything is read of it or remembered about it.
+    if cloud.isAway(url) {
+      // Told of the same file again while it is waited for: once is enough.
+      guard awaiting.insert(path).inserted else { return }
+      let came = await cloud.whenHere(url) { line in
+        FileHandle.standardError.write(Data("waiting    \(url.lastPathComponent): \(line)\n".utf8))
+      }
+      awaiting.remove(path)
+      guard came else { return }
+    }
     let before = memory.nameBefore(url)
     if let before, let job = Retype.wanted(of: url, before: before) { return await retype(url, job) }
     let renamed = before != nil
     guard !produced.contains(path) else { return }
 
     let preset: RulePreset
-    switch Arrival.of(url, folderPreset: self.preset, presets: others, onlyWhenRenamed: onlyWhenRenamed, renamed: renamed,
+    let said = before.map { NameReport(url.lastPathComponent, before: $0, presets: others) }
+    switch Arrival.of(url, folderPreset: self.preset, presets: others, onlyWhenRenamed: onlyWhenRenamed, renamed: renamed, said: said,
                        in: root.map { PathWords(file: url, root: $0) } ?? PathWords()) {
     case .leave: return
+    case .meant(let said), .notUnderstood(let said):
+      // There is nobody here to ask, and a name is not put right behind
+      // somebody's back: it is left, and it is said why.
+      let why = said.question?.line ?? said.lines.joined(separator: "; ")
+      FileHandle.standardError.write(Data("left       \(url.lastPathComponent): \(why)\n".utf8))
+      return
     case .run(let chosen): preset = chosen
     case .ask(let request):
       // There is no window here to ask in. A preset's questions have defaults

@@ -146,6 +146,12 @@ struct ForgeCommands: Commands {
       Button("Cut…") { cut() }
         .keyboardShortcut("t")
     }
+    CommandGroup(replacing: .undoRedo) {
+      Button("Undo") { undo() }
+        .keyboardShortcut("z")
+      Button("Redo") { NSApp.sendAction(Selector(("redo:")), to: nil, from: nil) }
+        .keyboardShortcut("z", modifiers: [.command, .shift])
+    }
     // The default item put up "Help isn't available for Forge."
     CommandGroup(replacing: .help) {
       Button("Try Forge") { Lesson.shared.open(model) }
@@ -160,6 +166,19 @@ struct ForgeCommands: Commands {
           // files it was opened with away.
           .disabled(model.presetEditor != nil)
       }
+    }
+  }
+
+  /// A field being typed in has the field editor in front of it, which is text.
+  static func isWritingText(_ responder: NSResponder?) -> Bool { responder is NSText }
+
+  /// ⌘Z is the text's while text is being written, and the last conversion's
+  /// otherwise.
+  private func undo() {
+    if Self.isWritingText(NSApp.keyWindow?.firstResponder) {
+      NSApp.sendAction(Selector(("undo:")), to: nil, from: nil)
+    } else {
+      model.undoLast()
     }
   }
 

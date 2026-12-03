@@ -46,6 +46,11 @@ struct ActionRow: View {
         }
         .labelsHidden()
         .frame(maxWidth: 130)
+        // Pixels, or a share of whatever size it has.
+        Button("%") { action.operation = .tool(.scale(50)) }
+          .buttonStyle(.borderless)
+          .help("A percentage of its size instead of pixels")
+          .accessibilityLabel(Text("Use a percentage"))
         // The micro menu: a frame to drag, ready-made shapes, how it fits.
         Button { showingCustomSize = true } label: { Image(systemName: "aspectratio") }
           .buttonStyle(.borderless)
