@@ -140,6 +140,8 @@ struct MCPServer {
     if let into = folder(arguments) { try FileManager.default.createDirectory(at: into, withIntermediateDirectories: true) }
     let outcome = await plan.run(coordinator: coordinator, limit: AppSettings().maxConcurrentNative,
                                  presetId: arguments["preset"] == nil ? nil : preset?.id)
+    // None of it done is not an answer, as for files.
+    if outcome.failed > 0, outcome.converted == 0 { throw CLIError(([plan.output.path, outcome.said]).joined(separator: "\n")) }
     return [plan.output.path, outcome.said]
   }
 

@@ -166,7 +166,9 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
       // the encoder, so it is kept the only way a promise about a result can
       // be: write it, measure it, and write it again lower until it fits.
       if let ceiling = Self.sizeCeiling(from: operations) {
-        settled = try squeeze(rendered, of: input, to: output, as: outputUTI, options: options, ceiling: ceiling)
+        settled = try squeeze(
+          rendered, of: input, to: output, as: outputUTI, options: options, ceiling: ceiling, loopCount: ImageFrames.loopCount(of: source)
+        )
       }
     }
     progress(1.0)
@@ -460,7 +462,8 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
     to output: URL,
     as uti: UTType,
     options: [CFString: Any],
-    ceiling: Int
+    ceiling: Int,
+    loopCount: Int
   ) throws -> Float {
     let lowestQuality = 0.2
     let smallestScale = 0.15
@@ -483,7 +486,8 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
         // Made smaller to fit, a screenshot is made smaller all the same.
         if let dpi = Density.dpi(after: (next[kCGImagePropertyDPIWidth] as? NSNumber)?.doubleValue, density: nil) { Self.say(dpi, in: &next) }
       }
-      _ = try writeFrames(current, to: output, as: uti, options: next)
+      // Written again, an animation plays as many times as it did.
+      _ = try writeFrames(current, to: output, as: uti, options: next, loopCount: loopCount)
       return try Self.fileSize(of: output)
     }
 

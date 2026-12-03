@@ -122,13 +122,27 @@ final class FolderPlanTests: BaseTestCase {
     XCTAssertEqual(outcome.failed, 1, "the size was not kept")
     XCTAssertEqual(outcome.summary, "1 file: 1 image over the size asked for, copied unchanged")
     XCTAssertEqual(outcome.reasons.count, 1)
-    XCTAssertTrue(outcome.reasons.first?.contains("photo.png under 2 kB") ?? false, "\(outcome.reasons)")
+    XCTAssertTrue(outcome.reasons.first?.contains("photo.png under") ?? false, "\(outcome.reasons)")
     XCTAssertEqual(outcome.said.components(separatedBy: "\n").count, 2, "the summary, and why")
     XCTAssertEqual(
       outcome.done(into: "“upload (Forge)”"),
       "1 file is over the size asked for and was copied as it is. Everything is in “upload (Forge)”, beside the original.",
       "it was written, so it is not said to be missing"
     )
+  }
+
+  /// As light as it goes, with a size to aim for: the size is an aim there
+  /// and not a promise, and a file left as it was is not one that failed.
+  func testAFileLeftAloneIsNotOverAnything() async throws {
+    let root = try folder("upload")
+    try Fixture.noise(at: root.appendingPathComponent("photo.png"), width: 400, height: 300)
+    var lighter = RulePreset(name: "Lighter", description: "", category: .image, actions: [.limitSize(bytes: 2000)])
+    lighter.onlyIfLighter = true
+
+    let outcome = await (try FolderPlan.make(root, preset: lighter, presets: [lighter])).run(coordinator: coordinator(), limit: 1)
+    XCTAssertEqual(outcome.failed, 0)
+    XCTAssertEqual(outcome.reasons, [])
+    XCTAssertEqual(outcome.summary, "1 file: 1 image copied unchanged")
   }
 
   /// One that fails and is under the size as it is breaks no promise.

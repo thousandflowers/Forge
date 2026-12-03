@@ -1,5 +1,6 @@
 import XCTest
 import ImageIO
+import UniformTypeIdentifiers
 @testable import Forge
 
 /// A size asked for is kept with as little given up as fits: the best quality
@@ -62,6 +63,28 @@ final class SizeSearchTests: BaseTestCase {
     let out = try await made(source, [.convertFormat(to: .jpeg), .limitSize(bytes: ceiling)])
     try assertFits(out, under: ceiling, "a twelfth of what it was")
     XCTAssertLessThan(width(out), 900)
+  }
+
+  /// Written again to fit, an animation still plays as many times as it did:
+  /// the second writing used to make it play for ever.
+  func test_anAnimationUnderASize_keepsHowManyTimesItPlays() async throws {
+    let still = try Fixture.noise(at: path("frame.png"), width: 240, height: 160)
+    let frame = try XCTUnwrap(CGImageSourceCreateWithURL(still as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) })
+    let source = path("thrice.gif")
+    let destination = try XCTUnwrap(CGImageDestinationCreateWithURL(source as CFURL, UTType.gif.identifier as CFString, 3, nil))
+    CGImageDestinationSetProperties(destination, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 3]] as CFDictionary)
+    for _ in 0..<3 {
+      CGImageDestinationAddImage(destination, frame, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 0.25]] as CFDictionary)
+    }
+    XCTAssertTrue(CGImageDestinationFinalize(destination))
+
+    let ceiling = try size(source) / 2
+    let out = try await made(source, [.limitSize(bytes: ceiling)])
+    XCTAssertLessThanOrEqual(try size(out), ceiling)
+    let read = try XCTUnwrap(CGImageSourceCreateWithURL(out as CFURL, nil))
+    let gif = (CGImageSourceCopyProperties(read, nil) as? [CFString: Any])?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
+    XCTAssertEqual(gif?[kCGImagePropertyGIFLoopCount] as? Int, 3)
+    XCTAssertEqual(CGImageSourceGetCount(read), 3)
   }
 
   func test_whatFitsAlready_isAsItWouldHaveBeen() async throws {

@@ -59,6 +59,16 @@ final class FolderCommandTests: BaseTestCase {
     return (try XCTUnwrap((result["content"] as? [[String: String]])?.first?["text"]), try XCTUnwrap(result["isError"] as? Bool))
   }
 
+  /// None of it done is not an answer, for a folder as for files.
+  func testTheAssistantIsToldWhenNothingInAFolderCouldBeMadeSmallEnough() async throws {
+    let root = try folder("upload_2KB")
+    try Fixture.noise(at: root.appendingPathComponent("photo.png"), width: 400, height: 300)
+    let made = try await call(["files": [root.path]])
+    XCTAssertTrue(made.isError, made.text)
+    XCTAssertTrue(made.text.contains("over the size asked for"), made.text)
+    XCTAssertTrue(made.text.contains("photo.png under"), made.text)
+  }
+
   func testTheAssistantCanConvertAFolder() async throws {
     let root = try delivery()
     let planned = try await call(["files": [root.path], "dryRun": true])

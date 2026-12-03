@@ -197,7 +197,8 @@ struct FolderPlan: Sendable {
         }
         // A size is a promise about what comes out, whatever stood in the
         // way of it: the copy is weighed, and one over the size is said.
-        if let ceiling = item.ceiling, Self.bytes(of: item.source) > ceiling {
+        // One left alone was not asked to be that small: only to be lighter.
+        if status == .failed, let ceiling = item.ceiling, Self.bytes(of: item.source) > ceiling {
           outcome.lines.append((item, Self.overSize))
           if let error { outcome.reasons.append(error) }
         } else {

@@ -80,6 +80,10 @@ struct FolderSheet: View {
           let rest = all.dropFirst(Self.mostLines).reduce(0) { $0 + $1.count }
           Text("and \(rest) more file\(rest == 1 ? "" : "s")").foregroundStyle(.secondary)
         }
+        // Why, for the files a size was asked of and not kept.
+        ForEach((outcome?.reasons ?? []).prefix(Self.mostLines), id: \.self) { reason in
+          Text(reason).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
         if isRunning {
           ProgressView(value: Double(finished), total: Double(max(plan.toConvert, 1)))
             .padding(.top, 6)
