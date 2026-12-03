@@ -151,7 +151,10 @@ enum PrivacyFilter {
         kept[key] = value
       }
     }
-    return kept
+    // And whatever one of the four words takes, all of it takes: a serial
+    // number in a block no list here names, as a DNG's is.
+    // Of all of it, that is: asked only about the place, only the place goes.
+    return policy == .stripAll ? filter(kept, without: Set(Tool.Without.allCases)) : kept
   }
 
   // MARK: - One thing at a time
@@ -205,6 +208,7 @@ enum PrivacyFilter {
         kCGImagePropertyIPTCContact as String,
         kCGImagePropertyIPTCWriterEditor as String,
         kCGImagePropertyIPTCCreatorContactInfo as String,
+        kCGImagePropertyIPTCSource as String,
       ],
       kCGImagePropertyPNGDictionary as String: [
         kCGImagePropertyPNGAuthor as String,
@@ -212,6 +216,10 @@ enum PrivacyFilter {
       ],
     ],
   ]
+
+  /// What a tag's name says, where it is not on a list: `CameraSerialNumber`,
+  /// `LensSerialNo`, `OwnerName`.
+  private static let said: [Tool.Without: String] = [.serial: "serial", .author: "ownername"]
 
   /// The words in a chain that each take one thing.
   static func parts(in operations: [Operation]) -> Set<Tool.Without> {
@@ -231,11 +239,13 @@ enum PrivacyFilter {
         continue
       }
       let listed = parts.reduce(into: Set<String>()) { $0.formUnion(taken[$1]?[name] ?? []) }
-      // A serial number is written under a name of the maker's choosing, in
-      // the maker's own block: what the name says is the rule, as it is for
-      // the maker notes above.
-      let isSerial: (String) -> Bool = { parts.contains(.serial) && $0.localizedCaseInsensitiveContains("serial") }
-      kept[key] = block.filter { !listed.contains($0.key as String) && !isSerial($0.key as String) }
+      // A serial number and an owner are written under names of the maker's
+      // choosing, in the maker's own block: what the name says is the rule,
+      // as it is for the maker notes above. In any capitals, and read the
+      // same way whatever language the Mac is in.
+      let named = said.filter { parts.contains($0.key) }.map(\.value)
+      let isNamed: (String) -> Bool = { tag in named.contains { tag.lowercased().contains($0) } }
+      kept[key] = block.filter { !listed.contains($0.key as String) && !isNamed($0.key as String) }
     }
     return kept
   }

@@ -741,6 +741,7 @@ final class PrivacyWordTests: BaseTestCase {
     XCTAssertLessThan(off, 10)
     XCTAssertNil(said.gps?[kCGImagePropertyGPSAltitude], "how high gives the spot away")
     XCTAssertNil(said.gps?[kCGImagePropertyGPSImgDirection])
+    XCTAssertNotNil(said.gps?[kCGImagePropertyGPSDateStamp], "the satellites' clock is a date, and has a word of its own")
     XCTAssertTrue(said.hasSerials && said.hasADate && said.hasAnAuthor && said.hasTheCamera && said.hasTheCity && said.hasTheExposure)
   }
 
@@ -788,6 +789,45 @@ final class PrivacyWordTests: BaseTestCase {
     XCTAssertNil(left?[kCGImagePropertyGPSLatitude])
     XCTAssertNil(left?[kCGImagePropertyGPSLongitude])
     XCTAssertEqual(PrivacyFilter.filter(south, toWithin: nil).count, 1, "and with no such word nothing is touched")
+  }
+
+  /// A rough position with no date: whereabouts, and not when.
+  func test_aRoughPositionWithoutTheDate() async throws {
+    let said = try await made(of: "a_nodate_gps10km.jpg")
+    XCTAssertNotNil(said.kilometresOff)
+    XCTAssertFalse(said.hasADate)
+  }
+
+  /// A maker writes a serial number and an owner where it likes: in a DNG's
+  /// block, in Canon's, in a RAW file's. The words find them by what the tag
+  /// is called, in any capitals, and so does `_privacy`.
+  func test_whatAMakerWroteWhereItLiked() {
+    let serial = "CameraSerialNumber" as CFString, owner = "OwnerName" as CFString, firmware = "Firmware" as CFString
+    let before: Tags = [
+      kCGImagePropertyDNGDictionary: [serial: "D-1", "DNGVersion" as CFString: "1.4"] as Tags,
+      kCGImagePropertyCIFFDictionary: [serial: "C-1", owner: "Mario Rossi", firmware: "1.0", "LENSSERIALNO" as CFString: "L-1"] as Tags,
+      kCGImagePropertyIPTCDictionary: [kCGImagePropertyIPTCSource: "Rossi Photo", kCGImagePropertyIPTCCity: "Venezia"] as Tags,
+    ]
+    func block(_ all: Tags, _ name: CFString) -> Tags { all[name] as? Tags ?? [:] }
+
+    let noSerial = PrivacyFilter.filter(before, without: [.serial])
+    XCTAssertNil(block(noSerial, kCGImagePropertyDNGDictionary)[serial])
+    XCTAssertNil(block(noSerial, kCGImagePropertyCIFFDictionary)[serial])
+    XCTAssertNil(block(noSerial, kCGImagePropertyCIFFDictionary)["LENSSERIALNO" as CFString])
+    XCTAssertNotNil(block(noSerial, kCGImagePropertyCIFFDictionary)[owner], "and nothing else")
+    XCTAssertNotNil(block(noSerial, kCGImagePropertyDNGDictionary)["DNGVersion" as CFString])
+
+    let noAuthor = PrivacyFilter.filter(before, without: [.author])
+    XCTAssertNil(block(noAuthor, kCGImagePropertyCIFFDictionary)[owner])
+    XCTAssertNil(block(noAuthor, kCGImagePropertyIPTCDictionary)[kCGImagePropertyIPTCSource])
+    XCTAssertNotNil(block(noAuthor, kCGImagePropertyCIFFDictionary)[serial], "and nothing else")
+    XCTAssertNotNil(block(noAuthor, kCGImagePropertyIPTCDictionary)[kCGImagePropertyIPTCCity])
+
+    let all = PrivacyFilter.filter(before, to: .stripAll)
+    XCTAssertNil(block(all, kCGImagePropertyDNGDictionary)[serial], "what one word takes, privacy takes")
+    XCTAssertNil(block(all, kCGImagePropertyCIFFDictionary)[serial])
+    XCTAssertNil(block(all, kCGImagePropertyCIFFDictionary)[owner])
+    XCTAssertNotNil(block(all, kCGImagePropertyCIFFDictionary)[firmware])
   }
 
   /// Asked for no position and for a rough one: none.

@@ -166,8 +166,10 @@ A photograph carries where it was taken, and a PDF carries who wrote it. Forge c
 - `_nogps`: the GPS position, with its altitude and its clock. The name of the city, where one is written, stays.
 - `_gps10km`: the GPS position to within 10 kilometers, so that it says the town and not the door. Any number from 1 to 1000 works, and `_roughgps` is `_gps10km` for whoever does not want to choose one. The position is moved to the nearest corner of a grid, the same corner for every photo taken there, and the altitude and the direction are taken out. No map is looked up, so nothing goes over the network.
 - `_noserial`: the serial numbers of the camera and of the lens.
-- `_nodate`: the date and time it was taken, digitized and last changed, wherever they are written.
-- `_noauthor`: author, owner, credit and copyright.
+- `_nodate`: the date and time it was taken, digitized and last changed, as EXIF, TIFF, GPS, IPTC and a PNG's own text write them. The clock's distance from UTC stays, as it does with `_privacy`.
+- `_noauthor`: author, owner, credit, source and copyright.
+
+Like `_privacy`, each takes the tags on its list, and a camera maker's own notes can say the same thing under a name no list has. A serial number and an owner are found by what the tag is called, wherever it is.
 
 They add up: `holiday_800px_nogps_noserial.jpg` is 800 pixels wide, with no place and no serial numbers, and still has its date, so Photos puts it where it belongs.
 
