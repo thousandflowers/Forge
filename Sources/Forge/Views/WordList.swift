@@ -62,7 +62,10 @@ struct WordList: View {
           }
         }
       }
-      .frame(maxHeight: Self.tallest)
+      // In the menu bar as tall as it gets, always: a window that is already
+      // open does not grow for a list that could do with more room, and showed
+      // four words and a half.
+      .frame(minHeight: file == nil ? Self.tallest : nil, maxHeight: Self.tallest)
       Text(hint).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
   }

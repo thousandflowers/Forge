@@ -75,10 +75,26 @@ enum FinderSelection: Equatable {
   // waits while macOS asks the first time. A helper process if that is felt.
   @MainActor
   static func now() -> FinderSelection {
+    guard !isRefusal(mayAsk()) else { return .refused }
     var failure: NSDictionary?
     let said = NSAppleScript(source: script)?.executeAndReturnError(&failure)
     return read(said, failure: failure)
   }
+
+  /// Whether Forge may ask the Finder, asked of macOS before the Finder is.
+  /// The first time macOS puts the question to whoever is there, and this
+  /// waits for as long as the answer takes: the five seconds above are for a
+  /// Finder that is busy, not for somebody reading what they are asked.
+  private static func mayAsk() -> OSStatus {
+    var finder = AEAddressDesc()
+    let made = Data("com.apple.finder".utf8).withUnsafeBytes { AECreateDesc(typeApplicationBundleID, $0.baseAddress, $0.count, &finder) }
+    guard made == noErr else { return OSStatus(made) }
+    defer { AEDisposeDesc(&finder) }
+    return AEDeterminePermissionToAutomateTarget(&finder, typeWildCard, typeWildCard, true)
+  }
+
+  /// A Finder that is not running was not refused: it has nothing selected.
+  static func isRefusal(_ status: OSStatus) -> Bool { Int(status) == notAllowed }
 
   /// Anything but a refusal is nothing selected: a Finder that took too long
   /// or is not running has no file to do a word to.

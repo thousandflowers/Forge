@@ -25,7 +25,8 @@ struct FolderSheet: View {
     VStack(alignment: .leading, spacing: 0) {
       VStack(alignment: .leading, spacing: 6) {
         Text(title).font(.title3.weight(.semibold))
-        Text(subtitle).font(.callout).foregroundStyle(.secondary)
+        // On as many lines as it takes: on one, where the files went was cut off.
+        Text(subtitle).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       }
       .padding(20)
       .frame(maxWidth: .infinity, alignment: .leading)

@@ -87,6 +87,18 @@ final class SizeSearchTests: BaseTestCase {
     XCTAssertEqual(CGImageSourceGetCount(read), 3)
   }
 
+  /// "Cannot get it under 2 kB; the smallest it goes is 2 kB" says nothing:
+  /// two sizes that round to the same are said to the byte.
+  func test_whatCannotBeReached_saysTwoSizesThatDiffer() {
+    XCTAssertEqual(
+      ImageProcessor.cannotFit("a.png", under: 300_000, smallest: 412_000),
+      "Cannot get a.png under \(Int64(300_000).formatted(.byteCount(style: .file))); the smallest it goes is \(Int64(412_000).formatted(.byteCount(style: .file)))."
+    )
+    let close = ImageProcessor.cannotFit("a.png", under: 2_000, smallest: 2_104)
+    XCTAssertTrue(close.contains(2_000.formatted()) && close.contains(2_104.formatted()), close)
+    XCTAssertTrue(close.hasSuffix("bytes."), close)
+  }
+
   func test_whatFitsAlready_isAsItWouldHaveBeen() async throws {
     let source = try Fixture.noise(at: path("photo.png"), width: 300, height: 200)
     let whole = try size(try await made(source, [.convertFormat(to: .jpeg)]))

@@ -158,6 +158,15 @@ final class VocabularyTests: XCTestCase {
     XCTAssertEqual(FinderSelection.read(nil, failure: [NSAppleScript.errorNumber: -1712]), .files([]), "the Finder took too long")
   }
 
+  /// macOS is asked first whether Forge may, and waited for: read slowly, the
+  /// question was answered after the Finder's five seconds were up, and the
+  /// word was copied whatever the answer.
+  func test_whatMacOSAnsweredAboutAsking() {
+    XCTAssertTrue(FinderSelection.isRefusal(-1743), "not permitted")
+    XCTAssertFalse(FinderSelection.isRefusal(0), "allowed")
+    XCTAssertFalse(FinderSelection.isRefusal(-600), "the Finder is not running: nothing selected, and nobody refused")
+  }
+
   // MARK: - What an answer in the menu is called
 
   /// Each thing the `_ask` menu offers has a word, and next time it can be

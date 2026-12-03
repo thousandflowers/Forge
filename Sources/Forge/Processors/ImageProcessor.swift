@@ -501,14 +501,19 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
     guard try Self.most(from: smallestScale, below: 1, under: ceiling, { try write(quality: quality, scale: $0) }) != nil else {
       // What is written now is the least there is: the smallest it goes.
       let finalSize = try Self.fileSize(of: output)
-      throw ProcessingError.tooBig(
-        // The input's name: `output` is the hidden scratch file.
-        reason: "Cannot get \(input.lastPathComponent) under "
-          + "\(Int64(ceiling).formatted(.byteCount(style: .file))); the smallest it goes is "
-          + "\(Int64(finalSize).formatted(.byteCount(style: .file)))."
-      )
+      // The input's name: `output` is the hidden scratch file.
+      throw ProcessingError.tooBig(reason: Self.cannotFit(input.lastPathComponent, under: ceiling, smallest: finalSize))
     }
     return Float(quality)
+  }
+
+  /// What is said of a size that cannot be reached. Two sizes that round to
+  /// the same are said to the byte: "under 2 kB; the smallest it goes is
+  /// 2 kB" says nothing.
+  static func cannotFit(_ name: String, under ceiling: Int, smallest: Int) -> String {
+    let rounded = [ceiling, smallest].map { Int64($0).formatted(.byteCount(style: .file)) }
+    let said = rounded[0] == rounded[1] ? [ceiling, smallest].map { "\($0.formatted()) bytes" } : rounded
+    return "Cannot get \(name) under \(said[0]); the smallest it goes is \(said[1])."
   }
 
   /// How many times the search halves what is left to look in: six leave a
