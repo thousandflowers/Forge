@@ -15,7 +15,7 @@ enum ReadyTools {
     // when the file is known.
     if kind.kinds.count > 1 { preset.actions = [.tool(kind.blank)] }
     return PresetGallery.Entry(
-      author: "Forge", summary: "\(kind.summary). With _\(kind.blank.word) in a file\u{2019}s name, the same.", preset: preset, tags: [topic]
+      author: "Forge", summary: "\(kind.summary). With \(WordMark.word(kind.blank.word)) in a file\u{2019}s name, the same.", preset: preset, tags: [topic]
     )
   }
 }

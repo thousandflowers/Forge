@@ -41,15 +41,28 @@ Choose a folder to watch, and rename a file in it:
 | --- | --- |
 | `Letter.md` → `Letter.pdf` | A PDF |
 | `clip.mov` → `clip.gif` | An animated GIF |
-| `holiday.jpg` → `holiday_2MB.jpg` | The same photo, under 2 MB |
+| `holiday.jpg` → `holiday_max2MB.jpg` | The same photo, under 2 MB. `_max500KB` works too, and so does `_2MB` without the `max`, in capitals or not |
 | `holiday.jpg` → `holiday_800px_privacy.jpg` | 800 pixels wide, without the place, the date, the camera's name and serial numbers, or yours. [What it takes out and what it leaves](#what-leaves-with-your-files) |
 | `sheet.jpg` → `sheet_scan.jpg` | The sheet in the photo, straightened and lit |
+| `shot.png` → `shot_1x.png` | A Retina screenshot at half its pixels: 2400 wide becomes 1200, marked 72 DPI |
+| `photo.jpg` → `photo_half.jpg` | Half as wide and half as tall. `_25pct`, or any other percentage, works the same way, on videos too |
 | `talk.m4a` → `talk.txt` | What is said in it |
 | `anything_ask.jpg` | A small menu beside the pointer asks what you want |
+| `anything_help.jpg` | The words there are for that kind of file, beside the pointer. The file gets its name back |
+
+`_1x` and `_2x` read the picture's DPI, so they are for screenshots: 144 DPI is a 2x picture, 216 a 3x one. A picture for print (300 DPI), or one that does not say its DPI, is left as it is, and the card says to use `_50pct` instead. Whenever a screenshot is made smaller, by a word or by a width, it comes out marked 72 DPI, or 144 after `_2x`, so it opens at the size it has. A picture for print keeps its DPI.
 
 Turn on **Only when renamed** and every other file in the folder is left alone, so a whole Desktop can be watched. Your own presets can have a word too: give one the word `web`, and `photo_web.jpg` runs it.
 
-`_ask` asks in any watched folder, and so do the words that ask one thing: `_asksize`, `_askwidth`, `_askquality` and `_askformat`. Several files of one kind that ask together are asked about once.
+What you add to a file's name in a rename is read word by word, and the card says what became of each (a file given another name altogether is read from the end, as one that arrives is): `holiday_800px_1080p_foo.jpg` is made 800 pixels wide, and the card has a row for each word: `_800px` ticked, `_1080p` only for videos, `_foo` not a word Forge knows. If none of what you typed is a word, nothing is converted, and the card says why. A word one letter from a real one is asked about on the card (`_gary` is not a word Forge knows. Did you mean `_gray`?) and nothing is done until you answer; a long one that could only be one thing, like `_privcy`, is put right in the name and said. History keeps the same lines.
+
+Words begin with an underscore. If you would rather another sign, choose it in Settings, under Automatic: with `@`, the name is `photo@800px.jpg`, and an underscore is part of the name like any other character. One sign at a time, and not a letter, a number, a space, a dot, a slash or a colon.
+
+A card in the corner of the screen says what was made, and has an Undo button. While the card is up, ⌘Z does the same, in the Finder too: what was made goes to the Trash and the original is as it was. Press it again for the conversion before that one. In Forge's own window ⌘Z works after the card has gone, for everything converted on its own since Forge was opened. Click the card to see it in History.
+
+`_ask` asks in any watched folder, and so do the words that ask one thing: `_asksize`, `_askwidth`, `_askquality` and `_askformat`. Several files of one kind that ask together are asked about once. Hold the pointer over an answer in the menu and it says what that answer is called in a name, for the next time.
+
+`_help` shows the words for that kind of file, and gives the file the name it had. Click a word in the list and it is done to that file, with the same card and the same Undo. A word with a number in it, like `_800px`, is copied instead, to be typed with your own number. The same list is in the menu bar, under Words, for every kind of file. There a click does the word to the file selected in the Finder. The first time, macOS asks whether Forge may ask the Finder which file that is. Say no, or select nothing, and the word is copied.
 
 A folder's name works the same way, for every file inside it. Drop `delivery_800px_privacy` on the window, the Dock icon or a preset, and Forge first says what it will do (`32 images → _800px + _privacy · 3 data files copied unchanged`), then writes everything into `delivery (Forge)` beside it, laid out the same, with the words taken out of the folder names. The original is never touched.
 
@@ -85,11 +98,11 @@ Drop some files, and Forge asks what they should become: a photo is asked about 
 
 ## What it does to a file
 
-Forty-five things, each one a block in a preset, a word in a name, and `--do` on the command line.
+Forty-seven things, each one a block in a preset, a word in a name, and `--do` on the command line.
 
 | | |
 | --- | --- |
-| **Pictures** | `_nobg` `_scan` `_enhance` `_upscale2x` `_crop1x1` `_rotate90` `_brightness+10` `_blurbg` `_gray` `_round40` `_border40` `_mark(©)` `_grid3x3` `_layers` |
+| **Pictures** | `_nobg` `_scan` `_enhance` `_upscale2x` `_half` `_1x` `_crop1x1` `_rotate90` `_brightness+10` `_blurbg` `_gray` `_round40` `_border40` `_mark(©)` `_grid3x3` `_layers` |
 | **Videos** | `_trim10-45` `_crop16x9` `_speed2x` `_slowmo2x` `_mute` `_reverse` `_loop3` `_1080p` `_fps30` `_frames5s` `_at12s` `_splitchapters` `_sync+200ms` |
 | **Sound** | `_voice` `_normalize` `_nosilence` `_fade3s` `_pitch+2` `_mono` `_wave` |
 | **PDF** | `_lighter` `_pages2-5` `_nopages1` `_splitpages` `_2up` `_numbers` `_tables` `_images` `_dpi300` `_askpassword` `_unlock` |
@@ -200,6 +213,8 @@ ln -s /Applications/Forge.app/Contents/MacOS/Forge /usr/local/bin/forge
 ```bash
 forge convert *.png --to jpeg --quality 80 --out ./web
 forge convert clip.mov --do trim10-45 --do mute --out ./out
+forge convert shot.png --do 1x --out ./out
+forge convert *.jpg --resize 50% --out ./small
 forge convert photo.heic --preset "Web JPEG" --out ~/Desktop
 forge join one.pdf two.pdf --out ./out
 forge watch ~/Desktop --preset "Web JPEG" --out ~/Desktop --only-renamed

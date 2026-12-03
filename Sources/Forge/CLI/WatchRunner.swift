@@ -144,9 +144,16 @@ actor WatchRunner {
     guard !produced.contains(path) else { return }
 
     let preset: RulePreset
-    switch Arrival.of(url, folderPreset: self.preset, presets: others, onlyWhenRenamed: onlyWhenRenamed, renamed: renamed,
+    let said = before.map { NameReport(url.lastPathComponent, before: $0, presets: others) }
+    switch Arrival.of(url, folderPreset: self.preset, presets: others, onlyWhenRenamed: onlyWhenRenamed, renamed: renamed, said: said,
                        in: root.map { PathWords(file: url, root: $0) } ?? PathWords()) {
     case .leave: return
+    case .meant(let said), .notUnderstood(let said):
+      // There is nobody here to ask, and a name is not put right behind
+      // somebody's back: it is left, and it is said why.
+      let why = said.question?.line ?? said.lines.joined(separator: "; ")
+      FileHandle.standardError.write(Data("left       \(url.lastPathComponent): \(why)\n".utf8))
+      return
     case .run(let chosen): preset = chosen
     case .ask(let request):
       // There is no window here to ask in. A preset's questions have defaults
