@@ -16,6 +16,8 @@ final class AppModel: ObservableObject {
   let asks = AskCenter()
   /// What was done without being asked.
   let results: ResultCenter
+  /// The list of words, for a file whose name asked for it.
+  let help: HelpCenter
   private lazy var clipboard = ClipboardLighter(coordinator: coordinator)
   private let dragMenu = DragMenu()
   private let cuts = CutCenter()
@@ -78,8 +80,9 @@ final class AppModel: ObservableObject {
   ///   that shows up as junk presets in somebody's app.
   /// - Parameter results: where the cards come up. Tests keep them off the
   ///   screen of whoever is running them.
-  init(persistence: PersistenceManager = .shared, results: ResultCenter? = nil) {
+  init(persistence: PersistenceManager = .shared, results: ResultCenter? = nil, help: HelpCenter? = nil) {
     self.results = results ?? ResultCenter()
+    self.help = help ?? HelpCenter()
     let loaded = AppSettings.load()
     self.settings = loaded
     self.persistence = persistence
@@ -754,6 +757,7 @@ final class AppModel: ObservableObject {
       let parent = url.deletingLastPathComponent().standardizedFileURL.path, root = folder.url.standardizedFileURL.path
       return parent == root || folder.includeSubfolders && parent.hasPrefix(root + "/")
     }
+    if !isWatched, NameTokens.asksHelp(url.lastPathComponent, before: before) { return showHelp(for: url, before: before) }
     guard let meaning = await Task.detached(operation: { Retype.meant(by: url, before: before) }).value else { return }
     let job: Retype
     switch meaning {
@@ -824,6 +828,12 @@ final class AppModel: ObservableObject {
     defer { inHand.remove(path) }
     guard !wroteThis(url), !isSpokenFor(url), let file = try? ProcessableFile(url: url),
           let preset = await Automatic.preset(for: file, in: place, settings: settings) else { return }
+    await convertWhereItIs(file, with: preset)
+  }
+
+  /// Where it is, with a card that puts it back.
+  private func convertWhereItIs(_ file: ProcessableFile, with preset: RulePreset) async {
+    let url = file.url
     // The same answer about backups here and there, or an original could be
     // replaced by somebody who thinks it is kept.
     let snapshot = settings
@@ -913,11 +923,35 @@ final class AppModel: ObservableObject {
     if FolderPlan.isFolder(url) { return await processIncomingFolder(url, folder: folder) }
     // Known from now on even where Forge wrote it: it may be renamed next.
     let before = memories[folder.id]?.nameBefore(url)
+    if let before, NameTokens.asksHelp(url.lastPathComponent, before: before) { return showHelp(for: url, before: before, in: folder) }
     if let before, let job = await Task.detached(operation: { Retype.wanted(of: url, before: before) }).value {
       return await retype(url, job, in: folder)
     }
     guard !wroteThis(url) else { return }
     await arrive(url, said: before == nil ? nil : await said(by: url.lastPathComponent, before: before), before: before, in: folder)
+  }
+
+  /// `_help` typed onto a name: the file has the name it had, and the words
+  /// for that kind of file are shown. Nothing is done to it.
+  private func showHelp(for url: URL, before: String, in folder: MonitoredFolder? = nil) {
+    let place = url.deletingLastPathComponent().appendingPathComponent(before)
+    // Never over a file that is called that already: then it keeps the name
+    // it was given, and is helped all the same.
+    guard !FileManager.default.fileExists(atPath: place.path), (try? FileManager.default.moveItem(at: url, to: place)) != nil else {
+      return help.show(for: url)
+    }
+    // Called that by Forge: not a file that came, nor one somebody renamed.
+    remember(place)
+    if let folder { memories[folder.id]?.know(place) } else { memories.values.forEach { $0.know(place) } }
+    help.show(for: place)
+  }
+
+  /// A word from the list, done to a file where it is: what typing it onto
+  /// the name would have done.
+  func apply(_ entry: WordEntry, to url: URL) async {
+    guard let file = try? ProcessableFile(url: url),
+          let preset = Vocabulary.preset(doing: entry, to: file.fileType, presets: presets) else { return }
+    await convertWhereItIs(file, with: preset)
   }
 
   /// What a name just typed says, word by word. Off the main thread: finding

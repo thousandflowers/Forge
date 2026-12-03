@@ -59,7 +59,7 @@ final class WordsInAWatchedFolderTests: BaseTestCase {
 
   /// A folder watched for names, and nothing else.
   private func watch() throws {
-    let model = AppModel(persistence: store, results: ResultCenter(shows: false))
+    let model = AppModel(persistence: store, results: ResultCenter(shows: false), help: HelpCenter(shows: false))
     // Deleted rather than put in the Trash: the Trash is somebody's.
     model.discard = { try FileManager.default.removeItem(at: $0) }
     home = try folder("watched")
@@ -202,6 +202,73 @@ final class WordsInAWatchedFolderTests: BaseTestCase {
     try await Task.sleep(nanoseconds: 800_000_000)
     XCTAssertTrue(model.history.isEmpty)
     XCTAssertNil(model.lastError)
+  }
+
+  // MARK: - `_help`
+
+  /// `_help` typed onto a name: the words for that kind of file are shown,
+  /// the file has the name it had, and nothing is done to it.
+  func test_helpTypedOntoAName_showsTheWords_andGivesTheNameBack() async throws {
+    let source = try Fixture.image(at: try folder("watched").appendingPathComponent("a.png"), width: 400, height: 300)
+    try watch()
+    let before = try Data(contentsOf: source)
+    try await Task.sleep(nanoseconds: 800_000_000)
+    try FileManager.default.moveItem(at: source, to: home.appendingPathComponent("a_help.png"))
+    try await waitFor { self.model.help.current != nil }
+    let asked = try XCTUnwrap(model.help.current)
+    XCTAssertEqual(asked.file?.lastPathComponent, "a.png")
+    XCTAssertEqual(asked.kind, .image)
+    XCTAssertEqual(contents(of: home), ["a.png"])
+    XCTAssertEqual(try Data(contentsOf: source), before)
+    try await Task.sleep(nanoseconds: 800_000_000)
+    XCTAssertTrue(model.results.cards.isEmpty)
+    XCTAssertTrue(model.history.isEmpty)
+    XCTAssertNil(model.lastError)
+  }
+
+  /// With other words before it, it is help all the same: the name goes
+  /// back to what it was.
+  func test_helpAfterOtherWords_isHelp() async throws {
+    let source = try Fixture.image(at: try folder("watched").appendingPathComponent("a.png"), width: 400, height: 300)
+    try watch()
+    try await Task.sleep(nanoseconds: 800_000_000)
+    try FileManager.default.moveItem(at: source, to: home.appendingPathComponent("a_300px_HELP.png"))
+    try await waitFor { self.model.help.current != nil }
+    XCTAssertEqual(contents(of: home), ["a.png"])
+    XCTAssertEqual(width(of: source), 400)
+  }
+
+  /// Outside a watched folder a hand rename is heard too, and asks the same.
+  func test_helpTypedOutsideAWatchedFolder_isHelpToo() async throws {
+    try watch()
+    let elsewhere = try folder("elsewhere")
+    let named = try Fixture.image(at: elsewhere.appendingPathComponent("b_help.png"), width: 40, height: 30)
+    await model.renamedByHand(named, before: "b.png")
+    XCTAssertEqual(model.help.current?.file?.lastPathComponent, "b.png")
+    XCTAssertEqual(contents(of: elsewhere), ["b.png"])
+  }
+
+  /// A word from the list, done to the file that asked: what typing it
+  /// would have done, with a card that puts it back.
+  func test_aWordChosenFromTheList_isDoneToTheFile() async throws {
+    let source = try Fixture.image(at: try folder("watched").appendingPathComponent("a.png"), width: 400, height: 300)
+    try watch()
+    let gray = try XCTUnwrap(Vocabulary.all().first { $0.word == "gray" })
+    await model.apply(gray, to: source)
+    XCTAssertEqual(model.results.cards.count, 1)
+    XCTAssertEqual(model.results.cards.first?.hasUndo, true)
+    XCTAssertEqual(model.history.count, 1)
+    XCTAssertNil(model.lastError)
+  }
+
+  /// A word with a number in it is an example, and an example is not done.
+  func test_aWordThatIsAnExample_isNotDone() async throws {
+    let source = try Fixture.image(at: try folder("watched").appendingPathComponent("a.png"), width: 400, height: 300)
+    try watch()
+    let width = try XCTUnwrap(Vocabulary.all().first { $0.word == "800px" })
+    await model.apply(width, to: source)
+    XCTAssertTrue(model.results.cards.isEmpty)
+    XCTAssertEqual(self.width(of: source), 400)
   }
 
   /// A density is asked of pictures. A folder that says `_1x` and is given

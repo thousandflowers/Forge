@@ -88,6 +88,53 @@ final class VocabularyTests: XCTestCase {
     XCTAssertEqual(mute?.written, "@mute")
   }
 
+  // MARK: - `_help`
+
+  func test_helpIsAskedByTheLastWordTyped() {
+    XCTAssertTrue(NameTokens.asksHelp("photo_help.jpg", before: "photo.jpg"))
+    XCTAssertTrue(NameTokens.asksHelp("photo_HELP.jpg", before: "photo.jpg"))
+    XCTAssertTrue(NameTokens.asksHelp("my_photo_800px_help.jpg", before: "my_photo.jpg"))
+    XCTAssertFalse(NameTokens.asksHelp("help.jpg", before: "photo.jpg"), "a name, and no word on it")
+    XCTAssertFalse(NameTokens.asksHelp("photo_help_me.jpg", before: "photo.jpg"))
+    XCTAssertFalse(NameTokens.asksHelp("photo_helper.jpg", before: "photo.jpg"))
+    // It was called that already: renamed, it asks nothing new.
+    XCTAssertFalse(NameTokens.asksHelp("user_help.pdf", before: "old_help.pdf"))
+    WordMark.current = "@"
+    XCTAssertTrue(NameTokens.asksHelp("photo@help.jpg", before: "photo.jpg"))
+    XCTAssertFalse(NameTokens.asksHelp("photo_help.jpg", before: "photo.jpg"))
+  }
+
+  // MARK: - Done from the list
+
+  /// What can be done as it stands: a word with nothing in it to change
+  /// first, that does something by itself.
+  func test_whichWordsAreDoneAsTheyStand() {
+    func entry(_ word: String) -> WordEntry? { Vocabulary.all().first { $0.word == word } }
+    XCTAssertEqual(entry("mute")?.applies, true)
+    XCTAssertEqual(entry("privacy")?.applies, true)
+    XCTAssertEqual(entry("50pct")?.applies, false)
+    XCTAssertEqual(entry("800px")?.applies, false)
+    XCTAssertEqual(entry("ask")?.applies, false)
+    XCTAssertEqual(entry("help")?.applies, false)
+    var web = RulePreset(name: "Web JPEG", description: "", category: .image, actions: [.convertFormat(to: .jpeg)])
+    web.nameTrigger = "web2"
+    XCTAssertEqual(Vocabulary.presets([web]).first?.applies, true, "a preset's word is whole, number and all")
+  }
+
+  func test_whatAWordFromTheListDoes() throws {
+    func entry(_ word: String) throws -> WordEntry { try XCTUnwrap(Vocabulary.all().first { $0.word == word }) }
+    let gray = try XCTUnwrap(Vocabulary.preset(doing: try entry("gray"), to: .png))
+    XCTAssertTrue(gray.actions.contains(.tool(.gray)))
+    let privacy = try XCTUnwrap(Vocabulary.preset(doing: try entry("privacy"), to: .jpeg))
+    XCTAssertTrue(privacy.actions.contains(.stripMetadata(policy: .stripAll)))
+    XCTAssertNil(Vocabulary.preset(doing: try entry("mute"), to: .png), "nothing to mute in a picture")
+    XCTAssertNil(Vocabulary.preset(doing: try entry("800px"), to: .png), "an example")
+    var web = RulePreset(name: "Web JPEG", description: "", category: .image, actions: [.convertFormat(to: .jpeg)])
+    web.nameTrigger = "web"
+    let listed = try XCTUnwrap(Vocabulary.presets([web]).first)
+    XCTAssertEqual(Vocabulary.preset(doing: listed, to: .png, presets: [web])?.id, web.id)
+  }
+
   // MARK: - What an answer in the menu is called
 
   /// Each thing the `_ask` menu offers has a word, and next time it can be

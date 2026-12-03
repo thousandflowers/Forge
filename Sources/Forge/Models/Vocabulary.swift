@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 
 /// One word a name can hold, and what it does.
 struct WordEntry: Identifiable, Hashable, Sendable {
@@ -7,6 +8,9 @@ struct WordEntry: Identifiable, Hashable, Sendable {
   let does: String
   /// The kinds of file it is for. None: any file.
   let kinds: Set<ConvertKind>
+  /// Whether it is done as it stands: nothing in it to change first, and
+  /// something it does by itself.
+  let applies: Bool
 
   var id: String { word }
   /// As it is typed, with the sign that is chosen.
@@ -35,18 +39,22 @@ enum Vocabulary {
   ]
 
   static let general: [WordEntry] = plain.map { word, does in
-    let takes = NameTokens.word(word, for: nil)?.takes
-    return WordEntry(word: word, does: does, kinds: takes.map { Set(ConvertKind.allCases.filter($0)) } ?? [])
+    let read = NameTokens.word(word, for: nil)
+    return WordEntry(
+      word: word, does: does, kinds: (read?.takes).map { Set(ConvertKind.allCases.filter($0)) } ?? [],
+      applies: read.map { $0.ask == nil } ?? false && !word.contains(where: \.isNumber)
+    )
   }
 
   static let tools: [WordEntry] = Tool.Kind.allCases.flatMap { kind in
-    kind.shown.map { WordEntry(word: $0.word, does: $0.title, kinds: kind.kinds) }
+    kind.shown.map { WordEntry(word: $0.word, does: $0.title, kinds: kind.kinds, applies: !$0.word.contains(where: \.isNumber)) }
   }
 
   /// The words somebody gave their own presets.
   static func presets(_ presets: [RulePreset]) -> [WordEntry] {
     presets.filter(\.isEnabled).compactMap { preset in
-      preset.triggerWord.map { WordEntry(word: $0, does: preset.name, kinds: Set(ConvertKind.allCases.filter { preset.suits([$0]) })) }
+      // Whole as it is, number and all: `_web2` is the name of a preset.
+      preset.triggerWord.map { WordEntry(word: $0, does: preset.name, kinds: Set(ConvertKind.allCases.filter { preset.suits([$0]) }), applies: true) }
     }
   }
 
@@ -58,6 +66,17 @@ enum Vocabulary {
   /// The words for one kind of file, or all of them.
   static func words(for kind: ConvertKind?, presets: [RulePreset] = []) -> [WordEntry] {
     all(presets: presets).filter { $0.suits(kind) }
+  }
+
+  /// What a word from the list does to a file of that type: what typing it
+  /// onto the name would. Nil where it is an example, or not for that file.
+  static func preset(doing entry: WordEntry, to type: UTType?, presets: [RulePreset] = []) -> RulePreset? {
+    guard entry.applies else { return nil }
+    if let own = presets.first(where: { $0.isEnabled && $0.triggerWord == entry.word }) { return own }
+    guard let read = NameTokens.word(entry.word, for: type) else { return nil }
+    if let takes = read.takes, let kind = type.flatMap(ConvertKind.init(fileType:)), !takes(kind) { return nil }
+    let actions = NameTokens.applying(read, to: [], of: type)
+    return actions.isEmpty ? nil : RulePreset(name: entry.written, description: entry.does, category: .custom, actions: actions)
   }
 
   /// What an answer in the `_ask` menu is called, where it has a word: next

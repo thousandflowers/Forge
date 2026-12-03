@@ -27,6 +27,16 @@ enum NameTokens {
   /// The word that asks which words there are: `photo_help.jpg`.
   static let help = "help"
 
+  /// Whether a name just typed asks for the words: `_help` is the last
+  /// thing on it, and was not there before.
+  static func asksHelp(_ name: String, before: String) -> Bool {
+    func last(_ name: String) -> String? {
+      let pieces = (name as NSString).deletingPathExtension.split(separator: WordMark.current)
+      return pieces.count > 1 ? pieces.last?.lowercased() : nil
+    }
+    return last(name) == help && last(before) != help
+  }
+
   struct Read: Hashable, Sendable {
     /// A ceiling on the finished file, in bytes.
     var ceiling: Int?
