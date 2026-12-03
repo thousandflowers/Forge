@@ -73,6 +73,10 @@ struct RulePreset: Identifiable, Codable, Hashable, Sendable {
   /// not part of what comes out. For this run only.
   var isAnswered = false
 
+  /// What the file's name said, word by word, where somebody has just typed
+  /// it: for the card, and for History. For this run only.
+  var said: NameReport?
+
   /// What the folders the file is in say, from the one dropped or watched
   /// down. The file's own name still beats it. For this run only.
   var inherited = NameTokens.Read()
@@ -152,7 +156,9 @@ struct RulePreset: Identifiable, Codable, Hashable, Sendable {
   ) -> [Operation] {
     var actions: [Operation] = []
     if let targetFormat { actions.append(.convertFormat(to: targetFormat)) }
-    if let resize {
+    if let percent = resize?.percent {
+      actions.append(.tool(.scale(percent)))
+    } else if let resize {
       actions.append(.resize(width: resize.width, height: resize.height, fitMode: resize.fitMode))
     }
     if let quality { actions.append(.quality(level: quality)) }
@@ -226,6 +232,7 @@ struct RulePreset: Identifiable, Codable, Hashable, Sendable {
 
   var resize: ResizeSpec? {
     actions.compactMap { action -> ResizeSpec? in
+      if case .tool(.scale(let percent)) = action { return ResizeSpec(percent: percent) }
       guard case .resize(let width, let height, let fitMode) = action else { return nil }
       return ResizeSpec(width: width, height: height, fitMode: fitMode)
     }.first
@@ -317,7 +324,7 @@ extension RulePreset {
   /// A folder's name has no extension to take off: `clients_web` is called that whole.
   func isTriggered(stem: String) -> Bool {
     guard let word = triggerWord else { return false }
-    return stem.lowercased().split(separator: "_").dropFirst().contains(Substring(word))
+    return stem.lowercased().split(separator: WordMark.current).dropFirst().contains(Substring(word))
   }
 
   /// Its own word, as a name is compared with it.
@@ -329,9 +336,9 @@ extension RulePreset {
   /// The stem with the trigger word taken out: `foto_web` becomes `foto`.
   func untriggered(stem: String) -> String {
     guard let word = nameTrigger?.trimmingCharacters(in: .whitespaces).lowercased(), !word.isEmpty else { return stem }
-    let pieces = stem.split(separator: "_").map(String.init)
+    let pieces = stem.split(separator: WordMark.current).map(String.init)
     guard pieces.count > 1 else { return stem }
-    return ([pieces[0]] + pieces.dropFirst().filter { $0.lowercased() != word }).joined(separator: "_")
+    return ([pieces[0]] + pieces.dropFirst().filter { $0.lowercased() != word }).joined(separator: String(WordMark.current))
   }
 
   /// Whether a file is one this preset takes.
@@ -353,6 +360,8 @@ struct ResizeSpec: Codable, Hashable, Sendable {
   var width: Int?
   var height: Int?
   var fitMode: ResizeFitMode = .proportional
+  /// A share of its size, in hundredths, instead of a width and a height.
+  var percent: Int?
 }
 
 enum PresetCategory: String, Codable, CaseIterable, Sendable {

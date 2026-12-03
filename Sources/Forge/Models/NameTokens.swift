@@ -1,4 +1,5 @@
 import Foundation
+import os
 import UniformTypeIdentifiers
 
 /// The instructions somebody wrote into a file's own name.
@@ -69,7 +70,7 @@ enum NameTokens {
       if privacy != nil { said.append("privacy") }
       said += tools.map(\.word)
       if let ask { said.append(ask.rawValue) }
-      return said.map { "_" + $0 }
+      return said.map(WordMark.word)
     }
   }
 
@@ -80,24 +81,24 @@ enum NameTokens {
     let (said, instructions) = parse(fileName)
     guard !said.tools.isEmpty else { return stem }
     let type = UTType(filenameExtension: (fileName as NSString).pathExtension)
-    var pieces = stem.split(separator: "_").map(String.init)
+    var pieces = stem.split(separator: WordMark.current).map(String.init)
     let last = pieces.count - instructions
     pieces = Array(pieces[..<last]) + pieces[last...].filter { tool($0, for: type) == nil }
-    return pieces.joined(separator: "_")
+    return pieces.joined(separator: String(WordMark.current))
   }
 
   /// The name once it has asked, and been answered.
   static func answered(_ stem: String, ext: String) -> String {
     let (said, instructions) = parse("\(stem).\(ext)")
     guard said.ask != nil else { return stem }
-    let pieces = stem.split(separator: "_").map(String.init), last = pieces.count - instructions
-    return (Array(pieces[..<last]) + pieces[last...].filter { Ask(rawValue: $0.lowercased()) == nil }).joined(separator: "_")
+    let pieces = stem.split(separator: WordMark.current).map(String.init), last = pieces.count - instructions
+    return (Array(pieces[..<last]) + pieces[last...].filter { Ask(rawValue: $0.lowercased()) == nil }).joined(separator: String(WordMark.current))
   }
 
   /// Every width asked for, in the order it is written. Only those at the end:
   /// anywhere else a number of pixels is part of the name.
   static func widths(_ fileName: String) -> [Int] {
-    let pieces = (fileName as NSString).deletingPathExtension.split(separator: "_").map(String.init)
+    let pieces = (fileName as NSString).deletingPathExtension.split(separator: WordMark.current).map(String.init)
     let instructions = parse(fileName).pieces
     guard instructions > 0 else { return [] }
     var seen: [Int] = []
@@ -108,8 +109,8 @@ enum NameTokens {
   /// Where one name asks for several, each is called by its own.
   static func withoutWidths(_ stem: String) -> String {
     guard widths(stem + ".x").count > 1 else { return stem }
-    let pieces = stem.split(separator: "_").map(String.init)
-    return pieces.enumerated().filter { $0.offset == 0 || width(of: $0.element) == nil }.map(\.element).joined(separator: "_")
+    let pieces = stem.split(separator: WordMark.current).map(String.init)
+    return pieces.enumerated().filter { $0.offset == 0 || width(of: $0.element) == nil }.map(\.element).joined(separator: String(WordMark.current))
   }
 
   private static func width(of piece: String) -> Int? {
@@ -145,7 +146,7 @@ enum NameTokens {
 
   /// - Parameter folder: the preset words, where the name is a folder's; nil for a file's.
   private static func parse(stem: String, type: UTType?, folder presetWords: Set<String>? = nil) -> (read: Read, pieces: Int) {
-    let pieces = stem.split(separator: "_").map(String.init)
+    let pieces = stem.split(separator: WordMark.current).map(String.init)
     // No underscore means no instruction: the whole name is the name.
     guard pieces.count > 1 else { return (Read(), 0) }
 
@@ -169,7 +170,7 @@ enum NameTokens {
   }
 
   /// What one piece of a name says, or nil when it is not an instruction.
-  private static func word(_ piece: String, for type: UTType?) -> Read? {
+  static func word(_ piece: String, for type: UTType?) -> Read? {
     let token = piece.lowercased()
     var read = Read()
     if token == "privacy" || token == "nometa" {
@@ -220,7 +221,7 @@ enum NameTokens {
       result.append(.stripMetadata(policy: privacy))
     }
     if let width = read.width {
-      result.removeAll { if case .resize = $0 { return true } else { return false } }
+      result = result.unsized
       result.append(.resize(width: width, height: nil, fitMode: .proportional))
     }
     if let quality = read.quality {
@@ -258,4 +259,31 @@ extension RulePreset {
   private func named(_ file: ProcessableFile) -> [Operation] {
     NameTokens.applying(to: NameTokens.applying(inherited, to: [], of: file.fileType), from: file.fileName, tools: readsTools)
   }
+}
+
+/// The sign that joins a word to a name: `photo_800px`, or `photo@800px`
+/// where somebody would rather.
+enum WordMark {
+  static let usual: Character = "_"
+
+  // ponytail: one for the whole process, read wherever a name is read. A
+  // parameter through every reader, if two folders ever want two.
+  private static let held = OSAllocatedUnfairLock(initialState: usual)
+
+  static var current: Character {
+    get { held.withLock { $0 } }
+    set { held.withLock { $0 = newValue } }
+  }
+
+  /// One sign, and one a name can hold without being taken for something
+  /// else: no letter or number, no space, and nothing a path or an extension
+  /// is made with.
+  static func from(_ text: String) -> Character? {
+    guard text.count == 1, let sign = text.first, !sign.isLetter, !sign.isNumber, !sign.isWhitespace,
+          !"./:".contains(sign), sign.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }) else { return nil }
+    return sign
+  }
+
+  /// `_800px`
+  static func word(_ word: String) -> String { String(current) + word }
 }

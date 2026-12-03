@@ -184,8 +184,8 @@ final class Lesson: ObservableObject {
     switch step {
     case .hello, .keep, .end: return false
     case .kind: return name.hasPrefix(WelcomeSamples.recipe) && to != nil && to != "jpg"
-    case .word: return from == "wav" && name.contains("_")
-    case .drag: return from == "png" && !name.contains("_")
+    case .word: return from == "wav" && name.contains(WordMark.current)
+    case .drag: return from == "png" && !name.contains(WordMark.current)
     case .scan: return from == "jpg" && name.contains("_scan")
     }
   }

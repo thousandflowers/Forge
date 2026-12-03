@@ -79,6 +79,8 @@ struct ToolRow: View {
       .labelsHidden().frame(maxWidth: 120, alignment: .leading)
       .accessibilityLabel(Text("Fingerprint"))
     case .upscale(let times): picked("Times", times, [2, 3, 4], { "\($0)×" }) { tool = .upscale($0) }
+    case .scale(let share): typed(share, in: Tool.shares, "% of its size") { tool = .scale($0) }
+    case .density(let times): picked("Density", times, Array(Tool.densities), { "\($0)×" }) { tool = .density($0) }
     case .slowMotion(let times): picked("Times", times, [2, 4, 8], { "\($0)×" }) { tool = .slowMotion($0) }
     case .round(let radius): typed(radius, in: 10...9999, "px") { tool = .round($0) }
     case .rate(let frames): typed(frames, in: 1...240, "frames a second") { tool = .rate($0) }
