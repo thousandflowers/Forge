@@ -265,8 +265,10 @@ final class CloudInAWatchedFolderTests: BaseTestCase {
   private var home: URL!
   private let fake = FakeCloud()
 
-  private func watch() throws {
-    let model = AppModel(persistence: store, results: ResultCenter(shows: false), help: HelpCenter(shows: false), cloud: fake.cloud)
+  private func watch(_ tune: (inout Cloud) -> Void = { _ in }) throws {
+    var cloud = fake.cloud
+    tune(&cloud)
+    let model = AppModel(persistence: store, results: ResultCenter(shows: false), help: HelpCenter(shows: false), cloud: cloud)
     model.discard = { try FileManager.default.removeItem(at: $0) }
     home = try folder("watched")
     model.addFolder(url: home, presetID: AppModel.noPreset, mode: .copyTo, destination: home, includeSubfolders: false, onlyWhenRenamed: true)
@@ -349,7 +351,10 @@ final class CloudInAWatchedFolderTests: BaseTestCase {
   func test_manyFilesWaitedFor_areOneCard() async throws {
     let names = ["a", "b", "c"]
     let sources = try names.map { try Fixture.image(at: try folder("watched").appendingPathComponent("\($0).png"), width: 400, height: 300) }
-    try watch()
+    // Quiet for long enough that all three are heard before the first is
+    // spoken of, however late a busy Mac says a file was renamed; and no
+    // second asking while the test looks.
+    try watch { $0.quiet = .milliseconds(1500); $0.retry = .seconds(20) }
     try await Task.sleep(nanoseconds: 800_000_000)
     for (name, source) in zip(names, sources) {
       let named = home.appendingPathComponent("\(name)_gray.png")
