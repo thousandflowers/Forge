@@ -1005,7 +1005,7 @@ final class AppModel: ObservableObject {
       return await reword(url, file, question.word, as: meant, said, before: before, in: folder)
     }
     let uses = question.meant.map { meant in
-      ResultCard.Choice(title: "Use _\(meant)") { [weak self] in
+      ResultCard.Choice(title: "Use \(WordMark.word(meant))") { [weak self] in
         Task { await self?.reword(url, file, question.word, as: meant, said, before: before, in: folder) }
       }
     }

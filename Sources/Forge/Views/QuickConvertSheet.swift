@@ -149,7 +149,7 @@ struct QuickConvertSheet: View {
           FlowLayout(spacing: 6) {
             ForEach(shown, id: \.word) { tool in
               Chip(tool.title, selected: isChosen(tool), large: true) { choice = choice.toggling(tool) }
-                .help("\(tool.kind.summary). In a file\u{2019}s name: _\(tool.word)")
+                .help("\(tool.kind.summary). In a file\u{2019}s name: \(WordMark.word(tool.word))")
             }
           }
           if all.count > few.count {

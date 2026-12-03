@@ -180,7 +180,7 @@ private struct ResultCardView: View {
             .font(.caption2.weight(.bold))
             .foregroundStyle(note.isDone ? Color.lighter : Color.secondary)
             .frame(width: 12)
-          Text("_" + note.word).font(.callout.weight(.medium)).foregroundStyle(note.isDone ? .primary : .secondary)
+          Text(WordMark.word(note.word)).font(.callout.weight(.medium)).foregroundStyle(note.isDone ? .primary : .secondary)
           if let reason = note.reason { Text(reason).font(.caption).foregroundStyle(.secondary) }
           Spacer(minLength: 0)
         }
@@ -219,7 +219,7 @@ private struct ResultCardView: View {
         .help("Drag it anywhere")
       VStack(alignment: .leading, spacing: 2) {
         // On two lines it breaks where the words join, and not inside one.
-        Text(card.title.replacingOccurrences(of: "_", with: "_\u{200B}"))
+        Text(card.title.replacingOccurrences(of: String(WordMark.current), with: "\(WordMark.current)\u{200B}"))
           .font(.callout.weight(.semibold)).lineLimit(2).truncationMode(.middle)
           .fixedSize(horizontal: false, vertical: true)
           .accessibilityLabel(Text(card.title))

@@ -28,7 +28,7 @@ struct WordNote: Codable, Hashable, Sendable {
   var reason: String? {
     switch verdict {
     case .done: return nil
-    case .readAs(let meant): return "read as _\(meant)"
+    case .readAs(let meant): return "read as \(WordMark.word(meant))"
     case .unknown: return "not a word Forge knows"
     case .notForThis(let kinds) where kinds.isEmpty: return "not for this kind of file"
     case .notForThis(let kinds): return "only for \(Self.list(kinds.map(\.plural)))"
@@ -38,11 +38,11 @@ struct WordNote: Codable, Hashable, Sendable {
   /// `_1080p skipped: only for videos`
   var line: String {
     switch verdict {
-    case .done: return "_\(word)"
-    case .readAs(let meant): return "_\(word) read as _\(meant)"
-    case .unknown: return "_\(word) skipped: not a word Forge knows"
-    case .notForThis(let kinds) where kinds.isEmpty: return "_\(word) skipped: not for this kind of file"
-    case .notForThis(let kinds): return "_\(word) skipped: only for \(Self.list(kinds.map(\.plural)))"
+    case .done: return WordMark.word(word)
+    case .readAs(let meant): return "\(WordMark.word(word)) read as \(WordMark.word(meant))"
+    case .unknown: return "\(WordMark.word(word)) skipped: not a word Forge knows"
+    case .notForThis(let kinds) where kinds.isEmpty: return "\(WordMark.word(word)) skipped: not for this kind of file"
+    case .notForThis(let kinds): return "\(WordMark.word(word)) skipped: only for \(Self.list(kinds.map(\.plural)))"
     }
   }
 
@@ -132,8 +132,8 @@ struct NameReport: Hashable, Sendable {
   /// What is asked about the first word with a slip in it.
   var question: (word: String, meant: [String], line: String)? {
     guard let (word, meant) = close.min(by: { $0.key < $1.key }) else { return nil }
-    let offered = meant.prefix(Self.mostOffered).map { "_" + $0 }.joined(separator: " or ")
-    return (word, Array(meant.prefix(Self.mostOffered)), "_\(word) is not a word Forge knows. Did you mean \(offered)?")
+    let offered = meant.prefix(Self.mostOffered).map(WordMark.word).joined(separator: " or ")
+    return (word, Array(meant.prefix(Self.mostOffered)), "\(WordMark.word(word)) is not a word Forge knows. Did you mean \(offered)?")
   }
 
   /// More than this is a list to read, and not a question.
@@ -160,10 +160,10 @@ struct NameReport: Hashable, Sendable {
     let ext = (fileName as NSString).pathExtension
     let stem = fileName.index(fileName.endIndex, offsetBy: ext.isEmpty ? 0 : -(ext.count + 1))
     var end = stem
-    while let found = fileName.range(of: "_" + word, options: [.backwards, .caseInsensitive], range: fileName.startIndex..<end) {
+    while let found = fileName.range(of: WordMark.word(word), options: [.backwards, .caseInsensitive], range: fileName.startIndex..<end) {
       // The whole of a piece, and not the beginning of a longer one.
-      if found.upperBound == stem || fileName[found.upperBound] == "_" {
-        return fileName.replacingCharacters(in: found, with: "_" + meant)
+      if found.upperBound == stem || fileName[found.upperBound] == WordMark.current {
+        return fileName.replacingCharacters(in: found, with: WordMark.word(meant))
       }
       end = fileName.index(before: found.upperBound)
     }
@@ -171,7 +171,7 @@ struct NameReport: Hashable, Sendable {
   }
 
   private static func pieces(_ fileName: String) -> [String] {
-    (fileName as NSString).deletingPathExtension.split(separator: "_").map(String.init)
+    (fileName as NSString).deletingPathExtension.split(separator: WordMark.current).map(String.init)
   }
 
   /// What one piece is, and what it adds where it is done.

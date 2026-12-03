@@ -321,7 +321,7 @@ extension RulePreset {
   /// A folder's name has no extension to take off: `clients_web` is called that whole.
   func isTriggered(stem: String) -> Bool {
     guard let word = triggerWord else { return false }
-    return stem.lowercased().split(separator: "_").dropFirst().contains(Substring(word))
+    return stem.lowercased().split(separator: WordMark.current).dropFirst().contains(Substring(word))
   }
 
   /// Its own word, as a name is compared with it.
@@ -333,9 +333,9 @@ extension RulePreset {
   /// The stem with the trigger word taken out: `foto_web` becomes `foto`.
   func untriggered(stem: String) -> String {
     guard let word = nameTrigger?.trimmingCharacters(in: .whitespaces).lowercased(), !word.isEmpty else { return stem }
-    let pieces = stem.split(separator: "_").map(String.init)
+    let pieces = stem.split(separator: WordMark.current).map(String.init)
     guard pieces.count > 1 else { return stem }
-    return ([pieces[0]] + pieces.dropFirst().filter { $0.lowercased() != word }).joined(separator: "_")
+    return ([pieces[0]] + pieces.dropFirst().filter { $0.lowercased() != word }).joined(separator: String(WordMark.current))
   }
 
   /// Whether a file is one this preset takes.

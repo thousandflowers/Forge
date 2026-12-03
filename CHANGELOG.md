@@ -20,6 +20,11 @@ the commits; this is what somebody using it would notice.
   for another kind of file is passed over with the reason beside it (`_1080p`
   only for videos), and so is one Forge does not know (`_foo` not a word
   Forge knows). History says the same (`_1080p skipped: only for videos`).
+- **The sign that begins a word can be chosen.** An underscore, as it was,
+  or another one from Settings, under Automatic: with `@` the name is
+  `photo@800px.jpg`, in watched folders, in folders' own names, on the card
+  and in `forge watch`. One sign at a time; an underscore is then part of the
+  name.
 - **A word with a slip in it is asked about.** `_gary` on a photo: the card
   asks whether `_gray` was meant, and waits. A word of six letters or more
   that could only be one thing (`_privcy`) is put right in the name without
