@@ -205,6 +205,7 @@ private struct RecentRow: View {
   @State private var isInside = false
 
   private var file: URL { recent?.outputs.first ?? entry.fileURL }
+  private var isNext: Bool { model.nextUndo == entry.id }
   private var isHere: Bool { !(recent?.outputs.isEmpty ?? true) }
 
   var body: some View {
@@ -218,9 +219,14 @@ private struct RecentRow: View {
         detail.font(.caption.monospacedDigit()).lineLimit(1).truncationMode(.tail)
       }
       Spacer(minLength: 4)
-      if let recent, isInside, isHere {
-        if recent.canUndo { Button("Undo") { model.undo(entry) }.controlSize(.small) }
-        ResultActions(urls: recent.outputs)
+      // The one ⌘Z would put back says so without being pointed at.
+      if let recent, isHere, isInside || isNext {
+        if recent.canUndo {
+          Button(isNext ? "Undo ⌘Z" : "Undo") { model.undo(entry) }
+            .controlSize(.small)
+            .keyboardShortcut(isNext ? KeyboardShortcut("z") : nil)
+        }
+        if isInside { ResultActions(urls: recent.outputs) }
       }
     }
     .padding(Row.padding)

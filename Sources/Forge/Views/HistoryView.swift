@@ -101,6 +101,11 @@ private struct HistoryRow: View {
 
       Spacer()
 
+      // The one ⌘Z would put back.
+      if isNext, Undo.isPossible(for: entry) {
+        Button("Undo ⌘Z") { model.undo(entry) }.controlSize(.small)
+      }
+
       VStack(alignment: .trailing, spacing: 2) {
         Text(entry.timestamp.formatted(date: .omitted, time: .shortened))
         // What took no time is not worth a number.
@@ -124,6 +129,8 @@ private struct HistoryRow: View {
     .contextMenu { menu }
   }
 
+  private var isNext: Bool { model.nextUndo == entry.id }
+
   /// Where the conversion put things, in one line: a preset with two formats
   /// writes two files, and both are now accounted for.
   private var landed: String? {
@@ -144,7 +151,7 @@ private struct HistoryRow: View {
   @ViewBuilder
   private var menu: some View {
     if Undo.isPossible(for: entry) {
-      Button("Undo") { model.undo(entry) }
+      Button("Undo") { model.undo(entry) }.keyboardShortcut(isNext ? KeyboardShortcut("z") : nil)
       Divider()
     }
     if entry.isRepeatable {

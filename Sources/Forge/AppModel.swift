@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import os
 import UniformTypeIdentifiers
@@ -57,6 +58,8 @@ final class AppModel: ObservableObject {
   private var memories: [UUID: RenameMemory] = [:]
   private let turns = Turns()
   private let handRenames = HandRenames()
+  private let undoKey = UndoKey()
+  private var keyWatch: Set<AnyCancellable> = []
   /// What was put back, and from what: done again, it is meant.
   private var putBack: [UInt64: String] = [:]
 
@@ -86,6 +89,8 @@ final class AppModel: ObservableObject {
     running.heard = { [weak self] in self?.signs.hear($0) }
     let running = running
     Task { await running.listen(to: coordinator) }
+    results.open = { [weak self] in self?.showHistory() }
+    results.$next.assign(to: &$nextUndo)
   }
 
   /// Load persisted state on launch; seed default presets on first run.
@@ -522,6 +527,42 @@ final class AppModel: ObservableObject {
 
   // MARK: - History
 
+  /// Where what an undo takes away goes. The Trash, but for tests: theirs is
+  /// somebody's.
+  var discard: (URL) throws -> Void = Undo.trash
+  /// The row that ⌘Z would put back next, for History and the menu bar to say.
+  @Published private(set) var nextUndo: UUID?
+
+  /// ⌘Z: the last thing done without being asked is put back, and at the next
+  /// press the one before it. Only what was done since Forge was opened.
+  @discardableResult
+  func undoLast() -> Bool { results.undoLast() }
+
+  /// From a card that was clicked.
+  func showHistory() {
+    // The editor covers the window, and is not left without being asked.
+    if presetEditor == nil { section = .history }
+    NSApp?.activate(ignoringOtherApps: true)
+    showWindow?()
+  }
+
+  /// The card for something done without being asked. Its button and ⌘Z put
+  /// it back the same way.
+  private func card(for entry: ProcessingHistory, before: Int64) -> ResultCard? {
+    guard let output = entry.outputURL else { return nil }
+    return ResultCard(
+      title: output.lastPathComponent, file: output, before: before, after: Self.size(of: output),
+      isSomethingElse: entry.isSomethingElse == true, entry: entry.id,
+      // Asked first: what is no longer there to put back is passed over by
+      // the key, and not complained about.
+      isPossible: { Undo.isPossible(for: entry) },
+      undo: { [weak self] in
+        guard let self else { return false }
+        return self.undo(entry, discard: self.discard)
+      }
+    )
+  }
+
   /// Put a past conversion back the way it was before it.
   @discardableResult
   func undo(_ entry: ProcessingHistory, discard: (URL) throws -> Void = Undo.trash) -> Bool {
@@ -534,6 +575,7 @@ final class AppModel: ObservableObject {
       report(error, doing: "undoing “\(entry.fileURL.lastPathComponent)”")
       return false
     }
+    results.wasUndone(entry: entry.id)
     Task { [weak self] in
       do { try await self?.persistence.markUndone(entry.id) } catch { self?.report(error, doing: "updating history") }
       await self?.refreshHistory()
@@ -636,12 +678,34 @@ final class AppModel: ObservableObject {
 
   // MARK: - Without being asked
 
+  /// ⌘Z in the Finder is Forge's while a card that can be put back is up, and
+  /// the Finder's again as soon as it is not. Anywhere else it is never taken:
+  /// there it is somebody's typing.
+  private func followUndoKey(front: String? = NSWorkspace.shared.frontmostApplication?.bundleIdentifier) {
+    undoKey.hold(UndoKey.isWanted(cardUp: results.hasCardToUndo, front: front))
+  }
+
+  private func startUndoKey() {
+    guard keyWatch.isEmpty else { return }
+    undoKey.pressed = { [weak self] in self?.undoLast() }
+    // Told before it changes: looked at once it has.
+    results.objectWillChange.sink { [weak self] _ in Task { @MainActor in self?.followUndoKey() } }.store(in: &keyWatch)
+    NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)
+      .sink { [weak self] note in
+        // The one named in the notice: asked of the system, it can still be the app before.
+        let front = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
+        Task { @MainActor in self?.followUndoKey(front: front) }
+      }.store(in: &keyWatch)
+  }
+
   /// Start what is allowed and stop what is not.
   func startAutomatic() {
+    startUndoKey()
     if settings.lighterClipboard {
       clipboard.start { [weak self] made in
         self?.results.show(ResultCard(
           title: "Copied picture", file: made.file, before: made.before, after: made.after,
+          isPossible: { self?.clipboard.canUndo(made) ?? false },
           undo: { self?.clipboard.undo(made) ?? false },
           gone: { self?.clipboard.discard(made) }
         ))
@@ -699,10 +763,8 @@ final class AppModel: ObservableObject {
     do {
       let entry = try await turns.take(of: settings.maxConcurrentNative) { [weak self] in try await self?.becomes(url, job) }
       await refreshHistory()
-      guard let entry, let output = entry.outputURL else { return }
-      results.show(ResultCard(title: output.lastPathComponent, file: output, before: before, after: Self.size(of: output), isSomethingElse: entry.isSomethingElse == true, undo: { [weak self] in
-        self?.undo(entry) ?? false
-      }))
+      guard let entry, let card = card(for: entry, before: before) else { return }
+      results.show(card)
     } catch is CancellationError {
       await refreshHistory()
     } catch {
@@ -728,6 +790,7 @@ final class AppModel: ObservableObject {
       NSSound.beep()
       results.show(ResultCard(
         title: "Kept as \(file.lastPathComponent).", file: file, before: 0, after: 0, note: job.whyNot,
+        isPossible: { FileManager.default.fileExists(atPath: file.path) && !FileManager.default.fileExists(atPath: url.path) },
         undo: { (try? FileManager.default.moveItem(at: file, to: url)) != nil }
       ))
     } catch {
@@ -768,11 +831,8 @@ final class AppModel: ObservableObject {
       ) { _ in }
       entry.outputs.forEach(remember)
       await refreshHistory()
-      guard let output = entry.outputURL else { return }
-      let after = ((try? FileManager.default.attributesOfItem(atPath: output.path))?[.size] as? Int64) ?? 0
-      results.show(ResultCard(title: output.lastPathComponent, file: output, before: file.fileSize, after: after, isSomethingElse: entry.isSomethingElse == true, undo: { [weak self] in
-        self?.undo(entry) ?? false
-      }))
+      guard let card = card(for: entry, before: file.fileSize) else { return }
+      results.show(card)
     } catch ProcessingError.leftAlone {
       await refreshHistory()
     } catch is CancellationError {
@@ -961,6 +1021,13 @@ final class AppModel: ObservableObject {
     // Known by its name at once: renamed in the second the watcher takes to
     // come by, it was a file nobody had seen, and its word meant nothing.
     memories[folder.id].map { memory in entry.outputs.forEach(memory.know) }
+    if let card = card(for: entry, before: file.fileSize) {
+      // Asked for by its name, it is answered where the eye is. A folder that
+      // converts whatever arrives says nothing for each file, and a question
+      // has its own panel: both are put back by the key all the same.
+      let wasNamed = !preset.isAnswered && (preset.isTriggered(by: file.url) || !NameTokens.read(file.fileName).isEmpty)
+      wasNamed ? results.show(card) : results.remember(card)
+    }
     Task { await refreshHistory() }
     return entry.outputs
   }

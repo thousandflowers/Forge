@@ -3,6 +3,21 @@
 What changed in each release of Forge, newest first. The full history is in
 the commits; this is what somebody using it would notice.
 
+## Unreleased
+
+### Added
+
+- **⌘Z undoes the last automatic conversion.** The same as the Undo button on
+  the card in the corner: what was made goes to the Trash and the original is
+  as it was. Press it again for the conversion before. It works in Forge's
+  window and menu bar, and in the Finder for as long as a card is on screen.
+  No permission is asked for it; in exchange, while a card is up the Finder
+  does not hear its own ⌘Z. In any other app the key is never taken.
+- A conversion asked for by a name in a watched folder now shows the card too.
+- A card that is undone says **Undone** before it goes, and a click on a card
+  opens it in History. History and the menu bar mark the row that ⌘Z would
+  undo.
+
 ## 0.3.2 - 2026-12-01
 
 ### Fixed
