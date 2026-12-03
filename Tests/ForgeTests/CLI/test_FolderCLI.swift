@@ -40,6 +40,16 @@ final class FolderCommandTests: BaseTestCase {
     XCTAssertEqual(contents(of: workspace), ["photos"])
   }
 
+  /// A file left over the size the folder asks for is a failure to whoever
+  /// runs the command, as it is for one file.
+  func testAFolderWithAFileOverTheSizeAskedForFails() async throws {
+    let root = try folder("upload_2KB")
+    try Fixture.noise(at: root.appendingPathComponent("photo.png"), width: 400, height: 300)
+    let failed = try await ForgeCommand.Convert.parse([root.path, "--quiet"]).convert(folders: [root.path], saved: [])
+    XCTAssertEqual(failed, 1)
+    XCTAssertEqual(contents(of: path("upload (Forge)")), ["photo.png"], "and the folder is whole all the same")
+  }
+
   // MARK: - MCP
 
   private func call(_ arguments: [String: Any]) async throws -> (text: String, isError: Bool) {
@@ -47,6 +57,16 @@ final class FolderCommandTests: BaseTestCase {
     let answer = await server.answer(["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": "convert", "arguments": arguments]])
     let result = try XCTUnwrap(answer?["result"] as? [String: Any])
     return (try XCTUnwrap((result["content"] as? [[String: String]])?.first?["text"]), try XCTUnwrap(result["isError"] as? Bool))
+  }
+
+  /// None of it done is not an answer, for a folder as for files.
+  func testTheAssistantIsToldWhenNothingInAFolderCouldBeMadeSmallEnough() async throws {
+    let root = try folder("upload_2KB")
+    try Fixture.noise(at: root.appendingPathComponent("photo.png"), width: 400, height: 300)
+    let made = try await call(["files": [root.path]])
+    XCTAssertTrue(made.isError, made.text)
+    XCTAssertTrue(made.text.contains("over the size asked for"), made.text)
+    XCTAssertTrue(made.text.contains("photo.png under"), made.text)
   }
 
   func testTheAssistantCanConvertAFolder() async throws {

@@ -20,6 +20,11 @@ enum SizeInName {
     ("kb", 1_000),
   ]
 
+  /// What a ceiling is written with: `_max500KB` says what the number is,
+  /// where `_500KB` could be taken for the size the file has. Read with it or
+  /// without, however any of it is cased.
+  static let prefix = "max"
+
   /// A thousand terabytes: past this a number is a slip, and past `Int` it is
   /// a crash.
   private static let largest = 1e15
@@ -38,7 +43,8 @@ enum SizeInName {
   /// The piece rather than the name: a name can carry more than one
   /// instruction, and which pieces to look at is `NameTokens`' business.
   static func bytes(in token: String) -> Int? {
-    let token = token.lowercased().replacingOccurrences(of: ",", with: ".")
+    let whole = token.lowercased().replacingOccurrences(of: ",", with: ".")
+    let token = whole.hasPrefix(prefix) ? String(whole.dropFirst(prefix.count)) : whole
     for unit in units where token.hasSuffix(unit.suffix) {
       let number = String(token.dropLast(unit.suffix.count))
       guard !number.isEmpty, let value = Double(number), value > 0 else { continue }
@@ -49,12 +55,12 @@ enum SizeInName {
     return nil
   }
 
-  /// A ceiling as it would be written in a name: `10MB`, `1.5GB`.
+  /// A ceiling as it would be written in a name: `max10MB`, `max1.5GB`.
   static func word(for bytes: Int) -> String {
     let unit = units.first { Double(bytes) >= $0.bytes } ?? units[units.count - 1]
     let number = Double(bytes) / unit.bytes
     let written = number == number.rounded() ? String(Int(number)) : String(format: "%g", number)
-    return written + unit.suffix.uppercased()
+    return prefix + written + unit.suffix.uppercased()
   }
 
   /// The chain with that ceiling in it, if the name asked for one.

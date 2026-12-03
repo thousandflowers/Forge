@@ -563,3 +563,303 @@ final class PrivacyTests: BaseTestCase {
     return url
   }
 }
+
+/// `_privacy` in four words, each of which says the one thing it takes:
+/// `_nogps`, `_noserial`, `_nodate`, `_noauthor`.
+final class PrivacyWordTests: BaseTestCase {
+  private typealias Tags = [CFString: Any]
+
+  /// A photo that says everything a photo can say besides the picture.
+  private func photograph(_ name: String) throws -> URL {
+    try Fixture.image(at: path(name), width: 1200, height: 900, metadata: [
+      kCGImagePropertyGPSDictionary: [
+        kCGImagePropertyGPSLatitude: 45.4408,
+        kCGImagePropertyGPSLongitude: 12.3155,
+        kCGImagePropertyGPSDateStamp: "2026:09:05",
+        kCGImagePropertyGPSAltitude: 3.5,
+        kCGImagePropertyGPSImgDirection: 271.0,
+      ] as Tags,
+      kCGImagePropertyTIFFDictionary: [
+        kCGImagePropertyTIFFMake: "Fake",
+        kCGImagePropertyTIFFModel: "Camera One",
+        kCGImagePropertyTIFFArtist: "Mario Rossi",
+        kCGImagePropertyTIFFDateTime: "2026:09:05 12:00:00",
+      ] as Tags,
+      kCGImagePropertyExifDictionary: [
+        kCGImagePropertyExifDateTimeOriginal: "2026:09:05 12:00:00",
+        kCGImagePropertyExifBodySerialNumber: "SN-000000",
+        kCGImagePropertyExifLensSerialNumber: "LENS-111",
+        kCGImagePropertyExifCameraOwnerName: "Mario Rossi",
+        kCGImagePropertyExifFNumber: 2.8,
+      ] as Tags,
+      kCGImagePropertyIPTCDictionary: [
+        kCGImagePropertyIPTCCity: "Venezia",
+        kCGImagePropertyIPTCByline: ["Mario Rossi"],
+        kCGImagePropertyIPTCDateCreated: "20260905",
+      ] as Tags,
+    ])
+  }
+
+  /// What a file says, as the few things these tests ask about.
+  private struct Said {
+    let gps: Tags?, tiff: Tags, exif: Tags, iptc: Tags
+    let width: Int
+
+    init(_ url: URL) throws {
+      let source = try XCTUnwrap(CGImageSourceCreateWithURL(url as CFURL, nil))
+      let all = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? Tags)
+      gps = all[kCGImagePropertyGPSDictionary] as? Tags
+      tiff = all[kCGImagePropertyTIFFDictionary] as? Tags ?? [:]
+      exif = all[kCGImagePropertyExifDictionary] as? Tags ?? [:]
+      iptc = all[kCGImagePropertyIPTCDictionary] as? Tags ?? [:]
+      width = all[kCGImagePropertyPixelWidth] as? Int ?? 0
+    }
+
+    var hasThePoint: Bool { gps?[kCGImagePropertyGPSLatitude] != nil }
+    /// How far what it says is from where it was taken, in kilometres.
+    var kilometresOff: Double? {
+      guard let latitude = (gps?[kCGImagePropertyGPSLatitude] as? NSNumber)?.doubleValue,
+            let longitude = (gps?[kCGImagePropertyGPSLongitude] as? NSNumber)?.doubleValue else { return nil }
+      return PrivacyWordTests.kilometres(from: (45.4408, 12.3155), to: (latitude, longitude))
+    }
+    var hasSerials: Bool { exif[kCGImagePropertyExifBodySerialNumber] != nil || exif[kCGImagePropertyExifLensSerialNumber] != nil }
+    var hasADate: Bool {
+      exif[kCGImagePropertyExifDateTimeOriginal] != nil || tiff[kCGImagePropertyTIFFDateTime] != nil
+        || gps?[kCGImagePropertyGPSDateStamp] != nil || iptc[kCGImagePropertyIPTCDateCreated] != nil
+    }
+    var hasAnAuthor: Bool {
+      tiff[kCGImagePropertyTIFFArtist] != nil || exif[kCGImagePropertyExifCameraOwnerName] != nil || iptc[kCGImagePropertyIPTCByline] != nil
+    }
+    var hasTheCamera: Bool { tiff[kCGImagePropertyTIFFMake] != nil }
+    var hasTheCity: Bool { iptc[kCGImagePropertyIPTCCity] != nil }
+    var hasTheExposure: Bool { exif[kCGImagePropertyExifFNumber] != nil }
+  }
+
+  /// What comes of a photo called that, done as its name says.
+  private func made(of name: String) async throws -> Said {
+    let source = try photograph(name)
+    let entry = try await coordinator().processFile(
+      try ProcessableFile(url: source),
+      with: RulePreset(name: "words", description: "", category: .image, actions: NameTokens.applying(to: [], from: name)),
+      destinationMode: .copyTo, destinationURL: try folder("out-\(UUID().uuidString.prefix(6))")
+    ) { _ in }
+    XCTAssertEqual(entry.status, .completed, "\(name): \(entry.errorMessage ?? "")")
+    return try Said(try XCTUnwrap(entry.outputURL))
+  }
+
+  func test_theWords() {
+    XCTAssertEqual(Tool(word: "nogps"), .without(.gps))
+    XCTAssertEqual(Tool(word: "noserial"), .without(.serial))
+    XCTAssertEqual(Tool(word: "nodate"), .without(.date))
+    XCTAssertEqual(Tool(word: "noauthor"), .without(.author))
+    XCTAssertEqual(Tool(word: "NoGPS"), .without(.gps))
+    for part in Tool.Without.allCases { XCTAssertEqual(Tool(word: Tool.without(part).word), .without(part)) }
+    // And the words that begin the same way are still themselves.
+    XCTAssertNil(Tool(word: "no"))
+    XCTAssertNil(Tool(word: "nothing"))
+    XCTAssertEqual(Tool(word: "nobg")?.kind, .removeBackground)
+    XCTAssertEqual(NameTokens.read("a_nometa.jpg").privacy, .stripAll)
+    XCTAssertEqual(Tool.without(.gps).kind.kinds, [.image])
+  }
+
+  /// The photo the tests start from says all of it.
+  func test_thePhotoSaysEverything() throws {
+    let said = try Said(try photograph("a.jpg"))
+    XCTAssertTrue(said.hasThePoint && said.hasSerials && said.hasADate && said.hasAnAuthor && said.hasTheCamera && said.hasTheCity)
+  }
+
+  func test_nogps_takesThePoint_andNothingElse() async throws {
+    let said = try await made(of: "a_nogps.jpg")
+    XCTAssertNil(said.gps, "no GPS at all: not the point, the altitude or the GPS time")
+    XCTAssertTrue(said.hasSerials && said.hasADate && said.hasAnAuthor && said.hasTheCamera && said.hasTheExposure)
+    XCTAssertTrue(said.hasTheCity, "the name of the place is not GPS")
+  }
+
+  func test_noserial_takesTheSerialNumbers_andNothingElse() async throws {
+    let said = try await made(of: "a_noserial.jpg")
+    XCTAssertFalse(said.hasSerials)
+    XCTAssertTrue(said.hasThePoint && said.hasADate && said.hasAnAuthor && said.hasTheCamera && said.hasTheExposure)
+  }
+
+  /// A date is written in four places, and the GPS block has one of them.
+  func test_nodate_takesEveryDate_andNothingElse() async throws {
+    let said = try await made(of: "a_nodate.jpg")
+    XCTAssertFalse(said.hasADate)
+    XCTAssertTrue(said.hasThePoint && said.hasSerials && said.hasAnAuthor && said.hasTheCamera && said.hasTheCity && said.hasTheExposure)
+  }
+
+  func test_noauthor_takesThePerson_andNothingElse() async throws {
+    let said = try await made(of: "a_noauthor.jpg")
+    XCTAssertFalse(said.hasAnAuthor)
+    XCTAssertTrue(said.hasThePoint && said.hasSerials && said.hasADate && said.hasTheCamera && said.hasTheCity && said.hasTheExposure)
+  }
+
+  /// What somebody asked for: smaller, with no place and no serial number,
+  /// and the date kept so that Photos puts it where it belongs.
+  func test_theWordsAddUp() async throws {
+    let said = try await made(of: "a_800px_nogps_noserial.jpg")
+    XCTAssertEqual(said.width, 800)
+    XCTAssertFalse(said.hasThePoint)
+    XCTAssertFalse(said.hasSerials)
+    XCTAssertTrue(said.hasADate && said.hasTheCamera)
+  }
+
+  /// `_privacy` is all four and the camera's name too, as it was.
+  func test_privacyIsStillAllOfIt() async throws {
+    let said = try await made(of: "a_privacy.jpg")
+    XCTAssertFalse(said.hasThePoint || said.hasSerials || said.hasADate || said.hasAnAuthor || said.hasTheCamera || said.hasTheCity)
+    XCTAssertTrue(said.hasTheExposure)
+  }
+
+  // MARK: - The position, less exactly
+
+  /// Near enough for these distances: a degree is as long as it is here.
+  fileprivate static func kilometres(from: (Double, Double), to: (Double, Double)) -> Double {
+    let north = (to.0 - from.0) * 111.32
+    let east = (to.1 - from.1) * 111.32 * cos(from.0 * .pi / 180)
+    return (north * north + east * east).squareRoot()
+  }
+
+  func test_theWordsForARoughPosition() {
+    XCTAssertEqual(Tool(word: "gps10km"), .roughGPS(10))
+    XCTAssertEqual(Tool(word: "GPS1km"), .roughGPS(1))
+    XCTAssertEqual(Tool(word: "roughgps"), .roughGPS(10), "the same thing, for whoever does not want to choose a number")
+    XCTAssertEqual(Tool.roughGPS(25).word, "gps25km")
+    XCTAssertEqual(Tool(word: Tool.roughGPS(100).word), .roughGPS(100))
+    XCTAssertNil(Tool(word: "gps0km"))
+    XCTAssertNil(Tool(word: "gpskm"))
+    XCTAssertNil(Tool(word: "gps"))
+    XCTAssertEqual(Tool.roughGPS(10).kind.kinds, [.image])
+  }
+
+  /// The place is still said, and no longer the spot: somewhere in Venice,
+  /// not which door. What else the block said about the spot is gone.
+  func test_gps10km_saysWhereabouts_andNotWhere() async throws {
+    let said = try await made(of: "a_gps10km.jpg")
+    let off = try XCTUnwrap(said.kilometresOff, "the position is still there")
+    XCTAssertGreaterThan(off, 0.2, "and it is not the one it was")
+    XCTAssertLessThan(off, 10)
+    XCTAssertNil(said.gps?[kCGImagePropertyGPSAltitude], "how high gives the spot away")
+    XCTAssertNil(said.gps?[kCGImagePropertyGPSImgDirection])
+    XCTAssertNotNil(said.gps?[kCGImagePropertyGPSDateStamp], "the satellites' clock is a date, and has a word of its own")
+    XCTAssertTrue(said.hasSerials && said.hasADate && said.hasAnAuthor && said.hasTheCamera && said.hasTheCity && said.hasTheExposure)
+  }
+
+  func test_roughgps_isGps10km() async throws {
+    let rough = try await made(of: "a_roughgps.jpg"), ten = try await made(of: "b_gps10km.jpg")
+    XCTAssertEqual(rough.kilometresOff, ten.kilometresOff)
+    XCTAssertNotNil(rough.kilometresOff)
+  }
+
+  func test_gps1km_isNearerThanGps100km() async throws {
+    let near = try await made(of: "a_gps1km.jpg"), far = try await made(of: "a_gps100km.jpg")
+    let one = try XCTUnwrap(near.kilometresOff), hundred = try XCTUnwrap(far.kilometresOff)
+    XCTAssertLessThan(one, 1)
+    XCTAssertLessThan(hundred, 100)
+    XCTAssertGreaterThan(hundred, one)
+  }
+
+  /// Two photos taken a few streets apart say the same place: moved by
+  /// chance instead, many photos of one place would give it back.
+  func test_photosTakenNearby_sayTheSamePlace() {
+    let here = PrivacyFilter.snapped(latitude: 45.4408, longitude: 12.3155, within: 10)
+    let there = PrivacyFilter.snapped(latitude: 45.4380, longitude: 12.3200, within: 10)
+    XCTAssertEqual(here.latitude, there.latitude)
+    XCTAssertEqual(here.longitude, there.longitude)
+    // And at the top of the world a degree across is no length at all.
+    let pole = PrivacyFilter.snapped(latitude: 89.99, longitude: 170, within: 10)
+    XCTAssertLessThanOrEqual(pole.latitude, 90)
+    XCTAssertLessThanOrEqual(abs(pole.longitude), 180)
+  }
+
+  /// South and west stay south and west, and a position that cannot be read
+  /// is not passed on as it was.
+  func test_aRoughPosition_keepsItsHalfOfTheWorld_andNothingUnread() {
+    let south: Tags = [kCGImagePropertyGPSDictionary: [
+      kCGImagePropertyGPSLatitude: 33.8688, kCGImagePropertyGPSLatitudeRef: "S",
+      kCGImagePropertyGPSLongitude: 70.6693, kCGImagePropertyGPSLongitudeRef: "W",
+    ] as Tags]
+    let gps = PrivacyFilter.filter(south, toWithin: 10)[kCGImagePropertyGPSDictionary] as? Tags
+    XCTAssertEqual(gps?[kCGImagePropertyGPSLatitudeRef] as? String, "S")
+    XCTAssertEqual(gps?[kCGImagePropertyGPSLongitudeRef] as? String, "W")
+    XCTAssertNotEqual((gps?[kCGImagePropertyGPSLatitude] as? NSNumber)?.doubleValue, 33.8688)
+
+    let unread: Tags = [kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSLatitude: "45 deg", kCGImagePropertyGPSLongitude: 12.3155] as Tags]
+    let left = PrivacyFilter.filter(unread, toWithin: 10)[kCGImagePropertyGPSDictionary] as? Tags
+    XCTAssertNil(left?[kCGImagePropertyGPSLatitude])
+    XCTAssertNil(left?[kCGImagePropertyGPSLongitude])
+    XCTAssertEqual(PrivacyFilter.filter(south, toWithin: nil).count, 1, "and with no such word nothing is touched")
+  }
+
+  /// A rough position with no date: whereabouts, and not when.
+  func test_aRoughPositionWithoutTheDate() async throws {
+    let said = try await made(of: "a_nodate_gps10km.jpg")
+    XCTAssertNotNil(said.kilometresOff)
+    XCTAssertFalse(said.hasADate)
+  }
+
+  /// A maker writes a serial number and an owner where it likes: in a DNG's
+  /// block, in Canon's, in a RAW file's. The words find them by what the tag
+  /// is called, in any capitals, and so does `_privacy`.
+  func test_whatAMakerWroteWhereItLiked() {
+    let serial = "CameraSerialNumber" as CFString, owner = "OwnerName" as CFString, firmware = "Firmware" as CFString
+    let before: Tags = [
+      kCGImagePropertyDNGDictionary: [serial: "D-1", "DNGVersion" as CFString: "1.4"] as Tags,
+      kCGImagePropertyCIFFDictionary: [serial: "C-1", owner: "Mario Rossi", firmware: "1.0", "LENSSERIALNO" as CFString: "L-1"] as Tags,
+      kCGImagePropertyIPTCDictionary: [kCGImagePropertyIPTCSource: "Rossi Photo", kCGImagePropertyIPTCCity: "Venezia"] as Tags,
+    ]
+    func block(_ all: Tags, _ name: CFString) -> Tags { all[name] as? Tags ?? [:] }
+
+    let noSerial = PrivacyFilter.filter(before, without: [.serial])
+    XCTAssertNil(block(noSerial, kCGImagePropertyDNGDictionary)[serial])
+    XCTAssertNil(block(noSerial, kCGImagePropertyCIFFDictionary)[serial])
+    XCTAssertNil(block(noSerial, kCGImagePropertyCIFFDictionary)["LENSSERIALNO" as CFString])
+    XCTAssertNotNil(block(noSerial, kCGImagePropertyCIFFDictionary)[owner], "and nothing else")
+    XCTAssertNotNil(block(noSerial, kCGImagePropertyDNGDictionary)["DNGVersion" as CFString])
+
+    let noAuthor = PrivacyFilter.filter(before, without: [.author])
+    XCTAssertNil(block(noAuthor, kCGImagePropertyCIFFDictionary)[owner])
+    XCTAssertNil(block(noAuthor, kCGImagePropertyIPTCDictionary)[kCGImagePropertyIPTCSource])
+    XCTAssertNotNil(block(noAuthor, kCGImagePropertyCIFFDictionary)[serial], "and nothing else")
+    XCTAssertNotNil(block(noAuthor, kCGImagePropertyIPTCDictionary)[kCGImagePropertyIPTCCity])
+
+    let all = PrivacyFilter.filter(before, to: .stripAll)
+    XCTAssertNil(block(all, kCGImagePropertyDNGDictionary)[serial], "what one word takes, privacy takes")
+    XCTAssertNil(block(all, kCGImagePropertyCIFFDictionary)[serial])
+    XCTAssertNil(block(all, kCGImagePropertyCIFFDictionary)[owner])
+    XCTAssertNotNil(block(all, kCGImagePropertyCIFFDictionary)[firmware])
+  }
+
+  /// Asked for no position and for a rough one: none.
+  func test_nogpsWithARoughPosition_isNoPosition() async throws {
+    let said = try await made(of: "a_gps10km_nogps.jpg")
+    XCTAssertNil(said.gps)
+  }
+
+  /// Whatever one word takes, `_privacy` takes: a tag added to a word's list
+  /// and forgotten in the other would make the smaller word the thorough one.
+  func test_whatAWordTakes_privacyTakes() throws {
+    let before = try Self.blocks(of: try photograph("a.jpg"))
+    let all = PrivacyFilter.filter(before, to: .stripAll)
+    for part in Tool.Without.allCases {
+      let one = PrivacyFilter.filter(before, without: [part])
+      for (name, block) in before {
+        guard let block = block as? Tags else { continue }
+        let taken = Set(block.keys.map { $0 as String }).subtracting(((one[name] as? Tags) ?? [:]).keys.map { $0 as String })
+        let left = Set(((all[name] as? Tags) ?? [:]).keys.map { $0 as String })
+        XCTAssertEqual(taken.intersection(left), [], "\(part.rawValue) takes it from \(name) and privacy leaves it")
+      }
+    }
+  }
+
+  private static func blocks(of url: URL) throws -> Tags {
+    let source = try XCTUnwrap(CGImageSourceCreateWithURL(url as CFURL, nil))
+    return try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? Tags)
+  }
+
+  func test_theWordsAreInTheList() {
+    let listed = Set(Vocabulary.words(for: .image).map(\.word))
+    XCTAssertTrue(listed.isSuperset(of: ["nogps", "noserial", "nodate", "noauthor"]))
+    XCTAssertFalse(Vocabulary.words(for: .audio).contains { $0.word == "nogps" })
+  }
+}
