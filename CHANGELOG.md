@@ -3,6 +3,39 @@
 What changed in each release of Forge, newest first. The full history is in
 the commits; this is what somebody using it would notice.
 
+## Unreleased
+
+### Added
+
+- **⌘Z undoes the last automatic conversion.** The same as the Undo button on
+  the card in the corner: what was made goes to the Trash and the original is
+  as it was. Press it again for the conversion before. It works in Forge's
+  window and menu bar, and in the Finder for as long as a card is on screen.
+  No permission is asked for it; in exchange, while a card is up the Finder
+  does not hear its own ⌘Z. In any other app the key is never taken.
+- A conversion asked for by a name in a watched folder now shows the card too.
+- **The card says what each word in a name came to.** What you add to a
+  file's name in a rename is read word by word, and the card has a row for each: the words
+  Forge knows are done whatever stands between them and are ticked, a word
+  for another kind of file is passed over with the reason beside it (`_1080p`
+  only for videos), and so is one Forge does not know (`_foo` not a word
+  Forge knows). History says the same (`_1080p skipped: only for videos`).
+- **A word with a slip in it is asked about.** `_gary` on a photo: the card
+  asks whether `_gray` was meant, and waits. A word of six letters or more
+  that could only be one thing (`_privcy`) is put right in the name without
+  asking, and the card says `_privcy read as _privacy`.
+- A card that is undone says **Undone** before it goes, and a click on a card
+  opens it in History. History and the menu bar mark the row that ⌘Z would
+  undo.
+
+### Changed
+
+- If nothing you typed in a rename is a word Forge can use on that file,
+  nothing is converted, and the card says why. A watched folder with a preset
+  of its own used to convert the file anyway.
+- A number typed after a name (`beach_01.jpg`) is part of the name, and
+  nothing is said about it.
+
 ## 0.3.2 - 2026-12-01
 
 ### Fixed

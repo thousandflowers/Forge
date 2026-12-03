@@ -73,6 +73,10 @@ struct RulePreset: Identifiable, Codable, Hashable, Sendable {
   /// not part of what comes out. For this run only.
   var isAnswered = false
 
+  /// What the file's name said, word by word, where somebody has just typed
+  /// it: for the card, and for History. For this run only.
+  var said: NameReport?
+
   /// What the folders the file is in say, from the one dropped or watched
   /// down. The file's own name still beats it. For this run only.
   var inherited = NameTokens.Read()
