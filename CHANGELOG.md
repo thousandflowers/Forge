@@ -7,6 +7,13 @@ the commits; this is what somebody using it would notice.
 
 ### Added
 
+- **Finding the words.** `_help` on a file's name shows the words for that
+  kind of file beside the pointer, and gives the file its name back. The same
+  list is in the menu bar under Words, filtered by kind of file. A click does
+  the word to the file that asked, or to the one selected in the Finder; a
+  word with a number in it is copied, to be typed with your own. The `_ask`
+  menu says what each answer is called in a name. The list, the parser and
+  the README's table are held together by tests.
 - **Words for scale.** `_half` and `_50pct` (any percentage from 1 to 400)
   make a picture or a video that share of its size. `_1x` and `_2x` read a
   screenshot's DPI and bring it to that density: a 2400 pixel Retina

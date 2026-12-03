@@ -140,10 +140,22 @@ grep -q ConvertFilesIntent "$CONTENTS/Resources/Metadata.appintents/extract.acti
 echo "==> Signing"
 # Ad-hoc unless a real identity is provided, so the bundle is at least sealed.
 # With a Developer ID it is signed the way the notary asks: hardened runtime
-# and a timestamp. Forge needs no entitlement for that - it loads no code of
-# anybody else's, and the tools it runs are processes of their own.
+# and a timestamp. It loads no code of anybody else's, and the tools it runs
+# are processes of their own. The one entitlement is for asking the Finder
+# which file is selected: under the hardened runtime that is refused without it.
 if [ -n "${CODESIGN_IDENTITY:-}" ] && [ "$CODESIGN_IDENTITY" != "-" ]; then
-  codesign --force --deep --options runtime --timestamp --sign "$CODESIGN_IDENTITY" "$APP"
+  ENTITLEMENTS="build/Forge.entitlements"
+  cat > "$ENTITLEMENTS" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.automation.apple-events</key>
+  <true/>
+</dict>
+</plist>
+PLIST
+  codesign --force --deep --options runtime --timestamp --entitlements "$ENTITLEMENTS" --sign "$CODESIGN_IDENTITY" "$APP"
 else
   codesign --force --deep --sign - "$APP"
 fi

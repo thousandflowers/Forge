@@ -48,6 +48,7 @@ Choose a folder to watch, and rename a file in it:
 | `photo.jpg` → `photo_half.jpg` | Half as wide and half as tall. `_25pct`, or any other percentage, works the same way, on videos too |
 | `talk.m4a` → `talk.txt` | What is said in it |
 | `anything_ask.jpg` | A small menu beside the pointer asks what you want |
+| `anything_help.jpg` | The words there are for that kind of file, beside the pointer. The file gets its name back |
 
 `_1x` and `_2x` read the picture's DPI, so they are for screenshots: 144 DPI is a 2x picture, 216 a 3x one. A picture for print (300 DPI), or one that does not say its DPI, is left as it is, and the card says to use `_50pct` instead. Whenever a screenshot is made smaller, by a word or by a width, it comes out marked 72 DPI, or 144 after `_2x`, so it opens at the size it has. A picture for print keeps its DPI.
 
@@ -59,7 +60,9 @@ Words begin with an underscore. If you would rather another sign, choose it in S
 
 A card in the corner of the screen says what was made, and has an Undo button. While the card is up, ⌘Z does the same, in the Finder too: what was made goes to the Trash and the original is as it was. Press it again for the conversion before that one. In Forge's own window ⌘Z works after the card has gone, for everything converted on its own since Forge was opened. Click the card to see it in History.
 
-`_ask` asks in any watched folder, and so do the words that ask one thing: `_asksize`, `_askwidth`, `_askquality` and `_askformat`. Several files of one kind that ask together are asked about once.
+`_ask` asks in any watched folder, and so do the words that ask one thing: `_asksize`, `_askwidth`, `_askquality` and `_askformat`. Several files of one kind that ask together are asked about once. Hold the pointer over an answer in the menu and it says what that answer is called in a name, for the next time.
+
+`_help` shows the words for that kind of file, and gives the file the name it had. Click a word in the list and it is done to that file, with the same card and the same Undo. A word with a number in it, like `_800px`, is copied instead, to be typed with your own number. The same list is in the menu bar, under Words, for every kind of file. There a click does the word to the file selected in the Finder. The first time, macOS asks whether Forge may ask the Finder which file that is. Say no, or select nothing, and the word is copied.
 
 A folder's name works the same way, for every file inside it. Drop `delivery_800px_privacy` on the window, the Dock icon or a preset, and Forge first says what it will do (`32 images → _800px + _privacy · 3 data files copied unchanged`), then writes everything into `delivery (Forge)` beside it, laid out the same, with the words taken out of the folder names. The original is never touched.
 

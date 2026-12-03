@@ -33,7 +33,7 @@ enum Vocabulary {
     ("800px", "That many pixels wide"),
     ("2MB", "Under that size"),
     ("q80", "At that quality, from 10 to 100"),
-    ("privacy", "Without the place, the date, the camera and the author"),
+    ("privacy", "Without its place, date, camera and author"),
     (NameTokens.Ask.everything.rawValue, "A menu beside the pointer asks what you want"),
     (NameTokens.help, "This list, for the file in hand"),
   ]

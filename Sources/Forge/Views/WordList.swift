@@ -24,14 +24,18 @@ struct WordList: View {
   @State private var last: (word: String, outcome: Outcome)?
   @State private var under: String?
 
-  /// The kinds of file that have words of their own.
-  static let kinds = ConvertKind.allCases.filter { kind in Vocabulary.tools.contains { $0.kinds.contains(kind) } }
+  /// The kinds of file that have words of their own: ones that are not for
+  /// every file there is.
+  static let kinds = ConvertKind.allCases.filter { kind in
+    Vocabulary.tools.contains { $0.kinds.contains(kind) && $0.kinds.count < ConvertKind.allCases.count }
+  }
   /// As long as a row says what a click came to.
   private static let saying: UInt64 = 1_400_000_000
   private static let tallest: CGFloat = 300
 
   private var entries: [WordEntry] {
-    let all = Vocabulary.words(for: kind, presets: presets)
+    // Asked for by a file, the list is not asked for again from itself.
+    let all = Vocabulary.words(for: kind, presets: presets).filter { file == nil || $0.word != NameTokens.help }
     let wanted = search.trimmingCharacters(in: .whitespaces).lowercased()
     return wanted.isEmpty ? all : all.filter { $0.word.lowercased().contains(wanted) || $0.does.lowercased().contains(wanted) }
   }
