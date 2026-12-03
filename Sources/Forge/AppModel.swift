@@ -15,7 +15,7 @@ final class AppModel: ObservableObject {
   /// The questions files ask by their names, one at a time.
   let asks = AskCenter()
   /// What was done without being asked.
-  let results = ResultCenter()
+  let results: ResultCenter
   private lazy var clipboard = ClipboardLighter(coordinator: coordinator)
   private let dragMenu = DragMenu()
   private let cuts = CutCenter()
@@ -76,7 +76,10 @@ final class AppModel: ObservableObject {
   /// - Parameter persistence: where presets, folders and history live. Tests
   ///   pass a scratch store; anything else writing to the real one is a bug
   ///   that shows up as junk presets in somebody's app.
-  init(persistence: PersistenceManager = .shared) {
+  /// - Parameter results: where the cards come up. Tests keep them off the
+  ///   screen of whoever is running them.
+  init(persistence: PersistenceManager = .shared, results: ResultCenter? = nil) {
+    self.results = results ?? ResultCenter()
     let loaded = AppSettings.load()
     self.settings = loaded
     self.persistence = persistence
@@ -89,8 +92,8 @@ final class AppModel: ObservableObject {
     running.heard = { [weak self] in self?.signs.hear($0) }
     let running = running
     Task { await running.listen(to: coordinator) }
-    results.open = { [weak self] in self?.showHistory() }
-    results.$next.assign(to: &$nextUndo)
+    self.results.open = { [weak self] in self?.showHistory() }
+    self.results.$next.assign(to: &$nextUndo)
   }
 
   /// Load persisted state on launch; seed default presets on first run.
@@ -913,8 +916,21 @@ final class AppModel: ObservableObject {
     if let before, let job = await Task.detached(operation: { Retype.wanted(of: url, before: before) }).value {
       return await retype(url, job, in: folder)
     }
-    let renamed = before != nil
     guard !wroteThis(url) else { return }
+    await arrive(url, said: before == nil ? nil : await said(by: url.lastPathComponent, before: before), before: before, in: folder)
+  }
+
+  /// What a name just typed says, word by word. Off the main thread: finding
+  /// the word a slip was meant to be is done by trying hundreds.
+  private func said(by name: String, before: String?) async -> NameReport {
+    let presets = presets
+    return await Task.detached { NameReport(name, before: before, presets: presets) }.value
+  }
+
+  /// What is done about a file that has turned up in a watched folder, or
+  /// been renamed there.
+  /// - Parameter said: what was typed, where it has just been renamed.
+  private func arrive(_ url: URL, said: NameReport?, before: String?, in folder: MonitoredFolder) async {
     // Asked of the folder as it is now: the watcher was handed a copy, and the
     // settings may have changed since.
     guard let folder = folders.first(where: { $0.id == folder.id }), folder.isActive else { return }
@@ -923,10 +939,16 @@ final class AppModel: ObservableObject {
       folderPreset: presets.first { $0.id == folder.ruleId },
       presets: presets,
       onlyWhenRenamed: folder.onlyWhenRenamed,
-      renamed: renamed,
+      renamed: before != nil,
+      said: said,
       // The watched folder and the ones inside it say what a dropped one would.
       in: PathWords(file: url, root: folder.url)
     )
+    switch arrival {
+    case .meant(let said): return await ask(about: url, said, before: before, in: folder)
+    case .notUnderstood(let said): return results.show(unanswered(url, lines: said.lines))
+    case .leave, .run, .ask: break
+    }
     guard arrival != .leave, let file = try? ProcessableFile(url: url) else {
       return // nothing asked for, or not something Forge converts
     }
@@ -961,6 +983,53 @@ final class AppModel: ObservableObject {
     }
 
     await refreshHistory()
+  }
+
+  /// A card about a file nothing was done to: what it says, and no Undo.
+  private func unanswered(_ url: URL, lines: [String], choices: [ResultCard.Choice] = []) -> ResultCard {
+    ResultCard(title: url.lastPathComponent, file: url, before: 0, after: 0, lines: lines, choices: choices, hasUndo: false, undo: { false })
+  }
+
+  /// A word typed with a slip in it. A long one that could only be one thing
+  /// is put right and said; anything else is asked about, and nothing is done
+  /// until it is answered.
+  private func ask(about url: URL, _ said: NameReport, before: String?, in folder: MonitoredFolder) async {
+    guard let question = said.question else { return }
+    if said.corrected != nil, let meant = question.meant.first {
+      return await reword(url, question.word, as: meant, said, before: before, in: folder)
+    }
+    let uses = question.meant.map { meant in
+      ResultCard.Choice(title: "Use _\(meant)") { [weak self] in
+        Task { await self?.reword(url, question.word, as: meant, said, before: before, in: folder) }
+      }
+    }
+    let leaves = ResultCard.Choice(title: "Leave it") { [weak self] in
+      // Meant as it was written. What else the name says is done; that
+      // nobody knows the word has been said, and twice is once too many.
+      let left = said.leavingSlips
+      guard !left.saysNothing else { return }
+      Task { await self?.arrive(url, said: left, before: before, in: folder) }
+    }
+    results.show(unanswered(url, lines: [question.line], choices: uses + [leaves]))
+  }
+
+  /// The file is given the name with the word put right, and what that name
+  /// says is done.
+  private func reword(_ url: URL, _ word: String, as meant: String, _ said: NameReport, before: String?, in folder: MonitoredFolder) async {
+    let place = url.deletingLastPathComponent().appendingPathComponent(said.name(putting: meant, for: word))
+    do {
+      // Never over a file that is called that already.
+      guard !FileManager.default.fileExists(atPath: place.path) else { throw CocoaError(.fileWriteFileExists) }
+      try FileManager.default.moveItem(at: url, to: place)
+    } catch {
+      return report(error, doing: "renaming “\(url.lastPathComponent)”")
+    }
+    // Called that by Forge: the watcher is not to take it for a file that
+    // came, or for one somebody renamed.
+    remember(place)
+    memories[folder.id]?.know(place)
+    let now = await self.said(by: place.lastPathComponent, before: before).reading(word, as: meant)
+    await arrive(place, said: now, before: before, in: folder)
   }
 
   /// A folder given words in a watched folder: converted whole, the way one
@@ -1021,11 +1090,13 @@ final class AppModel: ObservableObject {
     // Known by its name at once: renamed in the second the watcher takes to
     // come by, it was a file nobody had seen, and its word meant nothing.
     memories[folder.id].map { memory in entry.outputs.forEach(memory.know) }
-    if let card = card(for: entry, before: file.fileSize) {
+    if var card = card(for: entry, before: file.fileSize) {
       // Asked for by its name, it is answered where the eye is. A folder that
       // converts whatever arrives says nothing for each file, and a question
       // has its own panel: both are put back by the key all the same.
-      let wasNamed = !preset.isAnswered && (preset.isTriggered(by: file.url) || !NameTokens.read(file.fileName).isEmpty)
+      let said = preset.said ?? NameReport(file.fileName)
+      let wasNamed = !preset.isAnswered && (preset.isTriggered(by: file.url) || !said.notes.isEmpty)
+      card.lines = said.lines
       wasNamed ? results.show(card) : results.remember(card)
     }
     Task { await refreshHistory() }

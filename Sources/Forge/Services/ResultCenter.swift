@@ -14,6 +14,12 @@ struct ResultCard: Identifiable {
   var isSomethingElse = false
   /// The row of History it is about, where there is one.
   var entry: UUID?
+  /// What its name came to, a line for each thing there is to say.
+  var lines: [String] = []
+  /// What can be answered on it. A card that asks waits for its answer.
+  var choices: [Choice] = []
+  /// False where nothing was done: there is nothing to put back.
+  var hasUndo = true
   /// Whether it could still be put back: asked before it is tried, and after
   /// it failed, to tell too late from gone wrong.
   var isPossible: @MainActor () -> Bool = { true }
@@ -21,6 +27,12 @@ struct ResultCard: Identifiable {
   let undo: @MainActor () -> Bool
   /// When the card has gone, whichever way it went.
   var gone: @MainActor () -> Void = {}
+
+  struct Choice: Identifiable {
+    let title: String
+    let act: @MainActor () -> Void
+    var id: String { title }
+  }
 
   /// Only a saving is claimed: a JPEG made of a HEIC is often the heavier.
   static func percent(from before: Int64, to after: Int64) -> String? {
@@ -35,7 +47,7 @@ struct ResultCard: Identifiable {
 final class ResultCenter: ObservableObject {
   /// More than this is a wall, not a notice.
   private static let most = 3
-  private static let linger: UInt64 = 7_000_000_000
+  private let linger: UInt64
 
   @Published private(set) var cards: [ResultCard] = []
   /// Whether the last thing to happen was that one went.
@@ -43,10 +55,21 @@ final class ResultCenter: ObservableObject {
   private var panel: ResultPanel?
   private let shows: Bool
 
-  init(shows: Bool = true) { self.shows = shows }
+  /// - Parameter linger: how long a card stays, in nanoseconds.
+  init(shows: Bool = true, linger: UInt64 = 7_000_000_000) {
+    self.shows = shows
+    self.linger = linger
+  }
+
+  /// One of the answers on a card that asks: the card goes, and it is done.
+  func choose(_ title: String, on id: UUID) {
+    guard let choice = cards.first(where: { $0.id == id })?.choices.first(where: { $0.title == title }) else { return }
+    close(id)
+    choice.act()
+  }
 
   func show(_ card: ResultCard) {
-    remember(card)
+    if card.hasUndo { remember(card) }
     cards.append(card)
     cards.dropLast(Self.most).forEach { close($0.id) }
     isLeaving = false
@@ -54,7 +77,8 @@ final class ResultCenter: ObservableObject {
       if panel == nil { panel = ResultPanel(center: self) }
       panel?.appear()
     }
-    leave(card.id)
+    // A question is not gone in seven seconds: it is answered, or closed.
+    if card.choices.isEmpty { leave(card.id) }
   }
 
   func close(_ id: UUID) {
@@ -154,7 +178,7 @@ final class ResultCenter: ObservableObject {
 
   private func leave(_ id: UUID) {
     Task { [weak self] in
-      repeat { try? await Task.sleep(nanoseconds: Self.linger) } while self?.held.contains(id) == true
+      repeat { try? await Task.sleep(nanoseconds: self?.linger ?? 0) } while self?.held.contains(id) == true
       self?.close(id)
     }
   }

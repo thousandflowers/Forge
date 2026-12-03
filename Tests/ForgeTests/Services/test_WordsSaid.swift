@@ -1,0 +1,169 @@
+import ImageIO
+import XCTest
+@testable import Forge
+
+/// The card that says what a name came to, and the one that asks.
+@MainActor
+final class WordCardTests: XCTestCase {
+  private func card(lines: [String] = [], choices: [ResultCard.Choice] = [], hasUndo: Bool = true, undo: @escaping @MainActor () -> Bool = { true }) -> ResultCard {
+    ResultCard(title: "a", file: URL(fileURLWithPath: "/a"), before: 2, after: 1, lines: lines, choices: choices, hasUndo: hasUndo, undo: undo)
+  }
+
+  /// A question is not gone in seven seconds: it waits to be answered, or closed.
+  func test_aCardThatAsksWaitsForItsAnswer() async throws {
+    let center = ResultCenter(shows: false, linger: 50_000_000)
+    let asks = card(choices: [.init(title: "Use _gray") {}], hasUndo: false)
+    center.show(card())
+    center.show(asks)
+    try await Task.sleep(nanoseconds: 500_000_000)
+    XCTAssertEqual(center.cards.map(\.id), [asks.id])
+  }
+
+  func test_anAnswerIsDone_andTheCardGoes() {
+    let center = ResultCenter(shows: false)
+    var answered: [String] = []
+    let asks = card(choices: [.init(title: "Use _gray") { answered.append("gray") }, .init(title: "Leave it") { answered.append("left") }], hasUndo: false)
+    center.show(asks)
+    center.choose("Leave it", on: asks.id)
+    XCTAssertEqual(answered, ["left"])
+    XCTAssertTrue(center.cards.isEmpty)
+    center.choose("Use _gray", on: asks.id)
+    XCTAssertEqual(answered, ["left"], "it has gone, and is not answered twice")
+  }
+
+  /// Nothing was done, so the key has nothing of it to put back, and is not
+  /// taken from the Finder for it.
+  func test_whereNothingWasDoneThereIsNothingForTheKey() {
+    let center = ResultCenter(shows: false)
+    var back = 0
+    center.show(card(hasUndo: false) { back += 1; return true })
+    XCTAssertFalse(center.hasCardToUndo)
+    XCTAssertFalse(center.undoLast())
+    XCTAssertEqual(back, 0)
+  }
+
+  /// The words that were done on one line, and each one passed over on its own.
+  func test_theLinesOfAName() {
+    let said = NameReport("holiday_800px_foo_privacy_1080p.jpg", before: "holiday.jpg")
+    XCTAssertEqual(said.lines, ["_800px _privacy", "_foo skipped: not a word Forge knows", "_1080p skipped: only for videos"])
+    XCTAssertEqual(NameReport("photo_privacy.jpg", before: "photo.jpg").reading("privcy", as: "privacy").lines, ["_privcy read as _privacy"])
+    XCTAssertEqual(NameReport("holiday.jpg").lines, [])
+  }
+}
+
+/// A file given words in a watched folder, from the rename to the card.
+@MainActor
+final class WordsInAWatchedFolderTests: BaseTestCase {
+  private var model: AppModel!
+  private var home: URL!
+
+  /// A folder watched for names, and nothing else.
+  private func watch() throws {
+    let model = AppModel(persistence: store, results: ResultCenter(shows: false))
+    // Deleted rather than put in the Trash: the Trash is somebody's.
+    model.discard = { try FileManager.default.removeItem(at: $0) }
+    home = try folder("watched")
+    model.addFolder(url: home, presetID: AppModel.noPreset, mode: .copyTo, destination: home, includeSubfolders: false, onlyWhenRenamed: true)
+    addTeardownBlock { @MainActor in model.folders.forEach { model.toggleFolder($0, active: false) } }
+    self.model = model
+  }
+
+  private func waitFor(_ seconds: Double = 12, _ done: () -> Bool) async throws {
+    let end = Date().addingTimeInterval(seconds)
+    while !done(), Date() < end { try await Task.sleep(nanoseconds: 100_000_000) }
+  }
+
+  /// A picture that is there when watching begins, renamed once it is known.
+  private func rename(to name: String) async throws -> (url: URL, before: Data) {
+    let source = try Fixture.image(at: try folder("watched").appendingPathComponent("a.png"), width: 400, height: 300)
+    try watch()
+    let before = try Data(contentsOf: source), named = home.appendingPathComponent(name)
+    try await Task.sleep(nanoseconds: 800_000_000)
+    try FileManager.default.moveItem(at: source, to: named)
+    try await waitFor { !self.model.results.cards.isEmpty }
+    return (named, before)
+  }
+
+  private func width(of url: URL) -> Int? {
+    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+          let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else { return nil }
+    return properties[kCGImagePropertyPixelWidth] as? Int
+  }
+
+  func test_theCardSaysWhatWasDone_andWhatWasPassedOver() async throws {
+    let (named, _) = try await rename(to: "a_100px_foo_1080p.png")
+    let card = try XCTUnwrap(model.results.cards.first)
+    XCTAssertEqual(card.lines, ["_100px", "_foo skipped: not a word Forge knows", "_1080p skipped: only for videos"])
+    XCTAssertEqual(width(of: named), 100, "the word among them was done")
+    XCTAssertTrue(card.hasUndo)
+    try await waitFor { !self.model.history.isEmpty }
+    XCTAssertEqual(model.history.first?.words?.map(\.line), ["_100px", "_foo skipped: not a word Forge knows", "_1080p skipped: only for videos"], "and History says the same")
+    XCTAssertNil(model.lastError)
+  }
+
+  func test_nothingUnderstood_nothingIsDone_andTheCardSaysWhy() async throws {
+    let (named, before) = try await rename(to: "a_foo.png")
+    let card = try XCTUnwrap(model.results.cards.first)
+    XCTAssertEqual(card.lines, ["_foo skipped: not a word Forge knows"])
+    XCTAssertFalse(card.hasUndo, "there is nothing to put back")
+    XCTAssertEqual(try Data(contentsOf: named), before)
+    XCTAssertTrue(model.history.isEmpty)
+    XCTAssertNil(model.lastError)
+  }
+
+  /// A long word with one slip in it and one thing it could be: put right
+  /// without asking, and said.
+  func test_aSlipInALongWordIsPutRight_andSaid() async throws {
+    let (named, before) = try await rename(to: "a_100px_privcy.png")
+    let right = home.appendingPathComponent("a_100px_privacy.png")
+    let card = try XCTUnwrap(model.results.cards.first)
+    XCTAssertEqual(card.lines, ["_100px", "_privcy read as _privacy"])
+    XCTAssertFalse(exists(named), "the name was put right")
+    XCTAssertEqual(width(of: right), 100)
+    XCTAssertTrue(card.hasUndo)
+    XCTAssertTrue(model.undoLast())
+    XCTAssertEqual(try Data(contentsOf: right), before, "and the original is as it was")
+    XCTAssertNil(model.lastError)
+  }
+
+  /// A short word is a name as often as a slip: it is asked about, and
+  /// nothing is done until it is answered.
+  func test_aSlipInAShortWordIsAskedAbout() async throws {
+    let (named, before) = try await rename(to: "a_gary.png")
+    let card = try XCTUnwrap(model.results.cards.first)
+    XCTAssertEqual(card.lines, ["_gary is not a word Forge knows. Did you mean _gray?"])
+    XCTAssertEqual(card.choices.map(\.title), ["Use _gray", "Leave it"])
+    XCTAssertEqual(try Data(contentsOf: named), before, "nothing is done meanwhile")
+
+    model.results.choose("Use _gray", on: card.id)
+    try await waitFor { self.model.results.cards.contains { $0.lines == ["_gary read as _gray"] } }
+    // A tool that has been used is taken out of the name, as it always was.
+    let made = try XCTUnwrap(model.results.cards.first?.file)
+    XCTAssertEqual(contents(of: home), [made.lastPathComponent], "one file, under the name put right and spent")
+    XCTAssertFalse(exists(named))
+    XCTAssertNotEqual(try Data(contentsOf: made), before, "it was made gray")
+    XCTAssertNil(model.lastError)
+  }
+
+  func test_aSlipLeftAsItIs_nothingIsDone() async throws {
+    let (named, before) = try await rename(to: "a_gary.png")
+    let card = try XCTUnwrap(model.results.cards.first)
+    model.results.choose("Leave it", on: card.id)
+    try await Task.sleep(nanoseconds: 1_500_000_000)
+    XCTAssertTrue(model.results.cards.isEmpty, "it was said already")
+    XCTAssertEqual(try Data(contentsOf: named), before)
+    XCTAssertTrue(model.history.isEmpty)
+  }
+
+  /// Left as it is, with a word beside it: the word is done.
+  func test_aSlipLeftAsItIs_theWordBesideItIsDone() async throws {
+    let (named, _) = try await rename(to: "a_100px_gary.png")
+    let card = try XCTUnwrap(model.results.cards.first)
+    XCTAssertEqual(card.choices.map(\.title), ["Use _gray", "Leave it"])
+    model.results.choose("Leave it", on: card.id)
+    try await waitFor { self.model.results.cards.contains { $0.hasUndo } }
+    XCTAssertEqual(model.results.cards.first?.lines, ["_100px", "_gary skipped: not a word Forge knows"])
+    XCTAssertEqual(width(of: named), 100)
+    XCTAssertNil(model.lastError)
+  }
+}

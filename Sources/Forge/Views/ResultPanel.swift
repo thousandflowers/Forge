@@ -103,7 +103,8 @@ private struct ResultCards: View {
       ForEach(center.cards) { card in
         ResultCardView(
           card: card, isUndone: center.undone.contains(card.id), isTooLate: center.tooLate.contains(card.id),
-          isNext: center.nextCard == card.id, undo: { center.undo(card.id) }, open: center.open, close: { center.close(card.id) }
+          isNext: center.nextCard == card.id, undo: { center.undo(card.id) }, choose: { center.choose($0, on: card.id) },
+          open: center.open, close: { center.close(card.id) }
         ) { inside in
           if inside { center.held.insert(card.id) } else { center.held.remove(card.id) }
         }
@@ -145,6 +146,7 @@ private struct ResultCardView: View {
   /// The one ⌘Z would put back.
   let isNext: Bool
   let undo: () -> Void
+  let choose: (String) -> Void
   let open: () -> Void
   let close: () -> Void
   let hover: (Bool) -> Void
@@ -165,7 +167,7 @@ private struct ResultCardView: View {
           .strikethrough(isUndone)
         if let note = card.note {
           Text(note).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        } else {
+        } else if card.hasUndo {
           HStack(spacing: 6) {
             Text(card.isSomethingElse ? size(card.after) : "\(size(card.before)) → \(size(card.after))").foregroundStyle(.secondary)
             if !card.isSomethingElse, let percent = ResultCard.percent(from: card.before, to: card.after) {
@@ -175,10 +177,24 @@ private struct ResultCardView: View {
           .font(.callout).monospacedDigit()
           .lineLimit(1).minimumScaleFactor(0.75)
         }
+        // What its name came to, word by word.
+        ForEach(card.lines, id: \.self) { line in
+          Text(line).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        if !card.choices.isEmpty {
+          HStack(spacing: 6) {
+            ForEach(card.choices) { choice in
+              Button(choice.title) { choose(choice.title) }.controlSize(.small)
+            }
+          }
+          .padding(.top, 4)
+        }
       }
       .opacity(isUndone ? Self.faded : 1)
       Spacer(minLength: 4)
-      if isUndone {
+      if !card.hasUndo {
+        closeButton
+      } else if isUndone {
         Label("Undone", systemImage: "arrow.uturn.backward").font(.callout.weight(.medium)).foregroundStyle(.secondary)
           .transition(.opacity)
       } else {
@@ -195,10 +211,7 @@ private struct ResultCardView: View {
           .controlSize(.small)
           .help(isNext ? "⌘Z puts it back, here and in the Finder" : "")
         }
-        Button(action: close) { Image(systemName: "xmark").font(.caption.weight(.bold)) }
-          .buttonStyle(.plain).foregroundStyle(.secondary)
-          .opacity(inside ? 1 : 0.4)
-          .accessibilityLabel(Text("Close"))
+        closeButton
       }
     }
     .padding(12)
@@ -210,6 +223,13 @@ private struct ResultCardView: View {
     .accessibilityAction(named: Text("Show in History"), open)
     .animation(isStill ? nil : .easeOut(duration: 0.2), value: isUndone)
     .onHover { inside = $0; hover($0) }
+  }
+
+  private var closeButton: some View {
+    Button(action: close) { Image(systemName: "xmark").font(.caption.weight(.bold)) }
+      .buttonStyle(.plain).foregroundStyle(.secondary)
+      .opacity(inside ? 1 : 0.4)
+      .accessibilityLabel(Text("Close"))
   }
 
   private static let faded = 0.45

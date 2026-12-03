@@ -14,9 +14,26 @@ the commits; this is what somebody using it would notice.
   No permission is asked for it; in exchange, while a card is up the Finder
   does not hear its own ⌘Z. In any other app the key is never taken.
 - A conversion asked for by a name in a watched folder now shows the card too.
+- **The card says what each word in a name came to.** What you type in a
+  rename is read word by word: the words Forge knows are done whatever stands
+  between them, a word for another kind of file is skipped with the reason
+  (`_1080p skipped: only for videos`), and so is one Forge does not know
+  (`_foo skipped: not a word Forge knows`). History keeps the same lines.
+- **A word with a slip in it is asked about.** `_gary` on a photo: the card
+  asks whether `_gray` was meant, and waits. A word of six letters or more
+  that could only be one thing (`_privcy`) is put right in the name without
+  asking, and the card says `_privcy read as _privacy`.
 - A card that is undone says **Undone** before it goes, and a click on a card
   opens it in History. History and the menu bar mark the row that ⌘Z would
   undo.
+
+### Changed
+
+- If nothing you typed in a rename is a word Forge can use on that file,
+  nothing is converted, and the card says why. A watched folder with a preset
+  of its own used to convert the file anyway.
+- A number typed after a name (`beach_01.jpg`) is part of the name, and
+  nothing is said about it.
 
 ## 0.3.2 - 2026-12-01
 

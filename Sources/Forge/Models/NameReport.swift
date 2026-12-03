@@ -35,6 +35,13 @@ struct WordNote: Codable, Hashable, Sendable {
     }
   }
 
+  /// For a card or a row of History: the words that were done on one line,
+  /// and each of the others on its own, with what became of it.
+  static func lines(_ notes: [WordNote]) -> [String] {
+    let done = notes.filter { $0.verdict == .done }.map(\.line).joined(separator: " ")
+    return (done.isEmpty ? [] : [done]) + notes.filter { $0.verdict != .done }.map(\.line)
+  }
+
   /// `images, videos and documents`
   private static func list(_ names: [String]) -> String {
     names.count < 2 ? names.joined() : names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1]
@@ -100,6 +107,18 @@ struct NameReport: Hashable, Sendable {
     }
     return read
   }
+
+  var lines: [String] { WordNote.lines(notes) }
+
+  /// What is asked about the first word with a slip in it.
+  var question: (word: String, meant: [String], line: String)? {
+    guard let (word, meant) = close.min(by: { $0.key < $1.key }) else { return nil }
+    let offered = meant.prefix(Self.mostOffered).map { "_" + $0 }.joined(separator: " or ")
+    return (word, Array(meant.prefix(Self.mostOffered)), "_\(word) is not a word Forge knows. Did you mean \(offered)?")
+  }
+
+  /// More than this is a list to read, and not a question.
+  private static let mostOffered = 2
 
   /// Something was typed for Forge, and none of it is anything it can do.
   var saysNothing: Bool { typed > 0 && !notes.suffix(typed).contains(where: \.isDone) }

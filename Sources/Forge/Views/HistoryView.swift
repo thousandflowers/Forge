@@ -96,6 +96,12 @@ private struct HistoryRow: View {
             .font(.caption).foregroundStyle(.secondary)
             .lineLimit(1).truncationMode(.middle)
         }
+        // What its name said, and what became of each word.
+        if let words = entry.words, entry.status == .completed {
+          Text(WordNote.lines(words).joined(separator: " · "))
+            .font(.caption).foregroundStyle(.tertiary)
+            .lineLimit(2)
+        }
 
       }
 

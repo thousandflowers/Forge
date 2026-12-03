@@ -324,7 +324,7 @@ final class CommandZTests: BaseTestCase {
   }
 
   private func model() -> AppModel {
-    let model = AppModel(persistence: store)
+    let model = AppModel(persistence: store, results: ResultCenter(shows: false))
     // Deleted rather than put in the Trash: the Trash is somebody's.
     model.discard = { try FileManager.default.removeItem(at: $0) }
     return model
