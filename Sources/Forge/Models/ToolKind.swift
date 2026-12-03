@@ -10,7 +10,7 @@ extension Tool {
     case crop, turn, removeBackground
     case pages, dropPages
     case lighter
-    case sync, adjust, border, mark, digest, without, wave
+    case sync, adjust, border, mark, digest, without, roughGPS, wave
     case enhance, upscale, scale, density, scan, gray, blurBackground, round, tile, layers
     case slowMotion, still, rate, lines
     case voice, mono, fade, pitch, noSilence
@@ -39,6 +39,7 @@ extension Tool {
       case .mark: return "Watermark"
       case .digest: return "Fingerprint"
       case .without: return "Leave out"
+      case .roughGPS: return "Rough position"
       case .wave: return "Draw the sound"
       case .enhance: return "Enhance"
       case .upscale: return "Enlarge"
@@ -92,6 +93,7 @@ extension Tool {
       case .mark: return "signature"
       case .digest: return "number"
       case .without: return "eye.slash"
+      case .roughGPS: return "location.circle"
       case .wave: return "waveform"
       case .enhance: return "wand.and.stars"
       case .upscale: return "arrow.up.left.and.arrow.down.right"
@@ -145,6 +147,7 @@ extension Tool {
       case .mark: return "Words in the corner"
       case .digest: return "SHA-256 or Base64, as text"
       case .without: return "The GPS position, the serial numbers, the date or the author"
+      case .roughGPS: return "The GPS position to within so many kilometers"
       case .wave: return "A video of its waveform, to post where only videos go"
       case .enhance: return "Better light and colors, chosen by macOS"
       case .upscale: return "Two, three or four times as large"
@@ -199,6 +202,7 @@ extension Tool {
       case .mark: return .mark("©")
       case .digest: return .digest(.sha256)
       case .without: return .without(.gps)
+      case .roughGPS: return .roughGPS(Tool.roughly)
       case .wave: return .wave
       case .enhance: return .enhance
       case .upscale: return .upscale(2)
@@ -244,6 +248,7 @@ extension Tool {
       case .adjust, .border, .mark: return [.image]
       case .digest: return Set(ConvertKind.allCases)
       case .without: return [.image]
+      case .roughGPS: return [.image]
       case .wave: return [.audio]
       case .enhance: return [.image]
       case .upscale: return [.image]
@@ -298,6 +303,7 @@ extension Tool {
     case .mark: return .mark
     case .digest: return .digest
     case .without: return .without
+    case .roughGPS: return .roughGPS
     case .wave: return .wave
     case .enhance: return .enhance
     case .upscale: return .upscale
@@ -414,6 +420,7 @@ extension Tool {
     case .mark(let text): return "Watermark “\(text)”"
     case .digest(let digest): return digest == .sha256 ? "SHA-256" : "Base64"
     case .without(let part): return part.title
+    case .roughGPS(let kilometres): return "GPS position to within \(kilometres) km"
     case .upscale(let times): return "Enlarge \(times)×"
     case .scale(let share): return share == 50 ? "Half its size" : "\(share)% of its size"
     case .density(let times): return "At \(times)×"

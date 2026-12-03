@@ -576,6 +576,8 @@ final class PrivacyWordTests: BaseTestCase {
         kCGImagePropertyGPSLatitude: 45.4408,
         kCGImagePropertyGPSLongitude: 12.3155,
         kCGImagePropertyGPSDateStamp: "2026:09:05",
+        kCGImagePropertyGPSAltitude: 3.5,
+        kCGImagePropertyGPSImgDirection: 271.0,
       ] as Tags,
       kCGImagePropertyTIFFDictionary: [
         kCGImagePropertyTIFFMake: "Fake",
@@ -614,6 +616,12 @@ final class PrivacyWordTests: BaseTestCase {
     }
 
     var hasThePoint: Bool { gps?[kCGImagePropertyGPSLatitude] != nil }
+    /// How far what it says is from where it was taken, in kilometres.
+    var kilometresOff: Double? {
+      guard let latitude = (gps?[kCGImagePropertyGPSLatitude] as? NSNumber)?.doubleValue,
+            let longitude = (gps?[kCGImagePropertyGPSLongitude] as? NSNumber)?.doubleValue else { return nil }
+      return PrivacyWordTests.kilometres(from: (45.4408, 12.3155), to: (latitude, longitude))
+    }
     var hasSerials: Bool { exif[kCGImagePropertyExifBodySerialNumber] != nil || exif[kCGImagePropertyExifLensSerialNumber] != nil }
     var hasADate: Bool {
       exif[kCGImagePropertyExifDateTimeOriginal] != nil || tiff[kCGImagePropertyTIFFDateTime] != nil
@@ -701,6 +709,91 @@ final class PrivacyWordTests: BaseTestCase {
     let said = try await made(of: "a_privacy.jpg")
     XCTAssertFalse(said.hasThePoint || said.hasSerials || said.hasADate || said.hasAnAuthor || said.hasTheCamera || said.hasTheCity)
     XCTAssertTrue(said.hasTheExposure)
+  }
+
+  // MARK: - The position, less exactly
+
+  /// Near enough for these distances: a degree is as long as it is here.
+  fileprivate static func kilometres(from: (Double, Double), to: (Double, Double)) -> Double {
+    let north = (to.0 - from.0) * 111.32
+    let east = (to.1 - from.1) * 111.32 * cos(from.0 * .pi / 180)
+    return (north * north + east * east).squareRoot()
+  }
+
+  func test_theWordsForARoughPosition() {
+    XCTAssertEqual(Tool(word: "gps10km"), .roughGPS(10))
+    XCTAssertEqual(Tool(word: "GPS1km"), .roughGPS(1))
+    XCTAssertEqual(Tool(word: "roughgps"), .roughGPS(10), "the same thing, for whoever does not want to choose a number")
+    XCTAssertEqual(Tool.roughGPS(25).word, "gps25km")
+    XCTAssertEqual(Tool(word: Tool.roughGPS(100).word), .roughGPS(100))
+    XCTAssertNil(Tool(word: "gps0km"))
+    XCTAssertNil(Tool(word: "gpskm"))
+    XCTAssertNil(Tool(word: "gps"))
+    XCTAssertEqual(Tool.roughGPS(10).kind.kinds, [.image])
+  }
+
+  /// The place is still said, and no longer the spot: somewhere in Venice,
+  /// not which door. What else the block said about the spot is gone.
+  func test_gps10km_saysWhereabouts_andNotWhere() async throws {
+    let said = try await made(of: "a_gps10km.jpg")
+    let off = try XCTUnwrap(said.kilometresOff, "the position is still there")
+    XCTAssertGreaterThan(off, 0.2, "and it is not the one it was")
+    XCTAssertLessThan(off, 10)
+    XCTAssertNil(said.gps?[kCGImagePropertyGPSAltitude], "how high gives the spot away")
+    XCTAssertNil(said.gps?[kCGImagePropertyGPSImgDirection])
+    XCTAssertTrue(said.hasSerials && said.hasADate && said.hasAnAuthor && said.hasTheCamera && said.hasTheCity && said.hasTheExposure)
+  }
+
+  func test_roughgps_isGps10km() async throws {
+    let rough = try await made(of: "a_roughgps.jpg"), ten = try await made(of: "b_gps10km.jpg")
+    XCTAssertEqual(rough.kilometresOff, ten.kilometresOff)
+    XCTAssertNotNil(rough.kilometresOff)
+  }
+
+  func test_gps1km_isNearerThanGps100km() async throws {
+    let near = try await made(of: "a_gps1km.jpg"), far = try await made(of: "a_gps100km.jpg")
+    let one = try XCTUnwrap(near.kilometresOff), hundred = try XCTUnwrap(far.kilometresOff)
+    XCTAssertLessThan(one, 1)
+    XCTAssertLessThan(hundred, 100)
+    XCTAssertGreaterThan(hundred, one)
+  }
+
+  /// Two photos taken a few streets apart say the same place: moved by
+  /// chance instead, many photos of one place would give it back.
+  func test_photosTakenNearby_sayTheSamePlace() {
+    let here = PrivacyFilter.snapped(latitude: 45.4408, longitude: 12.3155, within: 10)
+    let there = PrivacyFilter.snapped(latitude: 45.4380, longitude: 12.3200, within: 10)
+    XCTAssertEqual(here.latitude, there.latitude)
+    XCTAssertEqual(here.longitude, there.longitude)
+    // And at the top of the world a degree across is no length at all.
+    let pole = PrivacyFilter.snapped(latitude: 89.99, longitude: 170, within: 10)
+    XCTAssertLessThanOrEqual(pole.latitude, 90)
+    XCTAssertLessThanOrEqual(abs(pole.longitude), 180)
+  }
+
+  /// South and west stay south and west, and a position that cannot be read
+  /// is not passed on as it was.
+  func test_aRoughPosition_keepsItsHalfOfTheWorld_andNothingUnread() {
+    let south: Tags = [kCGImagePropertyGPSDictionary: [
+      kCGImagePropertyGPSLatitude: 33.8688, kCGImagePropertyGPSLatitudeRef: "S",
+      kCGImagePropertyGPSLongitude: 70.6693, kCGImagePropertyGPSLongitudeRef: "W",
+    ] as Tags]
+    let gps = PrivacyFilter.filter(south, toWithin: 10)[kCGImagePropertyGPSDictionary] as? Tags
+    XCTAssertEqual(gps?[kCGImagePropertyGPSLatitudeRef] as? String, "S")
+    XCTAssertEqual(gps?[kCGImagePropertyGPSLongitudeRef] as? String, "W")
+    XCTAssertNotEqual((gps?[kCGImagePropertyGPSLatitude] as? NSNumber)?.doubleValue, 33.8688)
+
+    let unread: Tags = [kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSLatitude: "45 deg", kCGImagePropertyGPSLongitude: 12.3155] as Tags]
+    let left = PrivacyFilter.filter(unread, toWithin: 10)[kCGImagePropertyGPSDictionary] as? Tags
+    XCTAssertNil(left?[kCGImagePropertyGPSLatitude])
+    XCTAssertNil(left?[kCGImagePropertyGPSLongitude])
+    XCTAssertEqual(PrivacyFilter.filter(south, toWithin: nil).count, 1, "and with no such word nothing is touched")
+  }
+
+  /// Asked for no position and for a rough one: none.
+  func test_nogpsWithARoughPosition_isNoPosition() async throws {
+    let said = try await made(of: "a_gps10km_nogps.jpg")
+    XCTAssertNil(said.gps)
   }
 
   /// Whatever one word takes, `_privacy` takes: a tag added to a word's list

@@ -100,11 +100,11 @@ Drop some files, and Forge asks what they should become: a photo is asked about 
 
 ## What it does to a file
 
-Forty-eight things, each one a block in a preset, a word in a name, and `--do` on the command line.
+Forty-nine things, each one a block in a preset, a word in a name, and `--do` on the command line.
 
 | | |
 | --- | --- |
-| **Pictures** | `_nobg` `_scan` `_enhance` `_upscale2x` `_half` `_1x` `_crop1x1` `_rotate90` `_brightness+10` `_blurbg` `_gray` `_round40` `_border40` `_mark(©)` `_grid3x3` `_layers` `_nogps` `_noserial` `_nodate` `_noauthor` |
+| **Pictures** | `_nobg` `_scan` `_enhance` `_upscale2x` `_half` `_1x` `_crop1x1` `_rotate90` `_brightness+10` `_blurbg` `_gray` `_round40` `_border40` `_mark(©)` `_grid3x3` `_layers` `_nogps` `_gps10km` `_roughgps` `_noserial` `_nodate` `_noauthor` |
 | **Videos** | `_trim10-45` `_crop16x9` `_speed2x` `_slowmo2x` `_mute` `_reverse` `_loop3` `_1080p` `_fps30` `_frames5s` `_at12s` `_splitchapters` `_sync+200ms` |
 | **Sound** | `_voice` `_normalize` `_nosilence` `_fade3s` `_pitch+2` `_mono` `_wave` |
 | **PDF** | `_lighter` `_pages2-5` `_nopages1` `_splitpages` `_2up` `_numbers` `_tables` `_images` `_dpi300` `_askpassword` `_unlock` |
@@ -164,6 +164,7 @@ A photograph carries where it was taken, and a PDF carries who wrote it. Forge c
 `_privacy` is all of it at once. Four words take one thing each from a picture, and leave the rest:
 
 - `_nogps`: the GPS position, with its altitude and its clock. The name of the city, where one is written, stays.
+- `_gps10km`: the GPS position to within 10 kilometers, so that it says the town and not the door. Any number from 1 to 1000 works, and `_roughgps` is `_gps10km` for whoever does not want to choose one. The position is moved to the nearest corner of a grid, the same corner for every photo taken there, and the altitude and the direction are taken out. No map is looked up, so nothing goes over the network.
 - `_noserial`: the serial numbers of the camera and of the lens.
 - `_nodate`: the date and time it was taken, digitized and last changed, wherever they are written.
 - `_noauthor`: author, owner, credit and copyright.

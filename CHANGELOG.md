@@ -12,6 +12,10 @@ the commits; this is what somebody using it would notice.
   they add up: `holiday_800px_nogps_noserial.jpg` has no place and no serial
   numbers and keeps its date. `_privacy` is still all of it at once. For
   pictures; a film or a PDF is left as it is and the card says so.
+- **`_gps10km` and `_roughgps`.** The GPS position to within that many
+  kilometers, from 1 to 1000: the photo still says the town and no longer
+  the door. `_roughgps` is `_gps10km`. Every photo taken in one place is
+  moved to the same point, and nothing is looked up on a map.
 - **Files in iCloud that are not downloaded yet.** Forge now asks for the
   file and waits for it instead of opening it and hoping. Nothing is renamed
   or written meanwhile. If it takes more than ten seconds a card says

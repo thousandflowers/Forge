@@ -89,6 +89,7 @@ struct ToolRow: View {
     case .density(let times): picked("Density", times, Array(Tool.densities), { "\($0)×" }) { tool = .density($0) }
     case .slowMotion(let times): picked("Times", times, [2, 4, 8], { "\($0)×" }) { tool = .slowMotion($0) }
     case .round(let radius): typed(radius, in: 10...9999, "px") { tool = .round($0) }
+    case .roughGPS(let kilometres): typed(kilometres, in: 1...1000, "km") { tool = .roughGPS($0) }
     case .rate(let frames): typed(frames, in: 1...240, "frames a second") { tool = .rate($0) }
     case .lines(let lines): picked("Resolution", lines, [480, 720, 1080, 1440, 2160], { $0 == 2160 ? "4K" : "\($0)p" }) { tool = .lines($0) }
     case .dpi(let dots): typed(dots, in: 36...1200, "dpi") { tool = .dpi($0) }

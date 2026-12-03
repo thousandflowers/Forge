@@ -240,6 +240,58 @@ enum PrivacyFilter {
     return kept
   }
 
+  // MARK: - The position, less exactly
+
+  /// How rough the chain asks the position to be: the roughest said.
+  static func roughness(in operations: [Operation]) -> Int? {
+    operations.compactMap { if case .tool(.roughGPS(let kilometres)) = $0 { return kilometres } else { return nil } }.max()
+  }
+
+  /// The nearest corner of a grid that many kilometres wide.
+  ///
+  /// A grid and not a throw of dice: every photo taken in one place says the
+  /// same corner, where places moved by chance would, over many photos,
+  /// gather round the one they were moved from. Nothing is looked up: no map
+  /// says which town it is, so nothing goes over the network.
+  static func snapped(latitude: Double, longitude: Double, within kilometres: Int) -> (latitude: Double, longitude: Double) {
+    let aDegree = 111.32
+    let up = Double(kilometres) / aDegree
+    let north = max(-90, min(90, (latitude / up).rounded() * up))
+    // A degree across is shorter the further from the equator, and at the
+    // poles no length at all.
+    let across = Double(kilometres) / (aDegree * max(cos(north * .pi / 180), 0.01))
+    let east = max(-180, min(180, (longitude / across).rounded() * across))
+    return (north, east)
+  }
+
+  /// What is kept of a position made rough: where, on the grid, and the
+  /// satellites' clock, which is a date and has a word of its own. The rest
+  /// of the block is the spot said another way: how high, facing where, how
+  /// fast, how exactly.
+  private static let keptOfARoughPosition: Set<String> = [
+    kCGImagePropertyGPSVersion as String,
+    kCGImagePropertyGPSLatitudeRef as String,
+    kCGImagePropertyGPSLongitudeRef as String,
+    kCGImagePropertyGPSDateStamp as String,
+    kCGImagePropertyGPSTimeStamp as String,
+  ]
+
+  /// The properties to write with the position to within that many
+  /// kilometres. A position that cannot be read is left out, not passed on.
+  static func filter(_ properties: [CFString: Any], toWithin kilometres: Int?) -> [CFString: Any] {
+    guard let kilometres, let gps = properties[kCGImagePropertyGPSDictionary] as? [CFString: Any] else { return properties }
+    var rough = gps.filter { keptOfARoughPosition.contains($0.key as String) }
+    if let latitude = (gps[kCGImagePropertyGPSLatitude] as? NSNumber)?.doubleValue,
+       let longitude = (gps[kCGImagePropertyGPSLongitude] as? NSNumber)?.doubleValue {
+      let place = snapped(latitude: latitude, longitude: longitude, within: kilometres)
+      rough[kCGImagePropertyGPSLatitude] = place.latitude
+      rough[kCGImagePropertyGPSLongitude] = place.longitude
+    }
+    var kept = properties
+    kept[kCGImagePropertyGPSDictionary] = rough
+    return kept
+  }
+
   private static func strip(_ tags: Set<String>, from block: Any) -> Any {
     guard var dictionary = block as? [CFString: Any] else { return block }
     for key in dictionary.keys where tags.contains(key as String) {

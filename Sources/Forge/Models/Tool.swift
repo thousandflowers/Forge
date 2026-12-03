@@ -37,6 +37,8 @@ enum Tool: Hashable, Sendable {
   case digest(Digest)
   /// Without one of the things a picture says besides the picture: `_nogps`.
   case without(Without)
+  /// Its GPS position to within this many kilometres: `_gps10km`, `_roughgps`.
+  case roughGPS(Int)
   /// A film of what the sound looks like.
   case wave
 
@@ -204,6 +206,9 @@ extension Tool {
   /// What divides a page into pages of its own shape, or of the same on its side.
   static let sheets = [2, 4, 6, 8, 9, 16]
 
+  /// What `_roughgps` means by rough: a town, not a street.
+  static let roughly = 10
+
   private static func count(_ word: String, _ shape: Regex<(Substring, Substring)>, in range: ClosedRange<Int>) -> Int? {
     word.wholeMatch(of: shape).flatMap { Int($0.1) }.flatMap { range.contains($0) ? $0 : nil }
   }
@@ -279,6 +284,7 @@ extension Tool {
     } },
     { Digest(rawValue: $0).map(Tool.digest) },
     { Without(rawValue: $0).map(Tool.without) },
+    { $0 == "roughgps" ? .roughGPS(roughly) : count($0, #/gps(\d{1,4})km/#, in: 1...1000).map(Tool.roughGPS) },
     { $0.wholeMatch(of: #/frames(.*[hms])/#).flatMap { seconds($0.1) }.flatMap { $0 > 0 ? .frames(every: $0) : nil } },
   ]
 
@@ -321,6 +327,7 @@ extension Tool {
     case .mark(let text): return "mark(\(text))"
     case .digest(let digest): return digest.rawValue
     case .without(let part): return part.rawValue
+    case .roughGPS(let kilometres): return "gps\(kilometres)km"
     case .wave: return "wave"
     case .enhance: return "enhance"
     case .upscale(let times): return "upscale\(times)x"

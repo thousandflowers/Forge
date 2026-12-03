@@ -376,6 +376,7 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
     // never left behind: the orientation and the colour profile.
     options = PrivacyFilter.filter(options, to: PrivacyFilter.policy(in: operations))
     // And the one thing each word of its own says to leave behind.
+    options = PrivacyFilter.filter(options, toWithin: PrivacyFilter.roughness(in: operations))
     return PrivacyFilter.filter(options, without: PrivacyFilter.parts(in: operations))
   }
 
