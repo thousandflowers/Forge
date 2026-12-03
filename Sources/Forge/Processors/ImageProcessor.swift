@@ -66,6 +66,17 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
     let outputUTI = determineOutputUTI(from: output, operations: operations)
     let inputType = UTType(filenameExtension: input.pathExtension) ?? .image
     let orientation = Self.orientation(of: source)
+    let lies = orientation.rawValue > 4
+    let upright = CGSize(width: lies ? frames[0].image.height : frames[0].image.width, height: lies ? frames[0].image.width : frames[0].image.height)
+    // A density is a share of its size, once the DPI has been read: refused
+    // with a sentence where the DPI is no Retina screen's.
+    let density = operations.tools.lazy.compactMap { tool -> Int? in if case .density(let times) = tool { return times } else { return nil } }.first
+    let share: Double?
+    do {
+      share = try density.map { try Density.factor(dpi: Self.dpi(of: source), to: $0) }
+    } catch {
+      throw ProcessingError.conversionFailed(reason: error.localizedDescription)
+    }
 
     // An image asked for text is a reading job, not a conversion.
     if outputUTI.conforms(to: .plainText) {
@@ -75,7 +86,7 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
       // picture many times, so only its first frame is read.
       let pages = frames.count > 1 && frames.allSatisfy({ $0.duration == 0 }) ? frames : [frames[0]]
       return try Self.recognizeText(
-        in: try pages.map { try transform($0.image, with: operations.filter { if case .tool = $0 { return true } else { return false } }, orientation: orientation) },
+        in: try pages.map { try transform($0.image, with: operations.filter { if case .tool = $0 { return true } else { return false } }, orientation: orientation, density: share) },
         languages: languages(from: operations),
         to: output,
         start: start,
@@ -87,7 +98,7 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
     // rather than refusing a conversion the machine can plainly do. Forge does
     // not ship or download the encoder; it only notices one that is there.
     if Self.isWebP(outputUTI), let cwebp = ExternalTools.locate("cwebp") {
-      let image = try transform(frames[0].image, with: operations, orientation: orientation)
+      let image = try transform(frames[0].image, with: operations, orientation: orientation, density: share)
       progress(0.9)
       try Self.writeWebP(image, to: output, using: cwebp, quality: quality(from: operations))
       progress(1.0)
@@ -103,7 +114,7 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
     }
 
     if outputUTI == .svg {
-      let image = try transform(frames[0].image, with: operations, orientation: orientation, onWhite: true)
+      let image = try transform(frames[0].image, with: operations, orientation: orientation, onWhite: true, density: share)
       progress(0.5)
       try Tracer.svg(of: image).write(to: output, atomically: true, encoding: .utf8)
       progress(1)
@@ -122,7 +133,7 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
     for (index, frame) in frames.enumerated() {
       try Task.checkCancellation()
       rendered.append(ImageFrame(
-        image: try transform(frame.image, with: operations, orientation: orientation, onWhite: FormatCatalog.isSolid(outputUTI), isAlone: frames.count == 1),
+        image: try transform(frame.image, with: operations, orientation: orientation, onWhite: FormatCatalog.isSolid(outputUTI), isAlone: frames.count == 1, density: share),
         duration: frame.duration
       ))
       progress(Double(index + 1) / Double(frames.count) * 0.9)
@@ -136,7 +147,15 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
     if FormatCatalog.isWritableVideo(outputUTI) {
       try await MovieWriter.write(rendered, to: output, as: outputUTI) { progress(0.9 + $0 * 0.1) }
     } else {
-      let options = destinationOptions(for: outputUTI, operations: operations, source: source)
+      // Asked another size and given one. Cropped or turned it has other
+      // sides too, and every pixel it keeps is the pixel it was.
+      let asksASize = operations.contains { operation in
+        if case .resize(let width, let height, _) = operation { return width != nil || height != nil }
+        if case .tool(let tool) = operation { return tool.saysASize }
+        return false
+      }
+      let isResized = asksASize && rendered.first.map { CGSize(width: $0.image.width, height: $0.image.height) != upright } ?? false
+      let options = destinationOptions(for: outputUTI, operations: operations, source: source, isResized: isResized, density: density)
       // How many times it plays is the animation's own; it used to come out
       // as "for ever" whatever it had been.
       extras = try writeFrames(
@@ -147,7 +166,9 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
       // the encoder, so it is kept the only way a promise about a result can
       // be: write it, measure it, and write it again lower until it fits.
       if let ceiling = Self.sizeCeiling(from: operations) {
-        settled = try squeeze(rendered, of: input, to: output, as: outputUTI, options: options, ceiling: ceiling)
+        settled = try squeeze(
+          rendered, of: input, to: output, as: outputUTI, options: options, ceiling: ceiling, loopCount: ImageFrames.loopCount(of: source)
+        )
       }
     }
     progress(1.0)
@@ -216,7 +237,8 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
     with operations: [Operation],
     orientation: CGImagePropertyOrientation = .up,
     onWhite: Bool = false,
-    isAlone: Bool = true
+    isAlone: Bool = true,
+    density: Double? = nil
   ) throws -> CGImage {
     var ciImage = CIImage(cgImage: image)
     if orientation != .up {
@@ -226,7 +248,7 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
       ))
     }
     for operation in operations {
-      ciImage = try applyOperation(operation, to: ciImage, isAlone: isAlone)
+      ciImage = try applyOperation(operation, to: ciImage, isAlone: isAlone, density: density)
     }
     if onWhite, operations.tools.contains(where: { [.removeBackground, .round].contains($0.kind) }) { ciImage = PictureTools.onWhite(ciImage) }
 
@@ -323,7 +345,9 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
   private func destinationOptions(
     for uti: UTType,
     operations: [Operation],
-    source: CGImageSource
+    source: CGImageSource,
+    isResized: Bool = false,
+    density: Int? = nil
   ) -> [CFString: Any] {
     var options: [CFString: Any] = [:]
 
@@ -342,6 +366,9 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
       }
       // Depth and colour model describe the source's pixels, not these.
       options.removeValue(forKey: kCGImagePropertyDepth)
+      if isResized, let dpi = Density.dpi(after: (properties[kCGImagePropertyDPIWidth] as? NSNumber)?.doubleValue, density: density) {
+        Self.say(dpi, in: &options)
+      }
     }
 
     if isLossy(uti) {
@@ -350,7 +377,35 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
     // Whatever the chain says to leave behind, minus the two things that are
     // never left behind: the orientation and the colour profile.
     options = PrivacyFilter.filter(options, to: PrivacyFilter.policy(in: operations))
-    return options
+    // And the one thing each word of its own says to leave behind.
+    options = PrivacyFilter.filter(options, toWithin: PrivacyFilter.roughness(in: operations))
+    return PrivacyFilter.filter(options, without: PrivacyFilter.parts(in: operations))
+  }
+
+  /// The DPI, in every place a format keeps it: left in one of them, the old
+  /// one is what is read back.
+  private static func say(_ dpi: Double, in options: inout [CFString: Any]) {
+    options[kCGImagePropertyDPIWidth] = dpi
+    options[kCGImagePropertyDPIHeight] = dpi
+    let places: [(CFString, [CFString], Double)] = [
+      (kCGImagePropertyTIFFDictionary, [kCGImagePropertyTIFFXResolution, kCGImagePropertyTIFFYResolution], dpi),
+      (kCGImagePropertyJFIFDictionary, [kCGImagePropertyJFIFXDensity, kCGImagePropertyJFIFYDensity], dpi),
+      (kCGImagePropertyPNGDictionary, [kCGImagePropertyPNGXPixelsPerMeter, kCGImagePropertyPNGYPixelsPerMeter], (dpi / 0.0254).rounded()),
+    ]
+    for (place, keys, value) in places {
+      guard var kept = options[place] as? [CFString: Any] else { continue }
+      for key in keys where kept[key] != nil { kept[key] = value }
+      options[place] = kept
+    }
+  }
+
+  static func dpi(of source: CGImageSource) -> Double? {
+    let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+    return (properties?[kCGImagePropertyDPIWidth] as? NSNumber)?.doubleValue
+  }
+
+  static func dpi(of url: URL) -> Double? {
+    CGImageSourceCreateWithURL(url as CFURL, nil).flatMap(dpi(of:))
   }
 
   static func isWebP(_ uti: UTType) -> Bool {
@@ -389,66 +444,103 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
       .min()
   }
 
-  /// Write the image again, smaller, until it is under the ceiling.
+  /// Write the image again, smaller, until it is under the ceiling, and no
+  /// smaller than it has to be.
   ///
   /// Quality goes first because it costs the least visibly; once there is no
   /// quality left to give, the pixels go. Both have a floor: past it the file
   /// is not the file anybody asked for, and saying so beats handing back
   /// something unrecognisable that happens to be small.
+  ///
+  /// Each is searched for and not stepped down to: a step lands wherever it
+  /// lands, and a photo asked to be under 300 KB came out at 209, with a
+  /// third of the room it was given left empty and the quality gone for it.
   /// - Returns: the quality it settled on, which is what the ceiling cost.
-  @discardableResult
   private func squeeze(
     _ frames: [ImageFrame],
     of input: URL,
     to output: URL,
     as uti: UTType,
     options: [CFString: Any],
-    ceiling: Int
+    ceiling: Int,
+    loopCount: Int
   ) throws -> Float {
-    let lowestQuality: Float = 0.2
-    let smallestScale: CGFloat = 0.15
-    let attemptsAllowed = 12
+    let lowestQuality = 0.2
+    let smallestScale = 0.15
+    let asked = Double((options[kCGImageDestinationLossyCompressionQuality] as? Float) ?? 0.8)
+    guard try Self.fileSize(of: output) > ceiling else { return Float(asked) }
 
-    var quality = (options[kCGImageDestinationLossyCompressionQuality] as? Float) ?? 0.8
-    var scale: CGFloat = 1
-    var current = frames
-    var attempts = 0
-
-    while try Self.fileSize(of: output) > ceiling {
+    func write(quality: Double, scale: Double) throws -> Int {
       try Task.checkCancellation()
-      attempts += 1
-      guard attempts <= attemptsAllowed else { break }
-
       var next = options
-      if isLossy(uti), quality > lowestQuality {
-        quality = max(lowestQuality, quality - 0.12)
-        next[kCGImageDestinationLossyCompressionQuality] = quality
-      } else {
-        scale *= 0.82
-        guard scale >= smallestScale else { break }
-        let width = max(16, Int(CGFloat(frames[0].image.width) * scale))
+      if isLossy(uti) { next[kCGImageDestinationLossyCompressionQuality] = Float(quality) }
+      var current = frames
+      if scale < 1 {
+        let width = max(16, Int(Double(frames[0].image.width) * scale))
         current = try frames.map { frame in
           ImageFrame(
             image: try transform(frame.image, with: [.resize(width: width, height: nil, fitMode: .proportional)]),
             duration: frame.duration
           )
         }
-        if isLossy(uti) { next[kCGImageDestinationLossyCompressionQuality] = quality }
+        // Made smaller to fit, a screenshot is made smaller all the same.
+        if let dpi = Density.dpi(after: (next[kCGImagePropertyDPIWidth] as? NSNumber)?.doubleValue, density: nil) { Self.say(dpi, in: &next) }
       }
-
-      _ = try writeFrames(current, to: output, as: uti, options: next)
+      // Written again, an animation plays as many times as it did.
+      _ = try writeFrames(current, to: output, as: uti, options: next, loopCount: loopCount)
+      return try Self.fileSize(of: output)
     }
 
-    let finalSize = try Self.fileSize(of: output)
-    guard finalSize <= ceiling else {
-      throw ProcessingError.tooBig(
-        // The input's name: `output` is the hidden scratch file.
-        reason: "Cannot get \(input.lastPathComponent) under "
-          + "\(Int64(ceiling).formatted(.byteCount(style: .file))); the smallest it goes is "
-          + "\(Int64(finalSize).formatted(.byteCount(style: .file)))."
-      )
+    var quality = asked
+    if isLossy(uti), asked > lowestQuality {
+      if let best = try Self.most(from: lowestQuality, below: asked, under: ceiling, { try write(quality: $0, scale: 1) }) {
+        return Float(best)
+      }
+      quality = lowestQuality
     }
-    return quality
+    guard try Self.most(from: smallestScale, below: 1, under: ceiling, { try write(quality: quality, scale: $0) }) != nil else {
+      // What is written now is the least there is: the smallest it goes.
+      let finalSize = try Self.fileSize(of: output)
+      // The input's name: `output` is the hidden scratch file.
+      throw ProcessingError.tooBig(reason: Self.cannotFit(input.lastPathComponent, under: ceiling, smallest: finalSize))
+    }
+    return Float(quality)
+  }
+
+  /// What is said of a size that cannot be reached. Two sizes that round to
+  /// the same are said to the byte: "under 2 kB; the smallest it goes is
+  /// 2 kB" says nothing.
+  static func cannotFit(_ name: String, under ceiling: Int, smallest: Int) -> String {
+    let rounded = [ceiling, smallest].map { Int64($0).formatted(.byteCount(style: .file)) }
+    let said = rounded[0] == rounded[1] ? [ceiling, smallest].map { "\($0.formatted()) bytes" } : rounded
+    return "Cannot get \(name) under \(said[0]); the smallest it goes is \(said[1])."
+  }
+
+  /// How many times the search halves what is left to look in: six leave a
+  /// sixty-fourth of it, which is one point of quality.
+  private static let searchSteps = 6
+  /// Near enough to the ceiling to stop looking: the rest is not worth
+  /// another write.
+  private static let nearEnough = 0.95
+
+  /// The most of something, quality or size, that still comes out under the
+  /// ceiling: between the least there is and an amount known to be too much.
+  /// What is on disk when it returns is what it returns.
+  /// - Returns: nil where even the least is too heavy, and the least is then
+  ///   what was written.
+  static func most(from least: Double, below tooMuch: Double, under ceiling: Int, _ write: (Double) throws -> Int) throws -> Double? {
+    var bytes = try write(least)
+    guard bytes <= ceiling else { return nil }
+    var fits = least, over = tooMuch, written = least
+    for _ in 0..<searchSteps {
+      guard Double(bytes) < Double(ceiling) * nearEnough else { break }
+      let middle = (fits + over) / 2
+      let size = try write(middle)
+      written = middle
+      if size <= ceiling { (fits, bytes) = (middle, size) } else { over = middle }
+    }
+    if written != fits { _ = try write(fits) }
+    return fits
   }
 
   private static func fileSize(of url: URL) throws -> Int {
@@ -473,7 +565,7 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
 
   // MARK: - Operations
 
-  private func applyOperation(_ operation: Operation, to image: CIImage, isAlone: Bool) throws -> CIImage {
+  private func applyOperation(_ operation: Operation, to image: CIImage, isAlone: Bool, density: Double? = nil) throws -> CIImage {
     switch operation {
     case .convertFormat, .quality, .recognizeText, .encode, .film, .limitSize, .stripMetadata, .when, .split, .join, .merge:
       return image // settled when the file is written, or decided before it is read
@@ -481,10 +573,23 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
       return applyResize(image, targetWidth: width, targetHeight: height, mode: mode)
     case .filter(let type):
       return applyFilter(image, type: type)
+    case .tool(.scale(let share)):
+      let width = (image.extent.width * CGFloat(share) / 100).rounded(), height = (image.extent.height * CGFloat(share) / 100).rounded()
+      guard max(width, height) <= Self.largest else {
+        throw ProcessingError.conversionFailed(reason: "At \(share)% it would be \(Int(width)) × \(Int(height)): the most is \(Int(Self.largest)) on a side.")
+      }
+      return applyResize(image, targetWidth: max(1, Int(width)), targetHeight: nil, mode: .proportional)
+    case .tool(.density):
+      // Of what there is of it by now: half of what a crop left.
+      guard let density else { return image }
+      return applyResize(image, targetWidth: max(1, Int((image.extent.width * density).rounded())), targetHeight: nil, mode: .proportional)
     case .tool(let tool):
       return try PictureTools.apply(tool, to: image, isAlone: isAlone)
     }
   }
+
+  /// As large as a picture is made by a share of its size.
+  private static let largest = 20_000.0
 
   private func applyResize(
     _ image: CIImage,

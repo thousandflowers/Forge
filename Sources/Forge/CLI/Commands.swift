@@ -19,12 +19,12 @@ struct Convert: AsyncParsableCommand {
           forge convert thesis.pdf --do pages2-5 --out ./out
           forge convert scan.pdf --to txt --ocr-language it-IT --out ./text
           forge convert *.png --to jpeg --overwrite
-          forge convert delivery_10MB_privacy --dry-run
+          forge convert delivery_max10MB_privacy --dry-run
           forge convert shoot --preset "Web JPEG" --out ~/Desktop
 
         A folder is converted whole, into "name (Forge)" beside it (or under
         --out), laid out the same. The words in the names of the folders
-        inside it are read like a file's own: delivery_10MB_privacy makes
+        inside it are read like a file's own: delivery_max10MB_privacy makes
         every picture in it lighter than ten megabytes and takes the
         metadata out of every file that has any. Files nothing is asked of
         are copied as they are. A folder is never converted in place.
@@ -96,7 +96,7 @@ struct Convert: AsyncParsableCommand {
                                      presetId: recipe.preset == nil ? nil : base?.id)
         // stdout is what was made, as it is for files.
         print(plan.output.path)
-        if !quiet { Self.complain(outcome.summary) }
+        if !quiet { Self.complain(outcome.said) }
         failed += outcome.failed
       }
       return failed
@@ -376,7 +376,7 @@ struct Watch: AsyncParsableCommand {
     @Flag(help: "Also watch subfolders.")
     var recursive = false
 
-    @Flag(help: "Leave every file alone but the ones whose names say what they want: photo_2MB.heic, photo_privacy.heic, or a preset's own word.")
+    @Flag(help: "Leave every file alone but the ones whose names say what they want: photo_max2MB.heic, photo_privacy.heic, or a preset's own word.")
     var onlyRenamed = false
 
     func run() async throws {

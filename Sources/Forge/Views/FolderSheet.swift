@@ -25,7 +25,8 @@ struct FolderSheet: View {
     VStack(alignment: .leading, spacing: 0) {
       VStack(alignment: .leading, spacing: 6) {
         Text(title).font(.title3.weight(.semibold))
-        Text(subtitle).font(.callout).foregroundStyle(.secondary)
+        // On as many lines as it takes: on one, where the files went was cut off.
+        Text(subtitle).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       }
       .padding(20)
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -80,6 +81,10 @@ struct FolderSheet: View {
           let rest = all.dropFirst(Self.mostLines).reduce(0) { $0 + $1.count }
           Text("and \(rest) more file\(rest == 1 ? "" : "s")").foregroundStyle(.secondary)
         }
+        // Why, for the files a size was asked of and not kept.
+        ForEach((outcome?.reasons ?? []).prefix(Self.mostLines), id: \.self) { reason in
+          Text(reason).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
         if isRunning {
           ProgressView(value: Double(finished), total: Double(max(plan.toConvert, 1)))
             .padding(.top, 6)
@@ -102,7 +107,7 @@ struct FolderSheet: View {
     guard let plan else { return problem == nil ? "Looking at what is in it…" : "" }
     let into = "“\(plan.output.lastPathComponent)”"
     if let outcome {
-      return outcome.failed == 0 ? "Everything is in \(into), beside the original." : "\(outcome.failed) could not be written. The rest is in \(into)."
+      return outcome.done(into: into)
     }
     guard plan.toConvert > 0 else {
       return "Nothing in its name or its folders' names asks for anything. Drop it on a preset, or name it for what it wants, like \(plan.root.lastPathComponent)_privacy."

@@ -41,6 +41,9 @@ struct ProcessingHistory: Identifiable, Codable, Sendable {
   /// The folder this file was converted as part of, so the whole folder can be
   /// run again. Optional, so history written before this still decodes.
   var folder: FolderRun?
+  /// What the file's name said, word by word, and what became of each.
+  /// Optional, so history written before this still decodes.
+  var words: [WordNote]?
 
   var isUndone: Bool { undoneAt != nil }
 

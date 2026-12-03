@@ -16,12 +16,25 @@ struct MenuBarView: View {
   @Environment(\.openWindow) private var openWindow
   /// The menu is made once. What it says is looked up every time it opens.
   @State private var openings = 0
+  /// The words, in place of what was made last.
+  @State private var showsWords = false
+  /// The Finder may not be asked which file is selected: said under the list.
+  @State private var finderRefuses = false
 
   var body: some View {
     let recent = Recent.entries(of: model.history)
     VStack(spacing: 0) {
       header
-      if recent.isEmpty, running.jobs.isEmpty {
+      if showsWords {
+        WordList(presets: model.presets, file: nil, kind: nil, isRefused: finderRefuses) { entry in
+          let selection = FinderSelection.now()
+          finderRefuses = selection == .refused
+          if case .files(let files) = selection { return model.choose(entry, for: files) }
+          return model.choose(entry, for: [])
+        }
+          .padding(.horizontal, Self.padding + 2)
+          .padding(.bottom, Self.padding)
+      } else if recent.isEmpty, running.jobs.isEmpty {
         nothing
       } else {
         VStack(spacing: 2) {
@@ -41,9 +54,10 @@ struct MenuBarView: View {
 
   private var header: some View {
     HStack(spacing: 8) {
-      Text(running.jobs.isEmpty ? "Recent" : "Converting").font(.headline)
-      if running.jobs.count > 1 { Tag(text: "\(running.jobs.count)", tint: .accentColor) }
+      Text(showsWords ? "Words" : running.jobs.isEmpty ? "Recent" : "Converting").font(.headline)
+      if running.jobs.count > 1, !showsWords { Tag(text: "\(running.jobs.count)", tint: .accentColor) }
       Spacer()
+      MenuBarButton(symbol: showsWords ? "clock.arrow.circlepath" : "textformat.abc", name: showsWords ? "Recent" : "Words") { showsWords.toggle() }
       MenuBarButton(symbol: "clock", name: "History") {
         // The editor covers the window, and is not left without being asked.
         if model.presetEditor == nil { model.section = .history }
@@ -205,6 +219,7 @@ private struct RecentRow: View {
   @State private var isInside = false
 
   private var file: URL { recent?.outputs.first ?? entry.fileURL }
+  private var isNext: Bool { model.nextUndo == entry.id }
   private var isHere: Bool { !(recent?.outputs.isEmpty ?? true) }
 
   var body: some View {
@@ -218,9 +233,14 @@ private struct RecentRow: View {
         detail.font(.caption.monospacedDigit()).lineLimit(1).truncationMode(.tail)
       }
       Spacer(minLength: 4)
-      if let recent, isInside, isHere {
-        if recent.canUndo { Button("Undo") { model.undo(entry) }.controlSize(.small) }
-        ResultActions(urls: recent.outputs)
+      // The one ⌘Z would put back says so without being pointed at.
+      if let recent, isHere, isInside || isNext {
+        if recent.canUndo {
+          Button(isNext ? "Undo ⌘Z" : "Undo") { model.undo(entry) }
+            .controlSize(.small)
+            .keyboardShortcut(isNext ? KeyboardShortcut("z") : nil)
+        }
+        if isInside { ResultActions(urls: recent.outputs) }
       }
     }
     .padding(Row.padding)

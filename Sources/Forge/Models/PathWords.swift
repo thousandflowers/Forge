@@ -48,19 +48,19 @@ struct PathWords: Hashable, Sendable {
   /// The folder's name once what it says has been taken out: `rossi_800px`
   /// comes out as `rossi`.
   static func plain(_ folder: String, presets: [RulePreset] = []) -> String {
-    let pieces = folder.split(separator: "_", omittingEmptySubsequences: false).map(String.init)
+    let pieces = folder.split(separator: WordMark.current, omittingEmptySubsequences: false).map(String.init)
     guard pieces.count > 1 else { return folder }
     let words = Set(presets.compactMap(\.triggerWord))
     var kept = pieces.count
     // From the end, as it is read: only the run of words at the end is words.
     while kept > 1, isWord(pieces[kept - 1], presetWords: words) { kept -= 1 }
-    return pieces[..<kept].joined(separator: "_")
+    return pieces[..<kept].joined(separator: String(WordMark.current))
   }
 
   private static func isWord(_ piece: String, presetWords: Set<String>) -> Bool {
     if presetWords.contains(piece.lowercased()) || Tool(word: piece) != nil { return true }
     // Whatever kind of file, a word for one of them is a word.
-    return !NameTokens.read(folder: "x_" + piece, for: nil).isEmpty
+    return !NameTokens.read(folder: "x" + WordMark.word(piece), for: nil).isEmpty
   }
 }
 

@@ -35,6 +35,10 @@ enum Tool: Hashable, Sendable {
   /// Words in the corner.
   case mark(String)
   case digest(Digest)
+  /// Without one of the things a picture says besides the picture: `_nogps`.
+  case without(Without)
+  /// Its GPS position to within this many kilometres: `_gps10km`, `_roughgps`.
+  case roughGPS(Int)
   /// A film of what the sound looks like.
   case wave
 
@@ -43,6 +47,11 @@ enum Tool: Hashable, Sendable {
   case enhance
   /// This many times as large.
   case upscale(Int)
+  /// This share of its size, in hundredths: `_50pct`, `_half`.
+  case scale(Int)
+  /// At the density of a screen that draws one point with this many pixels,
+  /// read from its DPI: `_1x` halves a Retina screenshot.
+  case density(Int)
   /// The sheet of paper in it, straightened and lit.
   case scan
   case gray
@@ -101,6 +110,12 @@ enum Tool: Hashable, Sendable {
   }
 
   enum Digest: String, CaseIterable, Sendable { case sha256, base64 }
+
+  /// One thing a picture says about where, with what, when and by whom it
+  /// was made. Each is its own word, and the word says the one thing it takes.
+  enum Without: String, CaseIterable, Sendable {
+    case gps = "nogps", serial = "noserial", date = "nodate", author = "noauthor"
+  }
 
   enum Division: Hashable, Sendable {
     case every(Double)
@@ -184,9 +199,15 @@ extension Tool {
   private static let speeds = 0.1...16.0
   private static let loops = 2...100
   private static let parts = 2...500
+  static let shares = 1...400
+  /// The screens there are: one pixel to a point, or two.
+  static let densities = 1...2
   static let pitches = -24...24
   /// What divides a page into pages of its own shape, or of the same on its side.
   static let sheets = [2, 4, 6, 8, 9, 16]
+
+  /// What `_roughgps` means by rough: a town, not a street.
+  static let roughly = 10
 
   private static func count(_ word: String, _ shape: Regex<(Substring, Substring)>, in range: ClosedRange<Int>) -> Int? {
     word.wholeMatch(of: shape).flatMap { Int($0.1) }.flatMap { range.contains($0) ? $0 : nil }
@@ -201,6 +222,9 @@ extension Tool {
     { ["askpassword": .lock, "unlock": .unlock, "numbers": .numbers, "images": .pictures, "tables": .tables][$0] },
     { Tidying(rawValue: $0).map(Tool.tidy) },
     { count($0, #/upscale(\d)x/#, in: 2...4).map(Tool.upscale) },
+    // A hundred is the size it has.
+    { $0 == "half" ? .scale(50) : count($0, #/(\d{1,3})pct/#, in: shares).flatMap { $0 == 100 ? nil : .scale($0) } },
+    { count($0, #/(\d)x/#, in: densities).map(Tool.density) },
     { count($0, #/slowmo(\d)x/#, in: 2...8).map(Tool.slowMotion) },
     // Two digits: `image_round2` is a second go.
     { count($0, #/round(\d{2,4})/#, in: 10...9999).map(Tool.round) },
@@ -259,6 +283,8 @@ extension Tool {
       Int(match.1).flatMap { $0 > 0 ? .border($0, isBlack: match.2 != nil) : nil }
     } },
     { Digest(rawValue: $0).map(Tool.digest) },
+    { Without(rawValue: $0).map(Tool.without) },
+    { $0 == "roughgps" ? .roughGPS(roughly) : count($0, #/gps(\d{1,4})km/#, in: 1...1000).map(Tool.roughGPS) },
     { $0.wholeMatch(of: #/frames(.*[hms])/#).flatMap { seconds($0.1) }.flatMap { $0 > 0 ? .frames(every: $0) : nil } },
   ]
 
@@ -300,9 +326,13 @@ extension Tool {
     case .border(let width, let isBlack): return "border\(width)\(isBlack ? "black" : "")"
     case .mark(let text): return "mark(\(text))"
     case .digest(let digest): return digest.rawValue
+    case .without(let part): return part.rawValue
+    case .roughGPS(let kilometres): return "gps\(kilometres)km"
     case .wave: return "wave"
     case .enhance: return "enhance"
     case .upscale(let times): return "upscale\(times)x"
+    case .scale(let share): return "\(share)pct"
+    case .density(let times): return "\(times)x"
     case .scan: return "scan"
     case .gray: return "gray"
     case .blurBackground: return "blurbg"
@@ -377,7 +407,18 @@ extension [Operation] {
 
   /// The chain with a tool in it, instead of the one of its kind.
   func adding(_ tool: Tool) -> [Operation] {
-    filter { if case .tool(let other) = $0 { return other.slot != tool.slot } else { return true } } + [.tool(tool)]
+    (tool.saysASize ? unsized : self).filter { if case .tool(let other) = $0 { return other.slot != tool.slot } else { return true } } + [.tool(tool)]
+  }
+
+  /// Without the share or the density there was: a width takes their place.
+  var withoutShares: [Operation] {
+    filter { if case .tool(let tool) = $0 { return !tool.saysASize } else { return true } }
+  }
+
+  /// Without anything that says how large. One size at a time, whichever way
+  /// it is said: `_half` over a preset 1280 wide came out 640.
+  var unsized: [Operation] {
+    withoutShares.filter { if case .resize = $0 { return false } else { return true } }
   }
 
   /// Some tools make something else of a file than what it was: a cut-out needs
@@ -420,5 +461,68 @@ extension FormatCatalog {
   /// Pictures with no way to be see-through.
   static func isSolid(_ type: UTType) -> Bool {
     [UTType.jpeg, .bmp].contains { type.conforms(to: $0) }
+  }
+}
+
+/// What a picture's DPI says of the screen it was drawn for.
+enum Density {
+  /// One pixel to a point.
+  static let point = 72.0
+  /// The screens there have been: past four pixels to a point, a DPI that
+  /// happens to divide by 72 is a printer's.
+  static let screens = 1...4
+
+  /// Why a picture is not brought to a density: said, and never guessed at.
+  enum Refusal: LocalizedError, Equatable {
+    /// No DPI in it. With the density that was asked for.
+    case unsaid(Int)
+    /// A DPI no Retina screen gives: a printer's 300, the 96 of Windows.
+    /// With it, and the density that was asked for.
+    case noScreen(Int, Int)
+    /// At that density: the one it is at.
+    case already(Int)
+    /// Below it. The one it is at, and the one that was asked for.
+    case smaller(Int, Int)
+
+    var errorDescription: String? {
+      func word(_ tool: Tool) -> String { WordMark.word(tool.word) }
+      switch self {
+      case .unsaid(let times):
+        return "This picture does not say its DPI, so \(word(.density(times))) has nothing to read. \(word(.scale(50))) halves it."
+      case .noScreen(let dpi, let times):
+        return "At \(dpi) DPI this is not a picture of a Retina screen, and \(word(.density(times))) is for those. \(word(.scale(50))) halves it."
+      case .already(let times):
+        return "It is \(times)x already."
+      case .smaller(let has, let times):
+        return "This is a \(has)x picture, and \(word(.density(times))) makes nothing larger."
+      }
+    }
+  }
+
+  /// How many pixels to a point, where the DPI is a screen's: 144 is two.
+  static func times(_ dpi: Double?) -> Int? {
+    guard let dpi, dpi > 0 else { return nil }
+    let times = dpi / point
+    // A PNG keeps it in pixels to the metre, and 144 comes back as 143.99.
+    guard abs(times - times.rounded()) < 0.01, screens.contains(Int(times.rounded())) else { return nil }
+    return Int(times.rounded())
+  }
+
+  /// How much of its size a picture at that DPI is at that density.
+  static func factor(dpi: Double?, to wanted: Int) throws -> Double {
+    guard let dpi, dpi > 0 else { throw Refusal.unsaid(wanted) }
+    guard let has = times(dpi) else { throw Refusal.noScreen(Int(dpi.rounded()), wanted) }
+    guard has > wanted else { throw has == wanted ? Refusal.already(has) : Refusal.smaller(has, wanted) }
+    return Double(wanted) / Double(has)
+  }
+
+  /// The DPI a picture is written with once its size has changed. A
+  /// screenshot is at 72, or at the density that was asked for: marked 144
+  /// still, one made half the size opened at a quarter. A picture for print
+  /// keeps what it had.
+  /// - Returns: nil where it stays as it was.
+  static func dpi(after dpi: Double?, density: Int?) -> Double? {
+    guard let has = times(dpi), has > 1 else { return nil }
+    return Double(density ?? 1) * point
   }
 }
