@@ -261,6 +261,27 @@ final class WordsInAWatchedFolderTests: BaseTestCase {
     XCTAssertNil(model.lastError)
   }
 
+  /// A click on a word: done where there is a file it can be done to, and
+  /// copied where there is none, or the word is not for that file.
+  func test_aClickOnAWord_isDoneOrCopied() async throws {
+    let source = try Fixture.image(at: try folder("watched").appendingPathComponent("a.png"), width: 400, height: 300)
+    try watch()
+    var copied: [String] = []
+    model.copyWord = { copied.append($0.word) }
+    func entry(_ word: String) throws -> WordEntry { try XCTUnwrap(Vocabulary.all().first { $0.word == word }) }
+
+    XCTAssertEqual(model.choose(try entry("gray"), for: []), .copied, "nothing is selected")
+    XCTAssertEqual(model.choose(try entry("mute"), for: [source]), .copied, "nothing to mute in a picture")
+    XCTAssertEqual(model.choose(try entry("800px"), for: [source]), .copied, "an example")
+    XCTAssertEqual(copied, ["gray", "mute", "800px"])
+    XCTAssertTrue(model.results.cards.isEmpty)
+
+    XCTAssertEqual(model.choose(try entry("gray"), for: [source]), .done)
+    try await waitFor { !self.model.results.cards.isEmpty }
+    XCTAssertEqual(model.results.cards.count, 1)
+    XCTAssertEqual(copied.count, 3)
+  }
+
   /// A word with a number in it is an example, and an example is not done.
   func test_aWordThatIsAnExample_isNotDone() async throws {
     let source = try Fixture.image(at: try folder("watched").appendingPathComponent("a.png"), width: 400, height: 300)

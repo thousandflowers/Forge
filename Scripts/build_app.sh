@@ -94,6 +94,8 @@ cat > "$CONTENTS/Info.plist" <<PLIST
       <array><string>public.movie</string><string>public.audio</string><string>public.image</string></array>
     </dict>
   </array>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Forge asks the Finder which file is selected, to do a word from its list to that file. Nothing else is asked of the Finder.</string>
   <key>NSSpeechRecognitionUsageDescription</key>
   <string>Forge uses speech recognition on this Mac to turn recordings into text. Nothing is uploaded.</string>
   <!-- What macOS shows when it asks about a folder. Without these it asks

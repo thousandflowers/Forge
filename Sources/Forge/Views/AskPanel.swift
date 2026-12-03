@@ -605,6 +605,8 @@ struct AskView: View {
     .onHover { hovered = $0 ? tile : hovered == tile ? nil : hovered }
     .modifier(NumberKey(number: armed ? offer.number : nil))
     .dropTile(tile)
+    // What it is called, for the next time: typed onto the name it needs no menu.
+    .help(Vocabulary.word(for: choice.value, to: question).map { "In a name: \(WordMark.word($0))" } ?? "")
     .accessibilityLabel(Text(choice.label))
     .accessibilityValue(Text([says?.full, armed ? offer.number.map { "key \($0)" } : nil].compactMap { $0 }.joined(separator: ", ")))
     .accessibilityAddTraits(isLit ? [.isButton, .isSelected] : .isButton)

@@ -13,14 +13,60 @@ final class HelpCenter: ObservableObject {
 
   @Published private(set) var current: Asked?
   private let shows: Bool
+  private var panel: HelpPanel?
+  /// The presets there are now: their words are in the list too.
+  var presets: () -> [RulePreset] = { [] }
+  /// What a click on a word does, to the file that asked.
+  var choose: (WordEntry, URL?) -> WordList.Outcome = { entry, _ in WordList.copy(entry) }
 
   /// - Parameter shows: off in tests, where there is no screen to show it on.
   init(shows: Bool = true) { self.shows = shows }
 
   func show(for file: URL?) {
     let type = file.flatMap { UTType(filenameExtension: $0.pathExtension) }
-    current = Asked(file: file, kind: type.flatMap(ConvertKind.init(fileType:)))
+    let asked = Asked(file: file, kind: type.flatMap(ConvertKind.init(fileType:)))
+    panel?.close()
+    current = asked
+    guard shows else { return }
+    let panel = HelpPanel(
+      for: asked, presets: presets(),
+      act: { [weak self] entry in
+        let outcome = self?.choose(entry, file) ?? .copied
+        // Done, there is nothing more to read here: the card says the rest.
+        if outcome == .done { self?.dismiss() }
+        return outcome
+      },
+      close: { [weak self] in self?.dismiss() }
+    )
+    self.panel = panel
+    panel.appear()
   }
 
-  func dismiss() { current = nil }
+  func dismiss() {
+    panel?.close()
+    panel = nil
+    current = nil
+  }
+}
+
+/// What is selected in the Finder, asked of the Finder itself. The first time
+/// macOS asks whether Forge may.
+enum FinderSelection {
+  private static let script = """
+  tell application "Finder" to set chosen to selection as alias list
+  set paths to {}
+  repeat with one in chosen
+    set end of paths to POSIX path of one
+  end repeat
+  return paths
+  """
+
+  /// - Returns: nil where the Finder was not allowed to say, or did not.
+  @MainActor
+  static func files() -> [URL]? {
+    var failure: NSDictionary?
+    guard let said = NSAppleScript(source: script)?.executeAndReturnError(&failure), failure == nil else { return nil }
+    guard said.numberOfItems > 0 else { return [] }
+    return (1...said.numberOfItems).compactMap { said.atIndex($0)?.stringValue }.map { URL(fileURLWithPath: $0) }
+  }
 }

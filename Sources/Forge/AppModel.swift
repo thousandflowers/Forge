@@ -95,6 +95,8 @@ final class AppModel: ObservableObject {
     running.heard = { [weak self] in self?.signs.hear($0) }
     let running = running
     Task { await running.listen(to: coordinator) }
+    self.help.presets = { [weak self] in self?.presets ?? [] }
+    self.help.choose = { [weak self] entry, file in self?.choose(entry, for: [file].compactMap { $0 }) ?? .copied }
     self.results.open = { [weak self] in self?.showHistory() }
     self.results.$next.assign(to: &$nextUndo)
   }
@@ -944,6 +946,22 @@ final class AppModel: ObservableObject {
     remember(place)
     if let folder { memories[folder.id]?.know(place) } else { memories.values.forEach { $0.know(place) } }
     help.show(for: place)
+  }
+
+  /// Where a word goes when it is copied. Tests keep it off the clipboard of
+  /// whoever is running them.
+  var copyWord: (WordEntry) -> Void = { _ = WordList.copy($0) }
+
+  /// A click on a word in the list: done to those of the files it can be
+  /// done to, and copied where there is none.
+  func choose(_ entry: WordEntry, for files: [URL]) -> WordList.Outcome {
+    let able = files.filter { Vocabulary.preset(doing: entry, to: UTType(filenameExtension: $0.pathExtension), presets: presets) != nil }
+    guard !able.isEmpty else {
+      copyWord(entry)
+      return .copied
+    }
+    Task { for url in able { await apply(entry, to: url) } }
+    return .done
   }
 
   /// A word from the list, done to a file where it is: what typing it onto
