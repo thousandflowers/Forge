@@ -105,6 +105,7 @@ extension Tool.Kind {
     case .turn: return Tool.Turn.allCases.map(Tool.turn)
     case .density: return Tool.densities.map(Tool.density)
     case .digest: return Tool.Digest.allCases.map(Tool.digest)
+    case .without: return Tool.Without.allCases.map(Tool.without)
     case .tidy: return Tool.Tidying.allCases.map(Tool.tidy)
     default: return [blank]
     }

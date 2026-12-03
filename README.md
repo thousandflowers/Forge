@@ -100,11 +100,11 @@ Drop some files, and Forge asks what they should become: a photo is asked about 
 
 ## What it does to a file
 
-Forty-seven things, each one a block in a preset, a word in a name, and `--do` on the command line.
+Forty-eight things, each one a block in a preset, a word in a name, and `--do` on the command line.
 
 | | |
 | --- | --- |
-| **Pictures** | `_nobg` `_scan` `_enhance` `_upscale2x` `_half` `_1x` `_crop1x1` `_rotate90` `_brightness+10` `_blurbg` `_gray` `_round40` `_border40` `_mark(©)` `_grid3x3` `_layers` |
+| **Pictures** | `_nobg` `_scan` `_enhance` `_upscale2x` `_half` `_1x` `_crop1x1` `_rotate90` `_brightness+10` `_blurbg` `_gray` `_round40` `_border40` `_mark(©)` `_grid3x3` `_layers` `_nogps` `_noserial` `_nodate` `_noauthor` |
 | **Videos** | `_trim10-45` `_crop16x9` `_speed2x` `_slowmo2x` `_mute` `_reverse` `_loop3` `_1080p` `_fps30` `_frames5s` `_at12s` `_splitchapters` `_sync+200ms` |
 | **Sound** | `_voice` `_normalize` `_nosilence` `_fade3s` `_pitch+2` `_mono` `_wave` |
 | **PDF** | `_lighter` `_pages2-5` `_nopages1` `_splitpages` `_2up` `_numbers` `_tables` `_images` `_dpi300` `_askpassword` `_unlock` |
@@ -160,6 +160,15 @@ Ready-made presets, one for each thing Forge does, and a shelf of starter preset
 ## What leaves with your files
 
 A photograph carries where it was taken, and a PDF carries who wrote it. Forge can keep everything, remove the place, or remove whatever identifies a person, a device or a moment: in Settings, in a preset, for one batch, or with `_privacy` in a name.
+
+`_privacy` is all of it at once. Four words take one thing each from a picture, and leave the rest:
+
+- `_nogps`: the GPS position, with its altitude and its clock. The name of the city, where one is written, stays.
+- `_noserial`: the serial numbers of the camera and of the lens.
+- `_nodate`: the date and time it was taken, digitized and last changed, wherever they are written.
+- `_noauthor`: author, owner, credit and copyright.
+
+They add up: `holiday_800px_nogps_noserial.jpg` is 800 pixels wide, with no place and no serial numbers, and still has its date, so Photos puts it where it belongs.
 
 `_privacy` takes out of a picture:
 

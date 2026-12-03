@@ -7,6 +7,11 @@ the commits; this is what somebody using it would notice.
 
 ### Added
 
+- **`_privacy` in four words.** `_nogps`, `_noserial`, `_nodate` and
+  `_noauthor` each take one thing out of a picture and leave the rest, and
+  they add up: `holiday_800px_nogps_noserial.jpg` has no place and no serial
+  numbers and keeps its date. `_privacy` is still all of it at once. For
+  pictures; a film or a PDF is left as it is and the card says so.
 - **Files in iCloud that are not downloaded yet.** Forge now asks for the
   file and waits for it instead of opening it and hoping. Nothing is renamed
   or written meanwhile. If it takes more than ten seconds a card says

@@ -375,7 +375,8 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
     // Whatever the chain says to leave behind, minus the two things that are
     // never left behind: the orientation and the colour profile.
     options = PrivacyFilter.filter(options, to: PrivacyFilter.policy(in: operations))
-    return options
+    // And the one thing each word of its own says to leave behind.
+    return PrivacyFilter.filter(options, without: PrivacyFilter.parts(in: operations))
   }
 
   /// The DPI, in every place a format keeps it: left in one of them, the old

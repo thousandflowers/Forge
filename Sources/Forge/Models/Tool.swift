@@ -35,6 +35,8 @@ enum Tool: Hashable, Sendable {
   /// Words in the corner.
   case mark(String)
   case digest(Digest)
+  /// Without one of the things a picture says besides the picture: `_nogps`.
+  case without(Without)
   /// A film of what the sound looks like.
   case wave
 
@@ -106,6 +108,12 @@ enum Tool: Hashable, Sendable {
   }
 
   enum Digest: String, CaseIterable, Sendable { case sha256, base64 }
+
+  /// One thing a picture says about where, with what, when and by whom it
+  /// was made. Each is its own word, and the word says the one thing it takes.
+  enum Without: String, CaseIterable, Sendable {
+    case gps = "nogps", serial = "noserial", date = "nodate", author = "noauthor"
+  }
 
   enum Division: Hashable, Sendable {
     case every(Double)
@@ -270,6 +278,7 @@ extension Tool {
       Int(match.1).flatMap { $0 > 0 ? .border($0, isBlack: match.2 != nil) : nil }
     } },
     { Digest(rawValue: $0).map(Tool.digest) },
+    { Without(rawValue: $0).map(Tool.without) },
     { $0.wholeMatch(of: #/frames(.*[hms])/#).flatMap { seconds($0.1) }.flatMap { $0 > 0 ? .frames(every: $0) : nil } },
   ]
 
@@ -311,6 +320,7 @@ extension Tool {
     case .border(let width, let isBlack): return "border\(width)\(isBlack ? "black" : "")"
     case .mark(let text): return "mark(\(text))"
     case .digest(let digest): return digest.rawValue
+    case .without(let part): return part.rawValue
     case .wave: return "wave"
     case .enhance: return "enhance"
     case .upscale(let times): return "upscale\(times)x"

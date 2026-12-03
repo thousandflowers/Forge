@@ -10,7 +10,7 @@ extension Tool {
     case crop, turn, removeBackground
     case pages, dropPages
     case lighter
-    case sync, adjust, border, mark, digest, wave
+    case sync, adjust, border, mark, digest, without, wave
     case enhance, upscale, scale, density, scan, gray, blurBackground, round, tile, layers
     case slowMotion, still, rate, lines
     case voice, mono, fade, pitch, noSilence
@@ -38,6 +38,7 @@ extension Tool {
       case .border: return "Border"
       case .mark: return "Watermark"
       case .digest: return "Fingerprint"
+      case .without: return "Leave out"
       case .wave: return "Draw the sound"
       case .enhance: return "Enhance"
       case .upscale: return "Enlarge"
@@ -90,6 +91,7 @@ extension Tool {
       case .border: return "square.dashed"
       case .mark: return "signature"
       case .digest: return "number"
+      case .without: return "eye.slash"
       case .wave: return "waveform"
       case .enhance: return "wand.and.stars"
       case .upscale: return "arrow.up.left.and.arrow.down.right"
@@ -142,6 +144,7 @@ extension Tool {
       case .border: return "A frame round it, in white or black"
       case .mark: return "Words in the corner"
       case .digest: return "SHA-256 or Base64, as text"
+      case .without: return "The GPS position, the serial numbers, the date or the author"
       case .wave: return "A video of its waveform, to post where only videos go"
       case .enhance: return "Better light and colors, chosen by macOS"
       case .upscale: return "Two, three or four times as large"
@@ -195,6 +198,7 @@ extension Tool {
       case .border: return .border(40)
       case .mark: return .mark("©")
       case .digest: return .digest(.sha256)
+      case .without: return .without(.gps)
       case .wave: return .wave
       case .enhance: return .enhance
       case .upscale: return .upscale(2)
@@ -239,6 +243,7 @@ extension Tool {
       case .sync: return [.video]
       case .adjust, .border, .mark: return [.image]
       case .digest: return Set(ConvertKind.allCases)
+      case .without: return [.image]
       case .wave: return [.audio]
       case .enhance: return [.image]
       case .upscale: return [.image]
@@ -292,6 +297,7 @@ extension Tool {
     case .border: return .border
     case .mark: return .mark
     case .digest: return .digest
+    case .without: return .without
     case .wave: return .wave
     case .enhance: return .enhance
     case .upscale: return .upscale
@@ -361,6 +367,8 @@ extension Tool {
     if case .turn(let turn) = self, turn == .mirror || turn == .flip { return turn.rawValue }
     // And brighter is not instead of more contrast.
     if case .adjust(let what, _) = self { return what.rawValue }
+    // And without its place is not instead of without its date.
+    if case .without(let part) = self { return part.rawValue }
     // One size at a time, however it is said.
     if case .density = self { return Kind.scale.rawValue }
     return kind.rawValue
@@ -405,6 +413,7 @@ extension Tool {
     case .border(let width, let isBlack): return "\(isBlack ? "Black" : "White") border, \(width) px"
     case .mark(let text): return "Watermark “\(text)”"
     case .digest(let digest): return digest == .sha256 ? "SHA-256" : "Base64"
+    case .without(let part): return part.title
     case .upscale(let times): return "Enlarge \(times)×"
     case .scale(let share): return share == 50 ? "Half its size" : "\(share)% of its size"
     case .density(let times): return "At \(times)×"
@@ -432,6 +441,17 @@ extension Tool {
     let minutes = whole / 60 % 60, left = whole % 60
     let clock = whole >= 3600 ? String(format: "%d:%02d:%02d", whole / 3600, minutes, left) : String(format: "%d:%02d", minutes, left)
     return clock + tail
+  }
+}
+
+extension Tool.Without {
+  var title: String {
+    switch self {
+    case .gps: return "Without the GPS position"
+    case .serial: return "Without the serial numbers"
+    case .date: return "Without the date"
+    case .author: return "Without the author"
+    }
   }
 }
 

@@ -78,6 +78,12 @@ struct ToolRow: View {
       }
       .labelsHidden().frame(maxWidth: 120, alignment: .leading)
       .accessibilityLabel(Text("Fingerprint"))
+    case .without(let part):
+      Picker("", selection: Binding(get: { part }, set: { tool = .without($0) })) {
+        ForEach(Tool.Without.allCases, id: \.self) { Text(Tool.without($0).title).tag($0) }
+      }
+      .labelsHidden().frame(maxWidth: 220, alignment: .leading)
+      .accessibilityLabel(Text("Leave out"))
     case .upscale(let times): picked("Times", times, [2, 3, 4], { "\($0)×" }) { tool = .upscale($0) }
     case .scale(let share): typed(share, in: Tool.shares, "% of its size") { tool = .scale($0) }
     case .density(let times): picked("Density", times, Array(Tool.densities), { "\($0)×" }) { tool = .density($0) }

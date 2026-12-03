@@ -154,6 +154,92 @@ enum PrivacyFilter {
     return kept
   }
 
+  // MARK: - One thing at a time
+
+  /// What each word takes, block by block: `_nodate` the dates and nothing
+  /// else, wherever a date is written.
+  ///
+  /// The place has no line here because it is a block of its own, and the
+  /// serial numbers have a rule beside their list: see `filter(_:without:)`.
+  private static let taken: [Tool.Without: [String: Set<String>]] = [
+    .date: [
+      kCGImagePropertyExifDictionary as String: [
+        kCGImagePropertyExifDateTimeOriginal as String,
+        kCGImagePropertyExifDateTimeDigitized as String,
+        kCGImagePropertyExifSubsecTime as String,
+        kCGImagePropertyExifSubsecTimeOriginal as String,
+        kCGImagePropertyExifSubsecTimeDigitized as String,
+      ],
+      kCGImagePropertyTIFFDictionary as String: [kCGImagePropertyTIFFDateTime as String],
+      // The satellites' clock: the day and the second the position was read.
+      kCGImagePropertyGPSDictionary as String: [
+        kCGImagePropertyGPSDateStamp as String,
+        kCGImagePropertyGPSTimeStamp as String,
+      ],
+      kCGImagePropertyIPTCDictionary as String: [
+        kCGImagePropertyIPTCDateCreated as String,
+        kCGImagePropertyIPTCTimeCreated as String,
+        kCGImagePropertyIPTCDigitalCreationDate as String,
+        kCGImagePropertyIPTCDigitalCreationTime as String,
+        kCGImagePropertyIPTCReleaseDate as String,
+        kCGImagePropertyIPTCReleaseTime as String,
+        kCGImagePropertyIPTCExpirationDate as String,
+        kCGImagePropertyIPTCExpirationTime as String,
+      ],
+      kCGImagePropertyPNGDictionary as String: [
+        kCGImagePropertyPNGCreationTime as String,
+        kCGImagePropertyPNGModificationTime as String,
+      ],
+    ],
+    .author: [
+      kCGImagePropertyExifDictionary as String: [kCGImagePropertyExifCameraOwnerName as String],
+      kCGImagePropertyTIFFDictionary as String: [
+        kCGImagePropertyTIFFArtist as String,
+        kCGImagePropertyTIFFCopyright as String,
+      ],
+      kCGImagePropertyIPTCDictionary as String: [
+        kCGImagePropertyIPTCByline as String,
+        kCGImagePropertyIPTCBylineTitle as String,
+        kCGImagePropertyIPTCCredit as String,
+        kCGImagePropertyIPTCCopyrightNotice as String,
+        kCGImagePropertyIPTCContact as String,
+        kCGImagePropertyIPTCWriterEditor as String,
+        kCGImagePropertyIPTCCreatorContactInfo as String,
+      ],
+      kCGImagePropertyPNGDictionary as String: [
+        kCGImagePropertyPNGAuthor as String,
+        kCGImagePropertyPNGCopyright as String,
+      ],
+    ],
+  ]
+
+  /// The words in a chain that each take one thing.
+  static func parts(in operations: [Operation]) -> Set<Tool.Without> {
+    Set(operations.compactMap { if case .tool(.without(let part)) = $0 { return part } else { return nil } })
+  }
+
+  /// The properties to write without those things, and with everything else.
+  static func filter(_ properties: [CFString: Any], without parts: Set<Tool.Without>) -> [CFString: Any] {
+    guard !parts.isEmpty else { return properties }
+    var kept: [CFString: Any] = [:]
+    for (key, value) in properties {
+      let name = key as String
+      // The position: the whole block but its clock, which is a date.
+      if parts.contains(.gps), locationBlocks.contains(name) { continue }
+      guard let block = value as? [CFString: Any] else {
+        kept[key] = value
+        continue
+      }
+      let listed = parts.reduce(into: Set<String>()) { $0.formUnion(taken[$1]?[name] ?? []) }
+      // A serial number is written under a name of the maker's choosing, in
+      // the maker's own block: what the name says is the rule, as it is for
+      // the maker notes above.
+      let isSerial: (String) -> Bool = { parts.contains(.serial) && $0.localizedCaseInsensitiveContains("serial") }
+      kept[key] = block.filter { !listed.contains($0.key as String) && !isSerial($0.key as String) }
+    }
+    return kept
+  }
+
   private static func strip(_ tags: Set<String>, from block: Any) -> Any {
     guard var dictionary = block as? [CFString: Any] else { return block }
     for key in dictionary.keys where tags.contains(key as String) {
