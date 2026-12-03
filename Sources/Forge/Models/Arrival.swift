@@ -9,24 +9,41 @@ enum Arrival: Equatable {
   case leave
   case run(RulePreset)
   case ask(AskRequest)
+  /// A word typed with a slip in it: asked about, or put right, before
+  /// anything is done.
+  case meant(NameReport)
+  /// Words were typed and none of them is anything Forge can do to this
+  /// file: nothing is done, and it is said why.
+  case notUnderstood(NameReport)
 
   /// The preset made up for a file whose name, or folder, says what it wants.
   static let fromItsName = "From its name"
 
   /// - Parameter renamed: whether the file was there under another name. One that
   ///   comes with a tool in its name is only called that.
+  /// - Parameter said: what its name says word by word, where it has just been
+  ///   renamed: what was typed is all read, not only what stands at the end.
   /// - Parameter folders: the folders it is in, from the one dropped or watched
   ///   down. What their names say is added under what the file's own name says.
-  static func of(_ url: URL, folderPreset: RulePreset?, presets: [RulePreset], onlyWhenRenamed: Bool, renamed: Bool = true, in folders: PathWords = PathWords()) -> Arrival {
-    let inherited = folders.read(for: UTType(filenameExtension: url.pathExtension), presets: presets)
+  static func of(_ url: URL, folderPreset: RulePreset?, presets: [RulePreset], onlyWhenRenamed: Bool, renamed: Bool = true, said: NameReport? = nil, in folders: PathWords = PathWords()) -> Arrival {
+    if let said {
+      // Before anything else, and whatever the folder would have done with
+      // it: somebody wrote to Forge, and is answered.
+      if !said.close.isEmpty { return .meant(said) }
+      if said.saysNothing { return .notUnderstood(said) }
+    }
+    var inherited = folders.read(for: UTType(filenameExtension: url.pathExtension), presets: presets)
     let found = plain(url, folderPreset: folders.preset(for: url, in: presets) ?? folderPreset, presets: presets,
-                      onlyWhenRenamed: onlyWhenRenamed, renamed: renamed, inherits: !inherited.isEmpty)
+                      onlyWhenRenamed: onlyWhenRenamed, renamed: renamed, inherits: !inherited.isEmpty, said: said?.read)
     let readsTools = renamed && !NameTokens.read(url.lastPathComponent).tools.isEmpty
+    // Under the name as it is read from its end, which says the same or less.
+    if let said { inherited = .resolving([inherited, said.read]) }
     switch found {
-    case .leave: return .leave
+    case .leave, .meant, .notUnderstood: return found
     case .run(var preset):
       preset.readsTools = preset.readsTools || readsTools
       preset.inherited = inherited
+      preset.said = said
       return .run(preset)
     case .ask(var request):
       request.preset.readsTools = request.preset.readsTools || readsTools
@@ -61,7 +78,7 @@ enum Arrival: Equatable {
     }
   }
 
-  private static func plain(_ url: URL, folderPreset: RulePreset?, presets: [RulePreset], onlyWhenRenamed: Bool, renamed: Bool, inherits: Bool) -> Arrival {
+  private static func plain(_ url: URL, folderPreset: RulePreset?, presets: [RulePreset], onlyWhenRenamed: Bool, renamed: Bool, inherits: Bool, said: NameTokens.Read? = nil) -> Arrival {
     // A preset's own word first: the user made it up, so it beats Forge's.
     if let called = presets.first(where: { $0.isEnabled && $0.isTriggered(by: url) }) {
       guard called.accepts(url) else { return .leave }
@@ -69,7 +86,7 @@ enum Arrival: Equatable {
       return questions.isEmpty ? .run(called) : .ask(AskRequest(preset: called, questions: questions.map { .parameter($0) }))
     }
 
-    var name = NameTokens.read(url.lastPathComponent)
+    var name = said ?? NameTokens.read(url.lastPathComponent)
     if !renamed { name.tools = [] }
     // The word in the name asks, wherever the name is. The bare word used to
     // be read only where Only when renamed was on, on the grounds that

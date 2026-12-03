@@ -933,7 +933,7 @@ final class AppModel: ObservableObject {
 
     let preset: RulePreset
     switch arrival {
-    case .leave: return
+    case .leave, .meant, .notUnderstood: return
     case .run(let chosen): preset = chosen
     case .ask(let request):
       asks.ask(request, from: folder.id, about: file) { [weak self] file, preset in

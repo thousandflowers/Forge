@@ -169,7 +169,7 @@ enum NameTokens {
   }
 
   /// What one piece of a name says, or nil when it is not an instruction.
-  private static func word(_ piece: String, for type: UTType?) -> Read? {
+  static func word(_ piece: String, for type: UTType?) -> Read? {
     let token = piece.lowercased()
     var read = Read()
     if token == "privacy" || token == "nometa" {

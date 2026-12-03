@@ -146,7 +146,7 @@ actor WatchRunner {
     let preset: RulePreset
     switch Arrival.of(url, folderPreset: self.preset, presets: others, onlyWhenRenamed: onlyWhenRenamed, renamed: renamed,
                        in: root.map { PathWords(file: url, root: $0) } ?? PathWords()) {
-    case .leave: return
+    case .leave, .meant, .notUnderstood: return
     case .run(let chosen): preset = chosen
     case .ask(let request):
       // There is no window here to ask in. A preset's questions have defaults
