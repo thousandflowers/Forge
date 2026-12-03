@@ -3,6 +3,15 @@
 What changed in each release of Forge, newest first. The full history is in
 the commits; this is what somebody using it would notice.
 
+## Unreleased
+
+### Fixed
+
+- **A WebP lost its colour profile.** A Display P3 photo from an iPhone made
+  into WebP came out with no profile and was shown as sRGB, flatter than the
+  original. The profile now goes into the WebP, as it already did into JPEG,
+  PNG, AVIF and HEIC, with a resize and with `_privacy` too.
+
 ## 0.3.2 - 2026-12-01
 
 ### Fixed
