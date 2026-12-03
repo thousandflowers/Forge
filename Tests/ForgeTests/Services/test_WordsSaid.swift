@@ -94,6 +94,8 @@ final class WordsInAWatchedFolderTests: BaseTestCase {
     let (named, _) = try await rename(to: "a_100px_foo_1080p.png")
     let card = try XCTUnwrap(model.results.cards.first)
     XCTAssertEqual(card.lines, ["_100px", "_foo skipped: not a word Forge knows", "_1080p skipped: only for videos"])
+    XCTAssertEqual(card.words.map(\.word), ["100px", "foo", "1080p"], "a row for each word")
+    XCTAssertEqual(card.words.map(\.isDone), [true, false, false])
     XCTAssertEqual(width(of: named), 100, "the word among them was done")
     XCTAssertTrue(card.hasUndo)
     try await waitFor { !self.model.history.isEmpty }
@@ -105,6 +107,7 @@ final class WordsInAWatchedFolderTests: BaseTestCase {
     let (named, before) = try await rename(to: "a_foo.png")
     let card = try XCTUnwrap(model.results.cards.first)
     XCTAssertEqual(card.lines, ["_foo skipped: not a word Forge knows"])
+    XCTAssertEqual(card.words.map(\.reason), ["not a word Forge knows"])
     XCTAssertFalse(card.hasUndo, "there is nothing to put back")
     XCTAssertEqual(try Data(contentsOf: named), before)
     XCTAssertTrue(model.history.isEmpty)
@@ -133,6 +136,7 @@ final class WordsInAWatchedFolderTests: BaseTestCase {
     let card = try XCTUnwrap(model.results.cards.first)
     XCTAssertEqual(card.lines, ["_gary is not a word Forge knows. Did you mean _gray?"])
     XCTAssertEqual(card.choices.map(\.title), ["Use _gray", "Leave it"])
+    XCTAssertTrue(card.words.isEmpty, "a question is one sentence, and no list")
     XCTAssertEqual(try Data(contentsOf: named), before, "nothing is done meanwhile")
 
     model.results.choose("Use _gray", on: card.id)
@@ -142,6 +146,45 @@ final class WordsInAWatchedFolderTests: BaseTestCase {
     XCTAssertEqual(contents(of: home), [made.lastPathComponent], "one file, under the name put right and spent")
     XCTAssertFalse(exists(named))
     XCTAssertNotEqual(try Data(contentsOf: made), before, "it was made gray")
+    XCTAssertNil(model.lastError)
+  }
+
+  /// The question waits, and things change while it does. Answered after
+  /// the folder was switched off, nothing in it is touched.
+  func test_answeredAfterTheFolderWasSwitchedOff_nothingIsRenamed() async throws {
+    let (named, before) = try await rename(to: "a_gary.png")
+    let card = try XCTUnwrap(model.results.cards.first)
+    model.folders.forEach { model.toggleFolder($0, active: false) }
+    model.results.choose("Use _gray", on: card.id)
+    try await Task.sleep(nanoseconds: 1_200_000_000)
+    XCTAssertEqual(contents(of: home), ["a_gary.png"])
+    XCTAssertEqual(try Data(contentsOf: named), before)
+    XCTAssertNil(model.lastError)
+  }
+
+  /// Answered when another file has taken the name, that one is not the
+  /// file that was asked about.
+  func test_answeredWhenAnotherFileHasTheName_itIsLeftAlone() async throws {
+    let (named, _) = try await rename(to: "a_gary.png")
+    let card = try XCTUnwrap(model.results.cards.first)
+    let other = try Fixture.image(at: path("other.png"), width: 40, height: 30)
+    try FileManager.default.removeItem(at: named)
+    try FileManager.default.moveItem(at: other, to: named)
+    model.results.choose("Use _gray", on: card.id)
+    try await Task.sleep(nanoseconds: 1_200_000_000)
+    XCTAssertEqual(contents(of: home), ["a_gary.png"])
+    XCTAssertEqual(width(of: named), 40)
+    XCTAssertNil(model.lastError)
+  }
+
+  /// Answered when the file has gone: nothing, and no complaint.
+  func test_answeredWhenTheFileHasGone_nothingIsSaid() async throws {
+    let (named, _) = try await rename(to: "a_gary.png")
+    let card = try XCTUnwrap(model.results.cards.first)
+    try FileManager.default.removeItem(at: named)
+    model.results.choose("Use _gray", on: card.id)
+    try await Task.sleep(nanoseconds: 1_200_000_000)
+    XCTAssertEqual(contents(of: home), [])
     XCTAssertNil(model.lastError)
   }
 

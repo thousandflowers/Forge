@@ -52,6 +52,20 @@ final class NameReportTests: XCTestCase {
     XCTAssertEqual(report("trip_to_rome_q80.jpg", before: "trip_to_rome.jpg").notes.map(\.line), ["_q80"])
   }
 
+  /// A file given another name altogether was named, and not told anything:
+  /// a download that sheds its temporary name, a photograph called after
+  /// where it was taken. Read as one that came, and nothing is said.
+  func test_aFileGivenAnotherNameWasNamed_notTold() {
+    let download = report("my_report_final.pdf", before: "Unconfirmed 123.crdownload")
+    XCTAssertEqual(download.typed, 0)
+    XCTAssertFalse(download.saysNothing)
+    XCTAssertEqual(download.notes, [])
+    XCTAssertEqual(report("Vacation_Rome.jpg", before: "IMG_1234.jpg").typed, 0)
+    XCTAssertEqual(report("sea_gary.jpg", before: "IMG.jpg").close, [:], "and Gary is not asked about")
+    XCTAssertEqual(lines("sea_800px.jpg", before: "IMG_1234.jpg"), ["_800px"], "a word at the end is one, as it always was")
+    XCTAssertEqual(lines("report_10MB_note.pdf", before: "x.download"), [])
+  }
+
   func test_theFirstPieceIsNeverAWord() {
     XCTAssertEqual(lines("800px.jpg", before: "holiday.jpg"), [])
     XCTAssertEqual(lines("800px_privacy.jpg", before: "holiday.jpg"), ["_privacy"])
@@ -126,6 +140,19 @@ final class NameReportTests: XCTestCase {
   func test_theNameWithAWordPutRight() {
     let said = report("photo_800px_gary.JPG", before: "photo.JPG")
     XCTAssertEqual(said.name(putting: "gray", for: "gary"), "photo_800px_gray.JPG")
+    // Only the word: whatever else the name is made of is somebody's.
+    XCTAssertEqual(report("a__b_gary.jpg", before: "a__b.jpg").name(putting: "gray", for: "gary"), "a__b_gray.jpg")
+    XCTAssertEqual(report("photo_gary_.jpg", before: "photo.jpg").name(putting: "gray", for: "gary"), "photo_gray_.jpg")
+    XCTAssertEqual(report("gary_gary.jpg", before: "gary.jpg").name(putting: "gray", for: "gary"), "gary_gray.jpg")
+    XCTAssertEqual(report("photo_garys_gary.jpg", before: "photo.jpg").name(putting: "gray", for: "gary"), "photo_garys_gray.jpg")
+  }
+
+  /// Beside the word on the card: why, without saying the word again.
+  func test_whatBecameOfAWord_withoutTheWord() {
+    let said = report("holiday_800px_foo_1080p.jpg", before: "holiday.jpg")
+    XCTAssertEqual(said.notes.map(\.reason), [nil, "not a word Forge knows", "only for videos"])
+    XCTAssertEqual(WordNote(word: "privcy", verdict: .readAs("privacy")).reason, "read as _privacy")
+    XCTAssertEqual(WordNote(word: "web", verdict: .notForThis([])).reason, "not for this kind of file")
   }
 
   /// A word put right says what it was read as.
@@ -189,6 +216,12 @@ final class ArrivalSaidTests: XCTestCase {
       return XCTFail("800px is a word")
     }
     XCTAssertEqual(preset.inherited.width, 800)
+  }
+
+  /// A preset that asks is told what was typed too, for its card and History.
+  func test_whatWasTypedGoesWithAQuestionToo() {
+    guard case .ask(let request) = arrival("photo_foo_ask.jpg", before: "photo.jpg") else { return XCTFail("it asks") }
+    XCTAssertEqual(request.preset.said?.notes.map(\.line), ["_foo skipped: not a word Forge knows", "_ask"])
   }
 
   /// A number typed after the name is a date or a count: nothing is said.

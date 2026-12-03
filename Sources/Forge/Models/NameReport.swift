@@ -24,6 +24,17 @@ struct WordNote: Codable, Hashable, Sendable {
     }
   }
 
+  /// What became of it, without the word: `only for videos`. Nil where it was done.
+  var reason: String? {
+    switch verdict {
+    case .done: return nil
+    case .readAs(let meant): return "read as _\(meant)"
+    case .unknown: return "not a word Forge knows"
+    case .notForThis(let kinds) where kinds.isEmpty: return "not for this kind of file"
+    case .notForThis(let kinds): return "only for \(Self.list(kinds.map(\.plural)))"
+    }
+  }
+
   /// `_1080p skipped: only for videos`
   var line: String {
     switch verdict {
@@ -75,9 +86,17 @@ struct NameReport: Hashable, Sendable {
     let type = UTType(filenameExtension: (fileName as NSString).pathExtension)
     let words = pieces.dropFirst().map { Self.note($0, in: fileName, type: type, presets: presets) }
 
-    // The first piece is never a word, so it is not asked whether it changed.
-    let old = before.map { Self.pieces($0).dropFirst().map { $0.lowercased() } }
-    let kept = old.map { old in zip(words, old).prefix { $0.note.word.lowercased() == $1 }.count } ?? words.count
+    // Words are what is added to a name. Given another name altogether, a
+    // file was named and not told anything: a download sheds the name it
+    // came under, a photograph is called after where it was taken. It is
+    // read as one that came.
+    let old = before.map { Self.pieces($0).map { $0.lowercased() } }
+    let kept: Int
+    if let old, old.first == pieces[0].lowercased() {
+      kept = zip(words, old.dropFirst()).prefix { $0.note.word.lowercased() == $1 }.count
+    } else {
+      kept = words.count
+    }
     // Before what was typed, as it always was: a word, or the name begins.
     let read = words[..<kept].reversed().prefix { $0.note.verdict == .done }.count
     // A number typed after a name is a date or a count, and part of the name.
@@ -135,12 +154,20 @@ struct NameReport: Hashable, Sendable {
   /// Gary is a name, and `_gary` is one letter from `_gray`.
   private static let longEnough = 6
 
+  /// The name with that word, where it stands last, written as it was
+  /// meant. Nothing else of the name is touched.
   func name(putting meant: String, for word: String) -> String {
-    var pieces = Self.pieces(fileName)
-    guard let place = pieces.indices.dropFirst().last(where: { pieces[$0].lowercased() == word.lowercased() }) else { return fileName }
-    pieces[place] = meant
     let ext = (fileName as NSString).pathExtension
-    return pieces.joined(separator: "_") + (ext.isEmpty ? "" : "." + ext)
+    let stem = fileName.index(fileName.endIndex, offsetBy: ext.isEmpty ? 0 : -(ext.count + 1))
+    var end = stem
+    while let found = fileName.range(of: "_" + word, options: [.backwards, .caseInsensitive], range: fileName.startIndex..<end) {
+      // The whole of a piece, and not the beginning of a longer one.
+      if found.upperBound == stem || fileName[found.upperBound] == "_" {
+        return fileName.replacingCharacters(in: found, with: "_" + meant)
+      }
+      end = fileName.index(before: found.upperBound)
+    }
+    return fileName
   }
 
   private static func pieces(_ fileName: String) -> [String] {

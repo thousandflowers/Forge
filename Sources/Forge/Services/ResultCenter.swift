@@ -16,6 +16,8 @@ struct ResultCard: Identifiable {
   var entry: UUID?
   /// What its name came to, a line for each thing there is to say.
   var lines: [String] = []
+  /// The words of its name, each with what became of it.
+  var words: [WordNote] = []
   /// What can be answered on it. A card that asks waits for its answer.
   var choices: [Choice] = []
   /// False where nothing was done: there is nothing to put back.

@@ -946,7 +946,10 @@ final class AppModel: ObservableObject {
     )
     switch arrival {
     case .meant(let said): return await ask(about: url, said, before: before, in: folder)
-    case .notUnderstood(let said): return results.show(unanswered(url, lines: said.lines))
+    case .notUnderstood(let said):
+      var card = unanswered(url, lines: said.lines)
+      card.words = said.notes
+      return results.show(card)
     case .leave, .run, .ask: break
     }
     guard arrival != .leave, let file = try? ProcessableFile(url: url) else {
@@ -995,27 +998,31 @@ final class AppModel: ObservableObject {
   /// until it is answered.
   private func ask(about url: URL, _ said: NameReport, before: String?, in folder: MonitoredFolder) async {
     guard let question = said.question else { return }
+    // The question waits, and the file may not: it is answered about this
+    // one, and not about whatever is called that by then.
+    let file = Self.number(of: url)
     if said.corrected != nil, let meant = question.meant.first {
-      return await reword(url, question.word, as: meant, said, before: before, in: folder)
+      return await reword(url, file, question.word, as: meant, said, before: before, in: folder)
     }
     let uses = question.meant.map { meant in
       ResultCard.Choice(title: "Use _\(meant)") { [weak self] in
-        Task { await self?.reword(url, question.word, as: meant, said, before: before, in: folder) }
+        Task { await self?.reword(url, file, question.word, as: meant, said, before: before, in: folder) }
       }
     }
     let leaves = ResultCard.Choice(title: "Leave it") { [weak self] in
       // Meant as it was written. What else the name says is done; that
       // nobody knows the word has been said, and twice is once too many.
       let left = said.leavingSlips
-      guard !left.saysNothing else { return }
-      Task { await self?.arrive(url, said: left, before: before, in: folder) }
+      guard !left.saysNothing, let self, isStill(url, file, in: folder) else { return }
+      Task { await self.arrive(url, said: left, before: before, in: folder) }
     }
     results.show(unanswered(url, lines: [question.line], choices: uses + [leaves]))
   }
 
   /// The file is given the name with the word put right, and what that name
   /// says is done.
-  private func reword(_ url: URL, _ word: String, as meant: String, _ said: NameReport, before: String?, in folder: MonitoredFolder) async {
+  private func reword(_ url: URL, _ file: UInt64?, _ word: String, as meant: String, _ said: NameReport, before: String?, in folder: MonitoredFolder) async {
+    guard isStill(url, file, in: folder) else { return }
     let place = url.deletingLastPathComponent().appendingPathComponent(said.name(putting: meant, for: word))
     do {
       // Never over a file that is called that already.
@@ -1030,6 +1037,18 @@ final class AppModel: ObservableObject {
     memories[folder.id]?.know(place)
     let now = await self.said(by: place.lastPathComponent, before: before).reading(word, as: meant)
     await arrive(place, said: now, before: before, in: folder)
+  }
+
+  /// Whether the file that was asked about is still there under that name,
+  /// in a folder that is still watched.
+  private func isStill(_ url: URL, _ file: UInt64?, in folder: MonitoredFolder) -> Bool {
+    guard folders.contains(where: { $0.id == folder.id && $0.isActive }), let file else { return false }
+    return Self.number(of: url) == file
+  }
+
+  /// What a file is on its disk, whatever it is called.
+  private static func number(of url: URL) -> UInt64? {
+    ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.systemFileNumber] as? NSNumber)?.uint64Value
   }
 
   /// A folder given words in a watched folder: converted whole, the way one
@@ -1097,6 +1116,7 @@ final class AppModel: ObservableObject {
       let said = preset.said ?? NameReport(file.fileName)
       let wasNamed = !preset.isAnswered && (preset.isTriggered(by: file.url) || !said.notes.isEmpty)
       card.lines = said.lines
+      card.words = said.notes
       wasNamed ? results.show(card) : results.remember(card)
     }
     Task { await refreshHistory() }

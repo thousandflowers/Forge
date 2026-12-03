@@ -48,6 +48,7 @@ enum Arrival: Equatable {
     case .ask(var request):
       request.preset.readsTools = request.preset.readsTools || readsTools
       request.preset.inherited = inherited
+      request.preset.said = said
       return .ask(request)
     }
   }

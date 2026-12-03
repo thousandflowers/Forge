@@ -154,6 +154,61 @@ private struct ResultCardView: View {
   @Environment(\.accessibilityReduceMotion) private var isStill
 
   var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      top
+      if !card.words.isEmpty { rows } else if !card.lines.isEmpty || !card.choices.isEmpty { asked }
+    }
+    .padding(12)
+    .frame(width: ResultCards.width, alignment: .leading)
+    .floatingGlass(radius: 18)
+    // Anywhere on it that is not a button: where it is kept.
+    .contentShape(Rectangle())
+    .onTapGesture(perform: open)
+    .accessibilityAction(named: Text("Show in History"), open)
+    .animation(isStill ? nil : .easeOut(duration: 0.2), value: isUndone)
+    .onHover { inside = $0; hover($0) }
+  }
+
+  /// What its name came to: a row for each word, the ones that were done
+  /// ticked, the others with why they were passed over beside them.
+  private var rows: some View {
+    VStack(alignment: .leading, spacing: 5) {
+      Divider().opacity(0.5)
+      ForEach(Array(card.words.enumerated()), id: \.offset) { _, note in
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+          Image(systemName: note.isDone ? "checkmark" : "minus")
+            .font(.caption2.weight(.bold))
+            .foregroundStyle(note.isDone ? Color.lighter : Color.secondary)
+            .frame(width: 12)
+          Text("_" + note.word).font(.callout.weight(.medium)).foregroundStyle(note.isDone ? .primary : .secondary)
+          if let reason = note.reason { Text(reason).font(.caption).foregroundStyle(.secondary) }
+          Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(note.line))
+      }
+    }
+    .opacity(isUndone ? Self.faded : 1)
+  }
+
+  /// What is asked about it, and what can be answered.
+  private var asked: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Divider().opacity(0.5)
+      ForEach(card.lines, id: \.self) { line in
+        Text(line).font(.callout).fixedSize(horizontal: false, vertical: true)
+      }
+      if !card.choices.isEmpty {
+        HStack(spacing: 6) {
+          ForEach(card.choices) { choice in
+            Button(choice.title) { choose(choice.title) }.controlSize(.small)
+          }
+        }
+      }
+    }
+  }
+
+  private var top: some View {
     HStack(spacing: 12) {
       PreviewImage(url: card.file, maxPixels: 160)
         .frame(width: 60, height: 46)
@@ -163,7 +218,11 @@ private struct ResultCardView: View {
         .onDrag { NSItemProvider(object: card.file as NSURL) }
         .help("Drag it anywhere")
       VStack(alignment: .leading, spacing: 2) {
-        Text(card.title).font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+        // On two lines it breaks where the words join, and not inside one.
+        Text(card.title.replacingOccurrences(of: "_", with: "_\u{200B}"))
+          .font(.callout.weight(.semibold)).lineLimit(2).truncationMode(.middle)
+          .fixedSize(horizontal: false, vertical: true)
+          .accessibilityLabel(Text(card.title))
           .strikethrough(isUndone)
         if let note = card.note {
           Text(note).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -176,18 +235,6 @@ private struct ResultCardView: View {
           }
           .font(.callout).monospacedDigit()
           .lineLimit(1).minimumScaleFactor(0.75)
-        }
-        // What its name came to, word by word.
-        ForEach(card.lines, id: \.self) { line in
-          Text(line).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        }
-        if !card.choices.isEmpty {
-          HStack(spacing: 6) {
-            ForEach(card.choices) { choice in
-              Button(choice.title) { choose(choice.title) }.controlSize(.small)
-            }
-          }
-          .padding(.top, 4)
         }
       }
       .opacity(isUndone ? Self.faded : 1)
@@ -214,15 +261,6 @@ private struct ResultCardView: View {
         closeButton
       }
     }
-    .padding(12)
-    .frame(width: ResultCards.width, alignment: .leading)
-    .floatingGlass(radius: 18)
-    // Anywhere on it that is not a button: where it is kept.
-    .contentShape(Rectangle())
-    .onTapGesture(perform: open)
-    .accessibilityAction(named: Text("Show in History"), open)
-    .animation(isStill ? nil : .easeOut(duration: 0.2), value: isUndone)
-    .onHover { inside = $0; hover($0) }
   }
 
   private var closeButton: some View {
