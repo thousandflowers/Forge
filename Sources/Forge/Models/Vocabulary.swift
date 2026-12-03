@@ -31,7 +31,7 @@ enum Vocabulary {
   /// The words that are not tools, each as an example of itself.
   private static let plain: [(word: String, does: String)] = [
     ("800px", "That many pixels wide"),
-    ("2MB", "Under that size"),
+    ("max2MB", "Under that size"),
     ("q80", "At that quality, from 10 to 100"),
     ("privacy", "Without its place, date, camera and author"),
     (NameTokens.Ask.everything.rawValue, "A menu beside the pointer asks what you want"),

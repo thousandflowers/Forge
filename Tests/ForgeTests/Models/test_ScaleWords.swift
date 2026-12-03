@@ -255,6 +255,23 @@ final class ScaleConversionTests: BaseTestCase {
     XCTAssertEqual(out.dpi, 72)
   }
 
+  /// `_1x` with the other words a name can hold: a 2880 pixel screenshot at
+  /// 144 DPI is 1440 at 72, under the size and without what is private.
+  func test_1xWithASizeAndWithPrivacy() async throws {
+    for name in ["shot_1x_max500kb.png", "shot_1x_500KB.png", "shot_1x_privacy.png", "shot_privacy_1x_max2MB.png"] {
+      let shot = try picture(name, width: 2880, height: 1800, dpi: 144)
+      let actions = NameTokens.applying(to: [], from: name)
+      XCTAssertTrue(actions.contains(.tool(.density(1))), name)
+      let entry = try await convert(shot, actions)
+      XCTAssertEqual(entry.status, .completed, "\(name): \(entry.errorMessage ?? "")")
+      let output = try XCTUnwrap(entry.outputURL)
+      let out = try said(by: output)
+      XCTAssertEqual([out.width, out.height], [1440, 900], name)
+      XCTAssertEqual(out.dpi, 72, name)
+      if let ceiling = NameTokens.read(name).ceiling { XCTAssertLessThanOrEqual(Int(size(of: output)), ceiling, name) }
+    }
+  }
+
   /// Two shares of one picture are two files, each named for its share.
   func test_theShareIsInTheNameOfWhatIsMade() async throws {
     let shot = try picture("shot.png", width: 2400, height: 1500, dpi: 144)

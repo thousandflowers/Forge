@@ -7,6 +7,12 @@ the commits; this is what somebody using it would notice.
 
 ### Added
 
+- **`_max500KB`.** A size in a name can be written with `max` in front:
+  `_max500kb`, `_max2MB`, `_max1.5gb`, in capitals or not. It does what
+  `_500KB` did and still does: lower the quality first, make the picture
+  smaller only if that is not enough, and stop with a sentence where the size
+  cannot be reached. The README, the list of words and the `_ask` menu show
+  the spelling with `max`.
 - **Finding the words.** `_help` on a file's name shows the words for that
   kind of file beside the pointer, and gives the file its name back. The same
   list is in the menu bar under Words, filtered by kind of file. A click does

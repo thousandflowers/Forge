@@ -33,7 +33,7 @@ final class VocabularyTests: XCTestCase {
 
   func test_theWordsThatAreNotTools() {
     let words = Vocabulary.general.map(\.word)
-    XCTAssertEqual(words, ["800px", "2MB", "q80", "privacy", "ask", "help"])
+    XCTAssertEqual(words, ["800px", "max2MB", "q80", "privacy", "ask", "help"])
     let width = Vocabulary.general[0]
     XCTAssertEqual(width.kinds, Set(ConvertKind.allCases.filter(\.supportsResize)))
     XCTAssertTrue(Vocabulary.general[4].kinds.isEmpty, "any file can ask")
@@ -163,7 +163,7 @@ final class VocabularyTests: XCTestCase {
   /// Each thing the `_ask` menu offers has a word, and next time it can be
   /// typed.
   func test_theWordForAnAnswer() {
-    XCTAssertEqual(Vocabulary.word(for: .bytes(2_000_000), to: .size), "2MB")
+    XCTAssertEqual(Vocabulary.word(for: .bytes(2_000_000), to: .size), "max2MB")
     XCTAssertEqual(Vocabulary.word(for: .number(800), to: .width), "800px")
     XCTAssertEqual(Vocabulary.word(for: .number(80), to: .quality), "q80")
     XCTAssertEqual(Vocabulary.word(for: .tool(.mute), to: .tool), "mute")

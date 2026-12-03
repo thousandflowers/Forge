@@ -41,7 +41,7 @@ Choose a folder to watch, and rename a file in it:
 | --- | --- |
 | `Letter.md` → `Letter.pdf` | A PDF |
 | `clip.mov` → `clip.gif` | An animated GIF |
-| `holiday.jpg` → `holiday_2MB.jpg` | The same photo, under 2 MB |
+| `holiday.jpg` → `holiday_max2MB.jpg` | The same photo, under 2 MB. `_max500KB` works too, and so does `_2MB` without the `max`, in capitals or not |
 | `holiday.jpg` → `holiday_800px_privacy.jpg` | 800 pixels wide, without the place, the date, the camera's name and serial numbers, or yours. [What it takes out and what it leaves](#what-leaves-with-your-files) |
 | `sheet.jpg` → `sheet_scan.jpg` | The sheet in the photo, straightened and lit |
 | `shot.png` → `shot_1x.png` | A Retina screenshot at half its pixels: 2400 wide becomes 1200, marked 72 DPI |
