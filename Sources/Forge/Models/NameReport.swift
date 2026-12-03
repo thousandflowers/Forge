@@ -185,8 +185,7 @@ struct NameReport: Hashable, Sendable {
       return .notForThis(ConvertKind.allCases.filter(takes))
     }
     if let read = NameTokens.word(piece, for: type) {
-      // A width over a recording is a word, and not one for a recording.
-      let other = read.width != nil ? only(\.supportsResize) : read.quality != nil ? only(\.supportsQuality) : read.privacy != nil ? only(\.supportsPrivacy) : nil
+      let other = read.takes.flatMap(only)
       return note(other ?? .done, other == nil ? read : .init())
     }
     if let called = presets.first(where: { $0.isEnabled && $0.triggerWord == piece.lowercased() }) {

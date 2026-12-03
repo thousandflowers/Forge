@@ -24,6 +24,9 @@ enum NameTokens {
     case format = "askformat"
   }
 
+  /// The word that asks which words there are: `photo_help.jpg`.
+  static let help = "help"
+
   struct Read: Hashable, Sendable {
     /// A ceiling on the finished file, in bytes.
     var ceiling: Int?
@@ -39,6 +42,13 @@ enum NameTokens {
     var tools: [Tool] = []
 
     var isEmpty: Bool { ceiling == nil && privacy == nil && width == nil && quality == nil && ask == nil && tools.isEmpty }
+
+    /// The kinds of file a word of this sort is for: a width over a
+    /// recording is a word, and not one for a recording. Nil where it is
+    /// for any file.
+    var takes: ((ConvertKind) -> Bool)? {
+      width != nil ? \.supportsResize : quality != nil ? \.supportsQuality : privacy != nil ? \.supportsPrivacy : nil
+    }
 
     /// The one place where two words for the same thing are settled: the
     /// nearer one wins. Layers run from the farthest to the nearest - the
