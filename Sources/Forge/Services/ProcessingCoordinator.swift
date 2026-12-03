@@ -9,6 +9,8 @@ actor ProcessingCoordinator {
   private let processors: [FileProcessor] = Conversions.processors
 
   private let persistence: PersistenceManager
+  /// Files kept in iCloud that are not here yet.
+  private let cloud: Cloud
   private var settings: AppSettings
 
   /// Active tasks, so a cancel actually reaches the work in flight.
@@ -16,10 +18,12 @@ actor ProcessingCoordinator {
 
   init(
     settings: AppSettings,
-    persistence: PersistenceManager = .shared
+    persistence: PersistenceManager = .shared,
+    cloud: Cloud = .real
   ) {
     self.settings = settings
     self.persistence = persistence
+    self.cloud = cloud
     // What a Forge that was killed left half-written is taken away by the
     // next one to start work, whichever it is. Only the app did this, at
     // launch: `forge convert` stopped with kill -9 left an empty file under
@@ -68,6 +72,12 @@ actor ProcessingCoordinator {
     let started = Date()
     let task = Task {
       do {
+        // Kept in iCloud and not here yet: asked for and waited for, and not
+        // without end. Opened as it is, with no connection, it would hang on
+        // a download that is not coming.
+        if case .away(let why) = await self.cloud.bring(file.url, within: self.cloud.patience) {
+          throw ProcessingError.conversionFailed(reason: Cloud.couldNot(file.fileName, why))
+        }
         let result = try await self.run(
           file: file,
           preset: preset,

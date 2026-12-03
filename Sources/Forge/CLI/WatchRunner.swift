@@ -9,6 +9,7 @@ actor WatchRunner {
   private let mode: DestinationMode
   private let destination: URL?
   private let coordinator: ProcessingCoordinator
+  private let cloud: Cloud
 
   /// Files this run has written, so a destination inside the watched folder
   /// does not feed itself.
@@ -28,8 +29,10 @@ actor WatchRunner {
   init(
     preset: RulePreset, mode: DestinationMode, destination: URL?, settings: AppSettings,
     others: [RulePreset] = [], onlyWhenRenamed: Bool = false,
-    persistence: PersistenceManager = .shared
+    persistence: PersistenceManager = .shared,
+    cloud: Cloud = .real
   ) {
+    self.cloud = cloud
     self.others = others
     self.onlyWhenRenamed = onlyWhenRenamed
     self.preset = preset
@@ -38,7 +41,7 @@ actor WatchRunner {
     self.settings = settings
     // Said, and not assumed: the test of this wrote a line into the History
     // of whoever ran the tests, every time.
-    self.coordinator = ProcessingCoordinator(settings: settings, persistence: persistence)
+    self.coordinator = ProcessingCoordinator(settings: settings, persistence: persistence, cloud: cloud)
   }
 
   func run(folder: MonitoredFolder) async throws {
@@ -138,6 +141,14 @@ actor WatchRunner {
     let path = url.standardizedFileURL.path
     guard !producedFolders.contains(where: { path == $0 || path.hasPrefix($0 + "/") }) else { return }
     if FolderPlan.isFolder(url) { return await convertFolder(url) }
+    // Kept in iCloud and not here yet: left as it is and waited for, before
+    // anything is read of it or remembered about it.
+    if cloud.isAway(url) {
+      let came = await cloud.whenHere(url) { line in
+        FileHandle.standardError.write(Data("waiting    \(url.lastPathComponent): \(line)\n".utf8))
+      }
+      guard came else { return }
+    }
     let before = memory.nameBefore(url)
     if let before, let job = Retype.wanted(of: url, before: before) { return await retype(url, job) }
     let renamed = before != nil

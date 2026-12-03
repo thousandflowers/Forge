@@ -7,6 +7,13 @@ the commits; this is what somebody using it would notice.
 
 ### Added
 
+- **Files in iCloud that are not downloaded yet.** Forge now asks for the
+  file and waits for it instead of opening it and hoping. Nothing is renamed
+  or written meanwhile. If it takes more than ten seconds a card says
+  "Waiting for iCloud. It will be converted when it is downloaded.", or what
+  iCloud said went wrong, and the conversion happens when the file is here.
+  `forge convert` gives up after a minute with "Could not download … from
+  iCloud."; `forge watch` waits as the app does.
 - **`_max500KB`.** A size in a name can be written with `max` in front:
   `_max500kb`, `_max2MB`, `_max1.5gb`, in capitals or not. It does what
   `_500KB` did and still does: lower the quality first, make the picture

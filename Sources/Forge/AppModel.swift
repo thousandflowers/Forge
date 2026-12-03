@@ -27,6 +27,10 @@ final class AppModel: ObservableObject {
   private lazy var notchSign = NotchSign(signs)
   private let notchZone = NotchZone()
   private var inHand: Set<String> = []
+  /// Files kept in iCloud that are not here yet.
+  private let cloud: Cloud
+  /// The ones being waited for, each once.
+  private var awaited: Set<String> = []
   private var watchedPlaces: [Automatic.Place: URL] = [:]
   private var automatic: [Automatic.Place: MonitoredFolderWatcher] = [:]
 
@@ -80,13 +84,14 @@ final class AppModel: ObservableObject {
   ///   that shows up as junk presets in somebody's app.
   /// - Parameter results: where the cards come up. Tests keep them off the
   ///   screen of whoever is running them.
-  init(persistence: PersistenceManager = .shared, results: ResultCenter? = nil, help: HelpCenter? = nil) {
+  init(persistence: PersistenceManager = .shared, results: ResultCenter? = nil, help: HelpCenter? = nil, cloud: Cloud = .real) {
+    self.cloud = cloud
     self.results = results ?? ResultCenter()
     self.help = help ?? HelpCenter()
     let loaded = AppSettings.load()
     self.settings = loaded
     self.persistence = persistence
-    let coordinator = ProcessingCoordinator(settings: loaded, persistence: persistence)
+    let coordinator = ProcessingCoordinator(settings: loaded, persistence: persistence, cloud: cloud)
     self.coordinator = coordinator
     asks.preview = { file, preset, folder in try await coordinator.preview(file, with: preset, into: folder) }
     dragMenu.preview = asks.preview
@@ -761,6 +766,7 @@ final class AppModel: ObservableObject {
     }
     // Given that name by Forge a moment ago: no rename by hand to be heard.
     guard !wroteThis(url) else { return }
+    guard isHere(url, again: { [weak self] in await self?.renamedByHand(url, before: before) }) else { return }
     if !isWatched, NameTokens.asksHelp(url.lastPathComponent, before: before) { return showHelp(for: url, before: before) }
     guard let meaning = await Task.detached(operation: { Retype.meant(by: url, before: before) }).value else { return }
     let job: Retype
@@ -826,7 +832,27 @@ final class AppModel: ObservableObject {
     return entry
   }
 
+  /// Whether a file is on this Mac. One kept in iCloud that is not is asked
+  /// for and left exactly as it is, name and all; a card says it is waited
+  /// for, and it is taken up again when it has come.
+  private func isHere(_ url: URL, again: @escaping @MainActor () async -> Void) -> Bool {
+    guard cloud.isAway(url) else { return true }
+    let path = url.standardizedFileURL.path
+    guard awaited.insert(path).inserted else { return false }
+    Task { [cloud] in
+      let came = await cloud.whenHere(url) { [weak self] line in await self?.sayWaitedFor(url, line) }
+      awaited.remove(path)
+      if came { await again() }
+    }
+    return false
+  }
+
+  private func sayWaitedFor(_ url: URL, _ line: String) {
+    results.show(unanswered(url, lines: [line]))
+  }
+
   private func takeAutomatically(_ url: URL, in place: Automatic.Place) async {
+    guard isHere(url, again: { [weak self] in await self?.takeAutomatically(url, in: place) }) else { return }
     let path = url.standardizedFileURL.path
     guard inHand.insert(path).inserted else { return }
     defer { inHand.remove(path) }
@@ -925,6 +951,9 @@ final class AppModel: ObservableObject {
 
   private func processIncoming(_ url: URL, folder: MonitoredFolder) async {
     if FolderPlan.isFolder(url) { return await processIncomingFolder(url, folder: folder) }
+    // Before anything is read of it or remembered about it: what it was
+    // called before is asked once, and is for the time it is here.
+    guard isHere(url, again: { [weak self] in await self?.processIncoming(url, folder: folder) }) else { return }
     // Known from now on even where Forge wrote it: it may be renamed next.
     let before = memories[folder.id]?.nameBefore(url)
     if let before, NameTokens.asksHelp(url.lastPathComponent, before: before) { return showHelp(for: url, before: before, in: folder) }

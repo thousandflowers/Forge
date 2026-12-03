@@ -64,6 +64,8 @@ A card in the corner of the screen says what was made, and has an Undo button. W
 
 `_help` shows the words for that kind of file, and gives the file the name it had. Click a word in the list and it is done to that file, with the same card and the same Undo. A word with a number in it, like `_800px`, is copied instead, to be typed with your own number. The same list is in the menu bar, under Words, for every kind of file. There a click does the word to the file selected in the Finder. The first time, macOS asks whether Forge may ask the Finder which file that is. Say no, or select nothing, and the word is copied.
 
+A file kept in iCloud that is not on this Mac yet is asked for and left as it is, name and all, until it is here. With a connection that is a few seconds. If it takes longer, a card says Forge is waiting for iCloud, or what iCloud said went wrong, and the file is converted when it has come. From the command line `forge convert` waits a minute and then says it could not download the file; `forge watch` waits as the app does.
+
 A folder's name works the same way, for every file inside it. Drop `delivery_800px_privacy` on the window, the Dock icon or a preset, and Forge first says what it will do (`32 images → _800px + _privacy · 3 data files copied unchanged`), then writes everything into `delivery (Forge)` beside it, laid out the same, with the words taken out of the folder names. The original is never touched.
 
 - Words add up along the way: a photo in `delivery_privacy/rossi_800px/` gets both.
@@ -187,6 +189,8 @@ Two things, and neither is a file of yours:
 - Pressing **Download** on a tool fetches that tool from whoever makes it, or for ffmpeg from the Jellyfin project, which builds it for the Mac.
 
 That is all. There is no account, no analytics, no crash reporting and no update check.
+
+A file of yours kept in iCloud and not on this Mac yet is downloaded by macOS, from your own iCloud, when you ask Forge to convert it. It is the download the Finder does when you open the file, and Forge sends nothing.
 
 A recording is turned into text only in a language whose model is on your Mac. A language that would have to go to Apple's servers is refused, and Forge says where to add it: System Settings, Keyboard, Dictation. The tools Forge runs (ffmpeg, pandoc, LibreOffice and the rest) are run with no access to the network, so a document that names a picture on somebody's server is converted without asking that server for it.
 
