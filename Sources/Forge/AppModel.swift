@@ -29,8 +29,15 @@ final class AppModel: ObservableObject {
   private var inHand: Set<String> = []
   /// Files kept in iCloud that are not here yet.
   private let cloud: Cloud
-  /// The ones being waited for, each once.
-  private var awaited: Set<String> = []
+  /// What a file that is waited for is wanted for. A rename is heard and a
+  /// file that came is seen by different parts, and each has its turn.
+  private enum Wanted: Int, CaseIterable { case renamed, arrived, automatic }
+  /// What is to be done with each file waited for, when it has come.
+  private var awaited: [String: [Wanted: @MainActor () async -> Void]] = [:]
+  /// The waiting itself, one for each file, to be stopped with its folder.
+  private var waits: [String: Task<Void, Never>] = [:]
+  /// When a card last said a file was waited for: a folder of them is one card.
+  private var saidWaiting: ContinuousClock.Instant?
   private var watchedPlaces: [Automatic.Place: URL] = [:]
   private var automatic: [Automatic.Place: MonitoredFolderWatcher] = [:]
 
@@ -766,7 +773,7 @@ final class AppModel: ObservableObject {
     }
     // Given that name by Forge a moment ago: no rename by hand to be heard.
     guard !wroteThis(url) else { return }
-    guard isHere(url, again: { [weak self] in await self?.renamedByHand(url, before: before) }) else { return }
+    guard isHere(url, for: .renamed, again: { [weak self] in await self?.renamedByHand(url, before: before) }) else { return }
     if !isWatched, NameTokens.asksHelp(url.lastPathComponent, before: before) { return showHelp(for: url, before: before) }
     guard let meaning = await Task.detached(operation: { Retype.meant(by: url, before: before) }).value else { return }
     let job: Retype
@@ -835,24 +842,46 @@ final class AppModel: ObservableObject {
   /// Whether a file is on this Mac. One kept in iCloud that is not is asked
   /// for and left exactly as it is, name and all; a card says it is waited
   /// for, and it is taken up again when it has come.
-  private func isHere(_ url: URL, again: @escaping @MainActor () async -> Void) -> Bool {
+  private func isHere(_ url: URL, for wanted: Wanted, again: @escaping @MainActor () async -> Void) -> Bool {
     guard cloud.isAway(url) else { return true }
     let path = url.standardizedFileURL.path
-    guard awaited.insert(path).inserted else { return false }
-    Task { [cloud] in
+    // Each thing it is wanted for once, however often it is told of.
+    awaited[path, default: [:]][wanted] = again
+    guard waits[path] == nil else { return false }
+    // ponytail: a look a second for each file waited for. One look for all
+    // of them if a folder of thousands is ever felt.
+    waits[path] = Task { [cloud] in
       let came = await cloud.whenHere(url) { [weak self] line in await self?.sayWaitedFor(url, line) }
-      awaited.remove(path)
-      if came { await again() }
+      let turns = awaited.removeValue(forKey: path) ?? [:]
+      waits[path] = nil
+      guard came else { return }
+      for wanted in Wanted.allCases { await turns[wanted]?() }
     }
     return false
   }
 
+  /// A folder of files that are away is one card, with how many more there
+  /// are: said again only after as long as a file is asked for again.
   private func sayWaitedFor(_ url: URL, _ line: String) {
-    results.show(unanswered(url, lines: [line]))
+    let now = ContinuousClock.now
+    if let saidWaiting, now - saidWaiting < cloud.retry { return }
+    saidWaiting = now
+    let others = waits.count - 1
+    results.show(unanswered(url, lines: others > 0 ? [line, Cloud.more(others)] : [line]))
+  }
+
+  /// A folder that is no longer watched no longer waits for what is in it.
+  private func stopWaiting(under root: URL) {
+    let root = root.standardizedFileURL.path + "/"
+    for (path, wait) in waits where path.hasPrefix(root) {
+      wait.cancel()
+      waits[path] = nil
+      awaited[path] = nil
+    }
   }
 
   private func takeAutomatically(_ url: URL, in place: Automatic.Place) async {
-    guard isHere(url, again: { [weak self] in await self?.takeAutomatically(url, in: place) }) else { return }
+    guard isHere(url, for: .automatic, again: { [weak self] in await self?.takeAutomatically(url, in: place) }) else { return }
     let path = url.standardizedFileURL.path
     guard inHand.insert(path).inserted else { return }
     defer { inHand.remove(path) }
@@ -947,13 +976,14 @@ final class AppModel: ObservableObject {
     watchers[folder.id]?.stop()
     watchers[folder.id] = nil
     memories[folder.id] = nil
+    stopWaiting(under: folder.url)
   }
 
   private func processIncoming(_ url: URL, folder: MonitoredFolder) async {
     if FolderPlan.isFolder(url) { return await processIncomingFolder(url, folder: folder) }
     // Before anything is read of it or remembered about it: what it was
     // called before is asked once, and is for the time it is here.
-    guard isHere(url, again: { [weak self] in await self?.processIncoming(url, folder: folder) }) else { return }
+    guard isHere(url, for: .arrived, again: { [weak self] in await self?.processIncoming(url, folder: folder) }) else { return }
     // Known from now on even where Forge wrote it: it may be renamed next.
     let before = memories[folder.id]?.nameBefore(url)
     if let before, NameTokens.asksHelp(url.lastPathComponent, before: before) { return showHelp(for: url, before: before, in: folder) }

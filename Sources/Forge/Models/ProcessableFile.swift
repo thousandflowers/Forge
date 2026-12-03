@@ -21,7 +21,7 @@ struct ProcessableFile: Identifiable, Hashable, Sendable {
   /// that for every file as it is added froze the window on a large batch.
   var dimensions: Dimensions?
 
-  init(url: URL) throws {
+  init(url: URL, cloud: Cloud = .real) throws {
     // Absolute, always. A command line hands over `photo.png` relative to the
     // working directory, and a relative URL never compares equal to the
     // absolute one worked out for the output - which made converting in place
@@ -41,10 +41,15 @@ struct ProcessableFile: Identifiable, Hashable, Sendable {
     let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
     self.fileSize = (attrs[.size] as? NSNumber)?.int64Value ?? 0
 
-    guard let type = Self.type(of: url) else { throw ProcessingError.unknownType }
+    // Kept in iCloud and not here yet: known by its name, which is all
+    // there is of it on this Mac. Reading its first bytes waits on the
+    // download, with no end where there is no connection. Whoever converts
+    // it opens it again once it has come.
+    let isAway = cloud.isAway(url)
+    guard let type = isAway ? Self.namedType(of: url) : Self.type(of: url) else { throw ProcessingError.unknownType }
     self.fileType = type
 
-    self.dimensions = Self.imageDimensions(url: url, type: type)
+    self.dimensions = isAway ? nil : Self.imageDimensions(url: url, type: type)
   }
 
   init(url: URL, fileType: UTType, fileName: String, fileSize: Int64, dimensions: Dimensions?) {

@@ -55,6 +55,11 @@ struct Cloud: Sendable {
     ["Could not download “\(name)” from iCloud.", why].compactMap { $0 }.joined(separator: " ")
   }
 
+  static func gaveUp(_ name: String) -> String { "Stopped waiting for “\(name)” from iCloud." }
+
+  /// Said with the first of several that are waited for at once.
+  static func more(_ count: Int) -> String { count == 1 ? "So will 1 more file." : "So will \(count) more files." }
+
   /// Asks for a file that is away and waits for it, no longer than that.
   func bring(_ url: URL, within time: Duration) async -> Wait {
     guard isAway(url) else { return .here }
@@ -70,6 +75,15 @@ struct Cloud: Sendable {
     return .away(failure(url) ?? refused)
   }
 
+  /// The same, for a conversion: it goes on when the file is here, and is
+  /// told in a sentence when it is not. Stopped while it waits, it was
+  /// stopped, and that is not a download that failed.
+  func bringOrSay(_ url: URL) async throws {
+    let wait = await bring(url, within: patience)
+    try Task.checkCancellation()
+    if case .away(let why) = wait { throw ProcessingError.conversionFailed(reason: Self.couldNot(url.lastPathComponent, why)) }
+  }
+
   /// Waits for a file for as long as it may take, asking again now and then,
   /// and says once what it is waiting for.
   /// - Returns: whether it is here. False where it went, or a day passed.
@@ -78,7 +92,10 @@ struct Cloud: Sendable {
     var time = quiet
     let end = ContinuousClock.now + longest
     while ContinuousClock.now < end, !Task.isCancelled {
-      switch await bring(url, within: time) {
+      let wait = await bring(url, within: time)
+      // Stopped by whoever asked: nothing more to say about it.
+      if Task.isCancelled { return false }
+      switch wait {
       case .here: return true
       case .gone: return false
       case .away(let why):
@@ -91,6 +108,7 @@ struct Cloud: Sendable {
         time = retry
       }
     }
+    if !Task.isCancelled { await say(Self.gaveUp(url.lastPathComponent)) }
     return false
   }
 }

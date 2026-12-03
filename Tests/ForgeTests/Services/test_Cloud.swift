@@ -30,6 +30,12 @@ final class FakeCloud: @unchecked Sendable {
   }
 }
 
+/// What was said while a file was waited for.
+actor Said {
+  private(set) var lines: [String] = []
+  func add(_ line: String) { lines.append(line) }
+}
+
 /// A file kept in iCloud whose bytes are not on this Mac yet.
 final class CloudTests: BaseTestCase {
   func test_aFileThatIsHere_isNotWaitedFor() async throws {
@@ -84,6 +90,97 @@ final class CloudTests: BaseTestCase {
       Cloud.couldNot("a.png", "The Internet connection appears to be offline."),
       "Could not download “a.png” from iCloud. The Internet connection appears to be offline."
     )
+  }
+
+  /// A day is the longest a file is waited for, and that it was given up on
+  /// is said too.
+  func test_aFileNeverComing_isGivenUpOn_andThatIsSaid() async throws {
+    let file = try Fixture.image(at: path("a.png")), fake = FakeCloud()
+    fake.keepAway(file)
+    var cloud = fake.cloud
+    cloud.longest = .milliseconds(500)
+    let said = Said()
+    let came = await cloud.whenHere(file) { await said.add($0) }
+    XCTAssertFalse(came)
+    let lines = await said.lines
+    XCTAssertEqual(lines, [Cloud.waiting, Cloud.gaveUp("a.png")])
+  }
+
+  /// Stopped while it waits, it says nothing more and is not a failure.
+  func test_aWaitThatIsStopped_saysNothing() async throws {
+    let file = try Fixture.image(at: path("a.png")), fake = FakeCloud()
+    fake.keepAway(file)
+    var cloud = fake.cloud
+    cloud.quiet = .seconds(5)
+    let said = Said()
+    let waiting = Task { [cloud] in await cloud.whenHere(file) { await said.add($0) } }
+    try await Task.sleep(nanoseconds: 150_000_000)
+    waiting.cancel()
+    let came = await waiting.value
+    XCTAssertFalse(came)
+    let lines = await said.lines
+    XCTAssertEqual(lines, [])
+  }
+
+  // MARK: - Opening a file that is away
+
+  /// Opening a file reads its first bytes, to know a picture by what is in it
+  /// and how large it is. A file that is away is not read: that would wait on
+  /// its download, with no end where there is no connection.
+  func test_aFileThatIsAway_isOpenedWithoutBeingRead() throws {
+    let fake = FakeCloud()
+    let picture = try Fixture.image(at: path("a.png"), width: 400, height: 300)
+    let misnamed = path("notes.txt")
+    try FileManager.default.copyItem(at: picture, to: misnamed)
+
+    XCTAssertEqual(try ProcessableFile(url: picture, cloud: fake.cloud).dimensions, Dimensions(width: 400, height: 300))
+    XCTAssertTrue(try ProcessableFile(url: misnamed, cloud: fake.cloud).fileType.conforms(to: .image), "known by its first bytes")
+
+    fake.keepAway(picture)
+    fake.keepAway(misnamed)
+    let away = try ProcessableFile(url: picture, cloud: fake.cloud)
+    XCTAssertNil(away.dimensions)
+    XCTAssertEqual(away.fileType, .png, "by its name, which is all there is of it here")
+    XCTAssertFalse(try ProcessableFile(url: misnamed, cloud: fake.cloud).fileType.conforms(to: .image))
+  }
+
+  /// And when it has come it is read, so what is done to it is what would
+  /// have been done had it been here: a width is of the picture it is.
+  func test_aFileOpenedWhileAway_isReadWhenItHasCome() async throws {
+    let file = try Fixture.image(at: path("a.png"), width: 400, height: 300), fake = FakeCloud(), out = try folder("out")
+    fake.keepAway(file)
+    let opened = try ProcessableFile(url: file, cloud: fake.cloud)
+    XCTAssertNil(opened.dimensions)
+    Task {
+      try? await Task.sleep(nanoseconds: 100_000_000)
+      fake.arrive(file)
+    }
+    let entry = try await coordinator(fake).processFile(
+      opened, with: .make(format: .jpeg, resize: ResizeSpec(width: 100), category: .image), destinationMode: .copyTo, destinationURL: out
+    ) { _ in }
+    let output = try XCTUnwrap(entry.outputURL)
+    let made = try XCTUnwrap(CGImageSourceCreateWithURL(output as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) })
+    XCTAssertEqual([made.width, made.height], [100, 75])
+  }
+
+  /// Stopped by whoever asked, it was stopped: not a download that failed.
+  func test_aConversionStoppedWhileItWaits_wasStopped_notFailed() async throws {
+    let file = try Fixture.image(at: path("a.png")), fake = FakeCloud(), out = try folder("out")
+    fake.keepAway(file)
+    var cloud = fake.cloud
+    cloud.patience = .seconds(10)
+    let coordinator = ProcessingCoordinator(settings: AppSettings(), persistence: store, cloud: cloud)
+    let opened = try ProcessableFile(url: file, cloud: cloud)
+    let converting = Task { try await coordinator.processFile(opened, with: .make(format: .jpeg, category: .image), destinationMode: .copyTo, destinationURL: out) { _ in } }
+    try await Task.sleep(nanoseconds: 200_000_000)
+    converting.cancel()
+    do {
+      _ = try await converting.value
+      XCTFail("converted a file that is not here")
+    } catch {
+      XCTAssertTrue(error is CancellationError, "\(error)")
+    }
+    XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: out.path), [])
   }
 
   // MARK: - Converted by hand, and from the command line
@@ -247,4 +344,67 @@ final class CloudInAWatchedFolderTests: BaseTestCase {
     try await waitFor { self.model.history.count == 1 }
     XCTAssertEqual(model.history.first?.status, .completed)
   }
+
+  /// A folder of them is one card, and not one for each.
+  func test_manyFilesWaitedFor_areOneCard() async throws {
+    let names = ["a", "b", "c"]
+    let sources = try names.map { try Fixture.image(at: try folder("watched").appendingPathComponent("\($0).png"), width: 400, height: 300) }
+    try watch()
+    try await Task.sleep(nanoseconds: 800_000_000)
+    for (name, source) in zip(names, sources) {
+      let named = home.appendingPathComponent("\(name)_gray.png")
+      fake.keepAway(named)
+      try FileManager.default.moveItem(at: source, to: named)
+    }
+    try await waitFor { !self.model.results.cards.isEmpty }
+    try await Task.sleep(nanoseconds: 1_000_000_000)
+    XCTAssertEqual(model.results.cards.count, 1)
+    XCTAssertEqual(model.results.cards.first?.lines, [Cloud.waiting, Cloud.more(2)])
+
+    for name in names { fake.arrive(home.appendingPathComponent("\(name)_gray.png")) }
+    try await waitFor { self.model.history.count == 3 }
+    XCTAssertEqual(model.history.count, 3, "each of them converted when it came")
+  }
+
+  /// Wanted twice over, as a rename heard and as a file that came: both are
+  /// answered when it is here, and neither is dropped for the other.
+  func test_aFileWantedTwice_isTakenUpByBoth() async throws {
+    let source = try Fixture.image(at: try folder("watched").appendingPathComponent("a.png"), width: 400, height: 300)
+    try watch()
+    try await Task.sleep(nanoseconds: 800_000_000)
+    let named = home.appendingPathComponent("a_gray.png")
+    fake.keepAway(named)
+    try FileManager.default.moveItem(at: source, to: named)
+    // The rename as the Finder tells it, before the folder has seen the file.
+    await model.renamedByHand(named, before: "a.png")
+
+    try await waitFor { !self.model.results.cards.isEmpty }
+    try await Task.sleep(nanoseconds: 1_500_000_000)
+    fake.arrive(named)
+    try await waitFor { self.model.history.count == 1 }
+    XCTAssertEqual(model.history.first?.status, .completed, "the folder's turn was not lost to the rename's")
+    try await Task.sleep(nanoseconds: 800_000_000)
+    XCTAssertEqual(model.history.count, 1, "and it is done once")
+  }
+
+  /// A folder that is switched off no longer waits for what was in it.
+  func test_aFolderSwitchedOff_stopsWaiting() async throws {
+    let source = try Fixture.image(at: try folder("watched").appendingPathComponent("a.png"), width: 400, height: 300)
+    try watch()
+    try await Task.sleep(nanoseconds: 800_000_000)
+    let named = home.appendingPathComponent("a_gray.png")
+    fake.keepAway(named)
+    try FileManager.default.moveItem(at: source, to: named)
+    try await waitFor { !self.model.results.cards.isEmpty }
+
+    model.folders.forEach { model.toggleFolder($0, active: false) }
+    try await Task.sleep(nanoseconds: 400_000_000)
+    let asked = fake.asked.count
+    fake.arrive(named)
+    try await Task.sleep(nanoseconds: 1_200_000_000)
+    XCTAssertEqual(model.history.count, 0)
+    XCTAssertEqual(contents(), ["a_gray.png"])
+    XCTAssertEqual(fake.asked.count, asked, "and it is not asked for again")
+  }
+
 }

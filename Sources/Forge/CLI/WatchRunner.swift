@@ -10,6 +10,8 @@ actor WatchRunner {
   private let destination: URL?
   private let coordinator: ProcessingCoordinator
   private let cloud: Cloud
+  /// The files kept in iCloud that are waited for.
+  private var awaiting: Set<String> = []
 
   /// Files this run has written, so a destination inside the watched folder
   /// does not feed itself.
@@ -144,9 +146,12 @@ actor WatchRunner {
     // Kept in iCloud and not here yet: left as it is and waited for, before
     // anything is read of it or remembered about it.
     if cloud.isAway(url) {
+      // Told of the same file again while it is waited for: once is enough.
+      guard awaiting.insert(path).inserted else { return }
       let came = await cloud.whenHere(url) { line in
         FileHandle.standardError.write(Data("waiting    \(url.lastPathComponent): \(line)\n".utf8))
       }
+      awaiting.remove(path)
       guard came else { return }
     }
     let before = memory.nameBefore(url)

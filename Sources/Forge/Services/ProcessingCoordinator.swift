@@ -75,8 +75,12 @@ actor ProcessingCoordinator {
         // Kept in iCloud and not here yet: asked for and waited for, and not
         // without end. Opened as it is, with no connection, it would hang on
         // a download that is not coming.
-        if case .away(let why) = await self.cloud.bring(file.url, within: self.cloud.patience) {
-          throw ProcessingError.conversionFailed(reason: Cloud.couldNot(file.fileName, why))
+        var file = file
+        if self.cloud.isAway(file.url) {
+          try await self.cloud.bringOrSay(file.url)
+          // Opened by its name alone while it was away: read now, for what
+          // it is and how large.
+          file = (try? ProcessableFile(url: file.url, cloud: self.cloud)) ?? file
         }
         let result = try await self.run(
           file: file,
