@@ -375,8 +375,12 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
       throw ProcessingError.conversionFailed(reason: "Cannot stage the image for cwebp")
     }
 
+    // The colour profile goes with it, and nothing else does: left to itself
+    // cwebp drops it, and a Display P3 photo is then shown as sRGB, flatter
+    // than it was. What is private was taken out before the picture got here.
     try ExternalTools.run(cwebp, [
       "-quiet",
+      "-metadata", "icc",
       "-q", String(Int((quality * 100).rounded())),
       scratch.path,
       "-o", output.path,
