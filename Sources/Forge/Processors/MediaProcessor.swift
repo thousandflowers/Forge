@@ -541,7 +541,7 @@ final class MediaProcessor: FileProcessor, @unchecked Sendable {
     generator.requestedTimeToleranceBefore = .zero
     generator.requestedTimeToleranceAfter = .zero
     // Turned or cropped, the frames are drawn the way the film would be.
-    if operations.tools.contains(where: { $0.kind == .crop || $0.kind == .turn || $0.kind == .lines }) {
+    if operations.tools.contains(where: { [.crop, .turn, .lines, .scale].contains($0.kind) }) {
       generator.videoComposition = try await Self.composition(for: asset, operations: operations)
     }
     generator.maximumSize = try await Self.frameSize(for: operations, asset: asset)
@@ -620,10 +620,14 @@ final class MediaProcessor: FileProcessor, @unchecked Sendable {
     // turn it, and measured as stored its frames came out a third the size.
     let stored = try await track.load(.naturalSize)
     let turned = try await track.load(.preferredTransform)
-    let natural = operations.tools.contains { $0.kind == .crop || $0.kind == .turn || $0.kind == .lines }
+    let natural = operations.tools.contains { [.crop, .turn, .lines, .scale].contains($0.kind) }
       ? try MediaEdit(operations).placement(of: stored, turned: turned)?.size ?? stored : stored.applying(turned)
     // Pictures of the film rather than a small moving one.
     if operations.tools.contains(where: \.takesAFrame), !operations.contains(where: { resizeRequest($0) != nil }) {
+      return CGSize(width: abs(natural.width), height: abs(natural.height))
+    }
+    // A share is a size asked, and it is in what was measured.
+    if operations.tools.contains(where: { $0.kind == .scale }) {
       return CGSize(width: abs(natural.width), height: abs(natural.height))
     }
     if let asked = operations.compactMap(resizeRequest).first,

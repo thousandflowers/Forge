@@ -47,6 +47,14 @@ final class ReadmeTests: XCTestCase {
     XCTAssertEqual(unread, [], "listed in the README and not read by Forge")
   }
 
+  /// The words that are not tools are on the page as well: what the list
+  /// shows is explained somewhere.
+  func test_theWordsThatAreNotToolsAreInTheReadme() throws {
+    let text = try readme()
+    let missing = Vocabulary.general.map(\.word).filter { !text.contains("_" + $0) }
+    XCTAssertEqual(missing, [], "in the list of words and nowhere in the README")
+  }
+
   /// And every kind of tool has a word there: a thing counted is a thing shown.
   func test_everyKindOfToolHasAWordListed() throws {
     let shown = Set(words(in: try section("What it does to a file")).compactMap { Tool(word: $0.lowercased())?.kind })

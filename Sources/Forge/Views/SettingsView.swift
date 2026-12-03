@@ -175,6 +175,19 @@ struct SettingsView: View {
           : "A card in the corner says what was done and undoes it. Backups are off, so nothing is replaced: the lighter copy is put beside it.")
       }
       Section {
+        LabeledContent("Words in a file\u{2019}s name begin with") {
+          // One sign: what is typed takes the place of what was there.
+          TextField("", text: Binding(get: { model.settings.wordMark }, set: { model.settings.wordMark = String($0.suffix(1)) }))
+            .labelsHidden().multilineTextAlignment(.center).frame(width: 40)
+            .accessibilityLabel(Text("Sign that begins a word"))
+        }
+      } footer: {
+        let mark = model.settings.mark
+        note(WordMark.from(model.settings.wordMark) == nil
+          ? "A sign that is not a letter, a number, a space, a dot, a slash or a colon. Until there is one, an underscore is used: photo_800px.jpg."
+          : "photo\(mark)800px.jpg is made 800 pixels wide, photo\(mark)privacy.jpg loses its author details. Only this sign begins a word.")
+      }
+      Section {
         Toggle("Convert files I rename to another extension", isOn: $model.settings.convertsRenames)
       } footer: {
         note("On the Desktop, and in Downloads, Documents and Pictures, when you rename in the Finder: photo.pdf becomes a real photo.jpg. "

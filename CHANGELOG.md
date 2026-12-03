@@ -3,6 +3,65 @@
 What changed in each release of Forge, newest first. The full history is in
 the commits; this is what somebody using it would notice.
 
+## Unreleased
+
+### Added
+
+- **Finding the words.** `_help` on a file's name shows the words for that
+  kind of file beside the pointer, and gives the file its name back. The same
+  list is in the menu bar under Words, filtered by kind of file. A click does
+  the word to the file that asked, or to the one selected in the Finder; a
+  word with a number in it is copied, to be typed with your own. The `_ask`
+  menu says what each answer is called in a name. The list, the parser and
+  the README's table are held together by tests.
+- **Words for scale.** `_half` and `_50pct` (any percentage from 1 to 400)
+  make a picture or a video that share of its size. `_1x` and `_2x` read a
+  screenshot's DPI and bring it to that density: a 2400 pixel Retina
+  screenshot becomes 1200 wide with `_1x`. A picture for print, or one that
+  does not say its DPI, is left as it is, and the card says to use `_50pct`.
+  The same words work after `forge convert --do`, `--resize` takes `50%`, and
+  the Resize block has a percentage beside pixels. (#68)
+- **⌘Z undoes the last automatic conversion.** The same as the Undo button on
+  the card in the corner: what was made goes to the Trash and the original is
+  as it was. Press it again for the conversion before. It works in Forge's
+  window and menu bar, and in the Finder for as long as a card is on screen.
+  No permission is asked for it; in exchange, while a card is up the Finder
+  does not hear its own ⌘Z. In any other app the key is never taken.
+- A conversion asked for by a name in a watched folder now shows the card too.
+- **The card says what each word in a name came to.** What you add to a
+  file's name in a rename is read word by word, and the card has a row for each: the words
+  Forge knows are done whatever stands between them and are ticked, a word
+  for another kind of file is passed over with the reason beside it (`_1080p`
+  only for videos), and so is one Forge does not know (`_foo` not a word
+  Forge knows). History says the same (`_1080p skipped: only for videos`).
+- **The sign that begins a word can be chosen.** An underscore, as it was,
+  or another one from Settings, under Automatic: with `@` the name is
+  `photo@800px.jpg`, in watched folders, in folders' own names, on the card
+  and in `forge watch`. One sign at a time; an underscore is then part of the
+  name.
+- **A word with a slip in it is asked about.** `_gary` on a photo: the card
+  asks whether `_gray` was meant, and waits. A word of six letters or more
+  that could only be one thing (`_privcy`) is put right in the name without
+  asking, and the card says `_privcy read as _privacy`.
+- A card that is undone says **Undone** before it goes, and a click on a card
+  opens it in History. History and the menu bar mark the row that ⌘Z would
+  undo.
+
+### Changed
+
+- If nothing you typed in a rename is a word Forge can use on that file,
+  nothing is converted, and the card says why. A watched folder with a preset
+  of its own used to convert the file anyway.
+- A number typed after a name (`beach_01.jpg`) is part of the name, and
+  nothing is said about it.
+
+### Fixed
+
+- A screenshot made smaller kept the DPI it had, so a 1200 pixel picture
+  still marked 144 DPI opened at half its size in Preview and landed small
+  in Pages and Keynote. It now comes out at 72 DPI, or at 144 after `_2x`. A
+  picture for print keeps its DPI. (#69)
+
 ## 0.3.2 - 2026-12-01
 
 ### Fixed
