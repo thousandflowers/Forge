@@ -90,14 +90,14 @@ struct InputBlock: View {
             .fixedSize(horizontal: false, vertical: true)
           HStack(spacing: 6) {
             Text("or a file is renamed with the word").font(.callout)
-            Text("_").foregroundStyle(.tertiary)
+            Text(String(WordMark.current)).foregroundStyle(.tertiary)
             TextField("word", text: $nameTrigger)
               .frame(width: 90)
               .font(.callout.monospaced())
               .accessibilityLabel(Text("Trigger word"))
           }
           if !nameTrigger.trimmingCharacters(in: .whitespaces).isEmpty {
-            Text("In a watched folder, foto.jpg renamed to foto_\(nameTrigger.trimmingCharacters(in: .whitespaces)).jpg runs this preset, whatever the folder's own preset is. The word is dropped from the output's name.")
+            Text("In a watched folder, foto.jpg renamed to foto\(WordMark.current)\(nameTrigger.trimmingCharacters(in: .whitespaces)).jpg runs this preset, whatever the folder's own preset is. The word is dropped from the output's name.")
               .font(.caption)
               .foregroundStyle(.secondary)
               .fixedSize(horizontal: false, vertical: true)
