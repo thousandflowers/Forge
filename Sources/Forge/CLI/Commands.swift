@@ -96,7 +96,7 @@ struct Convert: AsyncParsableCommand {
                                      presetId: recipe.preset == nil ? nil : base?.id)
         // stdout is what was made, as it is for files.
         print(plan.output.path)
-        if !quiet { Self.complain(outcome.summary) }
+        if !quiet { Self.complain(outcome.said) }
         failed += outcome.failed
       }
       return failed

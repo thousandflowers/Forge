@@ -93,6 +93,7 @@ final class FolderPlanTests: BaseTestCase {
     let outcome = await plan.run(coordinator: coordinator(), limit: 1, presetId: small.id)
     XCTAssertEqual(contents(of: plan.output), ["a.jpeg", "b.json"])
     XCTAssertEqual(outcome.summary, "2 files: 1 image → Small · 1 data file copied unchanged")
+    XCTAssertEqual(outcome.done(into: "“x”"), "Everything is in “x”, beside the original.")
 
     let history = try await store.loadHistory()
     XCTAssertEqual(history.first?.folder, FolderRun(root: root.standardizedFileURL, presetId: small.id), "so the whole folder can be run again")
@@ -106,6 +107,39 @@ final class FolderPlanTests: BaseTestCase {
     let outcome = await plan.run(coordinator: coordinator(), limit: 1)
     XCTAssertEqual(outcome.failed, 0)
     XCTAssertEqual(contents(of: plan.output), ["broken.mov"])
+  }
+
+  /// A size is a promise about what comes out. A file that cannot be made
+  /// that small is still copied, so that the folder is whole, and it is said:
+  /// what is in the folder is over the size its name asks for.
+  func testAFileThatCannotBeMadeThatSmallIsCopiedAndSaid() async throws {
+    let root = try folder("upload_2KB")
+    try Fixture.noise(at: root.appendingPathComponent("photo.png"), width: 400, height: 300)
+
+    let plan = try FolderPlan.make(root, presets: [])
+    let outcome = await plan.run(coordinator: coordinator(), limit: 1)
+    XCTAssertEqual(contents(of: plan.output), ["photo.png"])
+    XCTAssertEqual(outcome.failed, 1, "the size was not kept")
+    XCTAssertEqual(outcome.summary, "1 file: 1 image over the size asked for, copied unchanged")
+    XCTAssertEqual(outcome.reasons.count, 1)
+    XCTAssertTrue(outcome.reasons.first?.contains("photo.png under 2 kB") ?? false, "\(outcome.reasons)")
+    XCTAssertEqual(outcome.said.components(separatedBy: "\n").count, 2, "the summary, and why")
+    XCTAssertEqual(
+      outcome.done(into: "“upload (Forge)”"),
+      "1 file is over the size asked for and was copied as it is. Everything is in “upload (Forge)”, beside the original.",
+      "it was written, so it is not said to be missing"
+    )
+  }
+
+  /// One that fails and is under the size as it is breaks no promise.
+  func testAFileUnderTheSizeAlreadyThatCannotBeReadIsOnlyCopied() async throws {
+    let root = try folder("upload_2MB")
+    try write("not a picture", to: root.appendingPathComponent("broken.png"))
+
+    let outcome = await (try FolderPlan.make(root, presets: [])).run(coordinator: coordinator(), limit: 1)
+    XCTAssertEqual(outcome.failed, 0)
+    XCTAssertEqual(outcome.reasons, [])
+    XCTAssertEqual(outcome.summary, "1 file: 1 image copied unchanged")
   }
 
   func testAPlainFolderAsksNothing() throws {

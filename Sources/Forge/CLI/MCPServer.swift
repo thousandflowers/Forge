@@ -140,7 +140,7 @@ struct MCPServer {
     if let into = folder(arguments) { try FileManager.default.createDirectory(at: into, withIntermediateDirectories: true) }
     let outcome = await plan.run(coordinator: coordinator, limit: AppSettings().maxConcurrentNative,
                                  presetId: arguments["preset"] == nil ? nil : preset?.id)
-    return [plan.output.path, outcome.summary]
+    return [plan.output.path, outcome.said]
   }
 
   private func join(_ arguments: Object) async throws -> String {

@@ -442,14 +442,18 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
       .min()
   }
 
-  /// Write the image again, smaller, until it is under the ceiling.
+  /// Write the image again, smaller, until it is under the ceiling, and no
+  /// smaller than it has to be.
   ///
   /// Quality goes first because it costs the least visibly; once there is no
   /// quality left to give, the pixels go. Both have a floor: past it the file
   /// is not the file anybody asked for, and saying so beats handing back
   /// something unrecognisable that happens to be small.
+  ///
+  /// Each is searched for and not stepped down to: a step lands wherever it
+  /// lands, and a photo asked to be under 300 KB came out at 209, with a
+  /// third of the room it was given left empty and the quality gone for it.
   /// - Returns: the quality it settled on, which is what the ceiling cost.
-  @discardableResult
   private func squeeze(
     _ frames: [ImageFrame],
     of input: URL,
@@ -458,44 +462,41 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
     options: [CFString: Any],
     ceiling: Int
   ) throws -> Float {
-    let lowestQuality: Float = 0.2
-    let smallestScale: CGFloat = 0.15
-    let attemptsAllowed = 12
+    let lowestQuality = 0.2
+    let smallestScale = 0.15
+    let asked = Double((options[kCGImageDestinationLossyCompressionQuality] as? Float) ?? 0.8)
+    guard try Self.fileSize(of: output) > ceiling else { return Float(asked) }
 
-    var quality = (options[kCGImageDestinationLossyCompressionQuality] as? Float) ?? 0.8
-    var scale: CGFloat = 1
-    var current = frames
-    var attempts = 0
-
-    while try Self.fileSize(of: output) > ceiling {
+    func write(quality: Double, scale: Double) throws -> Int {
       try Task.checkCancellation()
-      attempts += 1
-      guard attempts <= attemptsAllowed else { break }
-
       var next = options
-      if isLossy(uti), quality > lowestQuality {
-        quality = max(lowestQuality, quality - 0.12)
-        next[kCGImageDestinationLossyCompressionQuality] = quality
-      } else {
-        scale *= 0.82
-        guard scale >= smallestScale else { break }
-        let width = max(16, Int(CGFloat(frames[0].image.width) * scale))
+      if isLossy(uti) { next[kCGImageDestinationLossyCompressionQuality] = Float(quality) }
+      var current = frames
+      if scale < 1 {
+        let width = max(16, Int(Double(frames[0].image.width) * scale))
         current = try frames.map { frame in
           ImageFrame(
             image: try transform(frame.image, with: [.resize(width: width, height: nil, fitMode: .proportional)]),
             duration: frame.duration
           )
         }
-        if isLossy(uti) { next[kCGImageDestinationLossyCompressionQuality] = quality }
         // Made smaller to fit, a screenshot is made smaller all the same.
         if let dpi = Density.dpi(after: (next[kCGImagePropertyDPIWidth] as? NSNumber)?.doubleValue, density: nil) { Self.say(dpi, in: &next) }
       }
-
       _ = try writeFrames(current, to: output, as: uti, options: next)
+      return try Self.fileSize(of: output)
     }
 
-    let finalSize = try Self.fileSize(of: output)
-    guard finalSize <= ceiling else {
+    var quality = asked
+    if isLossy(uti), asked > lowestQuality {
+      if let best = try Self.most(from: lowestQuality, below: asked, under: ceiling, { try write(quality: $0, scale: 1) }) {
+        return Float(best)
+      }
+      quality = lowestQuality
+    }
+    guard try Self.most(from: smallestScale, below: 1, under: ceiling, { try write(quality: quality, scale: $0) }) != nil else {
+      // What is written now is the least there is: the smallest it goes.
+      let finalSize = try Self.fileSize(of: output)
       throw ProcessingError.tooBig(
         // The input's name: `output` is the hidden scratch file.
         reason: "Cannot get \(input.lastPathComponent) under "
@@ -503,7 +504,34 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
           + "\(Int64(finalSize).formatted(.byteCount(style: .file)))."
       )
     }
-    return quality
+    return Float(quality)
+  }
+
+  /// How many times the search halves what is left to look in: six leave a
+  /// sixty-fourth of it, which is one point of quality.
+  private static let searchSteps = 6
+  /// Near enough to the ceiling to stop looking: the rest is not worth
+  /// another write.
+  private static let nearEnough = 0.95
+
+  /// The most of something, quality or size, that still comes out under the
+  /// ceiling: between the least there is and an amount known to be too much.
+  /// What is on disk when it returns is what it returns.
+  /// - Returns: nil where even the least is too heavy, and the least is then
+  ///   what was written.
+  static func most(from least: Double, below tooMuch: Double, under ceiling: Int, _ write: (Double) throws -> Int) throws -> Double? {
+    var bytes = try write(least)
+    guard bytes <= ceiling else { return nil }
+    var fits = least, over = tooMuch, written = least
+    for _ in 0..<searchSteps {
+      guard Double(bytes) < Double(ceiling) * nearEnough else { break }
+      let middle = (fits + over) / 2
+      let size = try write(middle)
+      written = middle
+      if size <= ceiling { (fits, bytes) = (middle, size) } else { over = middle }
+    }
+    if written != fits { _ = try write(fits) }
+    return fits
   }
 
   private static func fileSize(of url: URL) throws -> Int {

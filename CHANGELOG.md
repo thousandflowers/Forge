@@ -79,6 +79,22 @@ the commits; this is what somebody using it would notice.
 
 ### Fixed
 
+- **A size asked for cost more quality than it had to.** `_300KB` went down
+  in fixed steps and stopped at the first that fitted: a 1.1 MB photo came
+  out at 209 KB. Forge now looks for the best quality that fits, and where
+  quality is not enough, for the most pixels that fit: the same photo comes
+  out at 260 KB, and one more point of quality would have been 304.
+- **A size that could be reached was sometimes given up on.** The search
+  ran out of tries before it ran out of room, so `_10KB` on a large photo
+  failed where a smaller picture would have fitted. It now goes as far as
+  the smallest Forge makes.
+- **A folder did not say when a file was left over its size.** A file that
+  could not be made as small as the folder's name asks was copied as it was
+  and counted as "copied unchanged". It is still copied, so the folder is
+  whole, and now it is said: "1 image over the size asked for, copied
+  unchanged", with the reason under it, and `forge convert` exits with an
+  error.
+
 - A screenshot made smaller kept the DPI it had, so a 1200 pixel picture
   still marked 144 DPI opened at half its size in Preview and landed small
   in Pages and Keynote. It now comes out at 72 DPI, or at 144 after `_2x`. A

@@ -40,6 +40,16 @@ final class FolderCommandTests: BaseTestCase {
     XCTAssertEqual(contents(of: workspace), ["photos"])
   }
 
+  /// A file left over the size the folder asks for is a failure to whoever
+  /// runs the command, as it is for one file.
+  func testAFolderWithAFileOverTheSizeAskedForFails() async throws {
+    let root = try folder("upload_2KB")
+    try Fixture.noise(at: root.appendingPathComponent("photo.png"), width: 400, height: 300)
+    let failed = try await ForgeCommand.Convert.parse([root.path, "--quiet"]).convert(folders: [root.path], saved: [])
+    XCTAssertEqual(failed, 1)
+    XCTAssertEqual(contents(of: path("upload (Forge)")), ["photo.png"], "and the folder is whole all the same")
+  }
+
   // MARK: - MCP
 
   private func call(_ arguments: [String: Any]) async throws -> (text: String, isError: Bool) {

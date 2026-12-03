@@ -102,7 +102,7 @@ struct FolderSheet: View {
     guard let plan else { return problem == nil ? "Looking at what is in it…" : "" }
     let into = "“\(plan.output.lastPathComponent)”"
     if let outcome {
-      return outcome.failed == 0 ? "Everything is in \(into), beside the original." : "\(outcome.failed) could not be written. The rest is in \(into)."
+      return outcome.done(into: into)
     }
     guard plan.toConvert > 0 else {
       return "Nothing in its name or its folders' names asks for anything. Drop it on a preset, or name it for what it wants, like \(plan.root.lastPathComponent)_privacy."

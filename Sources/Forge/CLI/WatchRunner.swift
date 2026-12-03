@@ -105,7 +105,7 @@ actor WatchRunner {
       let outcome = await plan.run(coordinator: coordinator, limit: settings.maxConcurrentNative)
       memory.know(plan.output)
       print(plan.output.path)
-      FileHandle.standardError.write(Data((outcome.summary + "\n").utf8))
+      FileHandle.standardError.write(Data((outcome.said + "\n").utf8))
     } catch {
       FileHandle.standardError.write(Data("failed     \(url.lastPathComponent): \(error.localizedDescription)\n".utf8))
     }
