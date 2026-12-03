@@ -221,7 +221,7 @@ enum NameTokens {
       result.append(.stripMetadata(policy: privacy))
     }
     if let width = read.width {
-      result.removeAll { if case .resize = $0 { return true } else { return false } }
+      result = result.unsized
       result.append(.resize(width: width, height: nil, fitMode: .proportional))
     }
     if let quality = read.quality {

@@ -44,8 +44,12 @@ Choose a folder to watch, and rename a file in it:
 | `holiday.jpg` → `holiday_2MB.jpg` | The same photo, under 2 MB |
 | `holiday.jpg` → `holiday_800px_privacy.jpg` | 800 pixels wide, without the place, the date, the camera's name and serial numbers, or yours. [What it takes out and what it leaves](#what-leaves-with-your-files) |
 | `sheet.jpg` → `sheet_scan.jpg` | The sheet in the photo, straightened and lit |
+| `shot.png` → `shot_1x.png` | A Retina screenshot at half its pixels: 2400 wide becomes 1200, marked 72 DPI |
+| `photo.jpg` → `photo_half.jpg` | Half as wide and half as tall. `_25pct`, or any other percentage, works the same way, on videos too |
 | `talk.m4a` → `talk.txt` | What is said in it |
 | `anything_ask.jpg` | A small menu beside the pointer asks what you want |
+
+`_1x` and `_2x` read the picture's DPI, so they are for screenshots: 144 DPI is a 2x picture, 216 a 3x one. A picture for print (300 DPI), or one that does not say its DPI, is left as it is, and the card says to use `_50pct` instead. Whenever a screenshot is made smaller, by a word or by a width, it comes out marked 72 DPI, or 144 after `_2x`, so it opens at the size it has. A picture for print keeps its DPI.
 
 Turn on **Only when renamed** and every other file in the folder is left alone, so a whole Desktop can be watched. Your own presets can have a word too: give one the word `web`, and `photo_web.jpg` runs it.
 
@@ -91,11 +95,11 @@ Drop some files, and Forge asks what they should become: a photo is asked about 
 
 ## What it does to a file
 
-Forty-five things, each one a block in a preset, a word in a name, and `--do` on the command line.
+Forty-seven things, each one a block in a preset, a word in a name, and `--do` on the command line.
 
 | | |
 | --- | --- |
-| **Pictures** | `_nobg` `_scan` `_enhance` `_upscale2x` `_crop1x1` `_rotate90` `_brightness+10` `_blurbg` `_gray` `_round40` `_border40` `_mark(©)` `_grid3x3` `_layers` |
+| **Pictures** | `_nobg` `_scan` `_enhance` `_upscale2x` `_half` `_1x` `_crop1x1` `_rotate90` `_brightness+10` `_blurbg` `_gray` `_round40` `_border40` `_mark(©)` `_grid3x3` `_layers` |
 | **Videos** | `_trim10-45` `_crop16x9` `_speed2x` `_slowmo2x` `_mute` `_reverse` `_loop3` `_1080p` `_fps30` `_frames5s` `_at12s` `_splitchapters` `_sync+200ms` |
 | **Sound** | `_voice` `_normalize` `_nosilence` `_fade3s` `_pitch+2` `_mono` `_wave` |
 | **PDF** | `_lighter` `_pages2-5` `_nopages1` `_splitpages` `_2up` `_numbers` `_tables` `_images` `_dpi300` `_askpassword` `_unlock` |
@@ -206,6 +210,8 @@ ln -s /Applications/Forge.app/Contents/MacOS/Forge /usr/local/bin/forge
 ```bash
 forge convert *.png --to jpeg --quality 80 --out ./web
 forge convert clip.mov --do trim10-45 --do mute --out ./out
+forge convert shot.png --do 1x --out ./out
+forge convert *.jpg --resize 50% --out ./small
 forge convert photo.heic --preset "Web JPEG" --out ~/Desktop
 forge join one.pdf two.pdf --out ./out
 forge watch ~/Desktop --preset "Web JPEG" --out ~/Desktop --only-renamed

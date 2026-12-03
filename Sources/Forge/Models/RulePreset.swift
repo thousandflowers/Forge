@@ -156,7 +156,9 @@ struct RulePreset: Identifiable, Codable, Hashable, Sendable {
   ) -> [Operation] {
     var actions: [Operation] = []
     if let targetFormat { actions.append(.convertFormat(to: targetFormat)) }
-    if let resize {
+    if let percent = resize?.percent {
+      actions.append(.tool(.scale(percent)))
+    } else if let resize {
       actions.append(.resize(width: resize.width, height: resize.height, fitMode: resize.fitMode))
     }
     if let quality { actions.append(.quality(level: quality)) }
@@ -230,6 +232,7 @@ struct RulePreset: Identifiable, Codable, Hashable, Sendable {
 
   var resize: ResizeSpec? {
     actions.compactMap { action -> ResizeSpec? in
+      if case .tool(.scale(let percent)) = action { return ResizeSpec(percent: percent) }
       guard case .resize(let width, let height, let fitMode) = action else { return nil }
       return ResizeSpec(width: width, height: height, fitMode: fitMode)
     }.first
@@ -357,6 +360,8 @@ struct ResizeSpec: Codable, Hashable, Sendable {
   var width: Int?
   var height: Int?
   var fitMode: ResizeFitMode = .proportional
+  /// A share of its size, in hundredths, instead of a width and a height.
+  var percent: Int?
 }
 
 enum PresetCategory: String, Codable, CaseIterable, Sendable {

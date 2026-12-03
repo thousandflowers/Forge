@@ -950,7 +950,11 @@ final class AppModel: ObservableObject {
       var card = unanswered(url, lines: said.lines)
       card.words = said.notes
       return results.show(card)
-    case .leave, .run, .ask: break
+    case .run(let preset):
+      // A density its DPI cannot give: left as it is, and it is said what
+      // to write instead.
+      if let why = await Self.densityRefused(url, by: preset) { return results.show(unanswered(url, lines: [why])) }
+    case .leave, .ask: break
     }
     guard arrival != .leave, let file = try? ProcessableFile(url: url) else {
       return // nothing asked for, or not something Forge converts
@@ -986,6 +990,18 @@ final class AppModel: ObservableObject {
     }
 
     await refreshHistory()
+  }
+
+  /// Why the density a name or a preset asks for is not one this picture
+  /// can be brought to. Nil where it can, or where none is asked.
+  nonisolated static func densityRefused(_ url: URL, by preset: RulePreset) async -> String? {
+    // Asked of pictures: for a film in a folder that says `_1x` the word is
+    // passed over, as any word for another kind of file is.
+    guard UTType(filenameExtension: url.pathExtension).map(Tool.density(1).suits) ?? false else { return nil }
+    for case .density(let times) in preset.inherited.tools + preset.actions.tools {
+      do { _ = try Density.factor(dpi: ImageProcessor.dpi(of: url), to: times) } catch { return error.localizedDescription }
+    }
+    return nil
   }
 
   /// A card about a file nothing was done to: what it says, and no Undo.

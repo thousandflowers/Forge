@@ -188,6 +188,37 @@ final class WordsInAWatchedFolderTests: BaseTestCase {
     XCTAssertNil(model.lastError)
   }
 
+  /// `_1x` on a picture whose DPI says nothing of a screen: it is left as
+  /// it is, and the card says what to write instead.
+  func test_aDensityWithNothingToRead_isLeft_andTheCardSaysWhy() async throws {
+    let (named, before) = try await rename(to: "a_1x.png")
+    let card = try XCTUnwrap(model.results.cards.first)
+    let refusal = try XCTUnwrap({ () -> String? in
+      do { _ = try Density.factor(dpi: ImageProcessor.dpi(of: named), to: 1); return nil } catch { return error.localizedDescription }
+    }(), "the fixture is no Retina screenshot")
+    XCTAssertEqual(card.lines, [refusal])
+    XCTAssertFalse(card.hasUndo)
+    XCTAssertEqual(try Data(contentsOf: named), before)
+    try await Task.sleep(nanoseconds: 800_000_000)
+    XCTAssertTrue(model.history.isEmpty)
+    XCTAssertNil(model.lastError)
+  }
+
+  /// A density is asked of pictures. A folder that says `_1x` and is given
+  /// a film has nothing to refuse it for.
+  func test_aDensityIsAskedOfPicturesOnly() async throws {
+    var preset = RulePreset(name: "1x", description: "", category: .image, actions: [.tool(.density(1))])
+    preset.inherited = NameTokens.read("shot_1x.png")
+    let note = path("note.txt")
+    try Data("words".utf8).write(to: note)
+    let refused = await AppModel.densityRefused(note, by: preset)
+    XCTAssertNil(refused)
+    let film = path("clip.mov")
+    try Data().write(to: film)
+    let alsoRefused = await AppModel.densityRefused(film, by: preset)
+    XCTAssertNil(alsoRefused)
+  }
+
   func test_aSlipLeftAsItIs_nothingIsDone() async throws {
     let (named, before) = try await rename(to: "a_gary.png")
     let card = try XCTUnwrap(model.results.cards.first)

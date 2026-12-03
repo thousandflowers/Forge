@@ -39,6 +39,8 @@ struct MediaEdit {
     case size(width: Int?, height: Int?, mode: ResizeFitMode)
     /// The short side, and never larger than it is.
     case lines(Int)
+    /// This share of its size, in hundredths.
+    case share(Int)
   }
 
   init(_ operations: [Operation]) {
@@ -56,6 +58,7 @@ struct MediaEdit {
       case .tool(.turn(let turn)): shapes.append(.turn(turn))
       case .tool(.crop(let crop)): shapes.append(.crop(crop))
       case .tool(.lines(let lines)): shapes.append(.lines(lines))
+      case .tool(.scale(let share)): shapes.append(.share(share))
       case .tool(.gray): isGray = true
       case .tool(.removeBackground): isCutOut = true
       case .tool(.slowMotion(let times)): slow = times
@@ -160,6 +163,11 @@ struct MediaEdit {
         guard let render = MediaProcessor.renderSize(natural: size, width: width, height: height, mode: mode) else { continue }
         transform = transform.concatenating(MediaProcessor.placement(of: size, in: render, mode: mode))
         size = render
+      case .share(let share):
+        let width = Int((size.width * CGFloat(share) / 100).rounded())
+        guard let render = MediaProcessor.renderSize(natural: size, width: width, height: nil, mode: .proportional) else { continue }
+        transform = transform.concatenating(MediaProcessor.placement(of: size, in: render, mode: .proportional))
+        size = render
       case .lines(let lines):
         let short = min(size.width, size.height)
         guard short > CGFloat(lines), let render = MediaProcessor.renderSize(
@@ -208,6 +216,9 @@ struct MediaEdit {
       case .crop(let crop): filters.append(crop.ffmpeg)
       case .size(let width, let height, let mode): filters.append(ExternalBridge.scaling(width: width, height: height, mode: mode))
       case .lines(let lines): filters.append("scale='if(gt(iw,ih),-2,min(iw,\(lines)))':'if(gt(iw,ih),min(ih,\(lines)),-2)'")
+      // Even numbers each way: most encoders take no others. And never
+      // none: asked for nothing wide, ffmpeg leaves it the size it was.
+      case .share(let share): filters.append("scale='max(2,trunc(iw*\(share)/200)*2)':'max(2,trunc(ih*\(share)/200)*2)'")
       }
     }
     if isGray { filters.append("hue=s=0") }

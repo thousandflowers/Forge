@@ -218,6 +218,7 @@ struct AskRequest: Equatable {
       case (_, .bytes(let bytes)):
         run = run.replacing(.limitSize(bytes: bytes))
       case (.width, .number(let value)):
+        run.actions = run.actions.withoutShares
         run = run.replacing(.resize(width: Int(value), height: nil, fitMode: .proportional))
       case (.quality, .number(let value)):
         run = run.replacing(.quality(level: Int(value)))

@@ -246,7 +246,7 @@ actor ProcessingCoordinator {
     let wanted: [(branch: String?, actions: [Operation])] = widths.count < 2 ? resolution.chains : resolution.chains.flatMap { chain in
       widths.map { width in
         ([chain.branch, "\(width)px"].compactMap { $0 }.joined(separator: "-"),
-         chain.actions.filter { $0.id != "resize" } + [.resize(width: width, height: nil, fitMode: .proportional)])
+         chain.actions.unsized + [.resize(width: width, height: nil, fitMode: .proportional)])
       }
     }
     for chain in wanted {
@@ -1085,6 +1085,8 @@ actor ProcessingCoordinator {
   /// used to give `photo.jpg`, `photo 2.jpg` and `photo 3.jpg`, which says
   /// nothing about which is which.
   private static func sizeSuffix(for preset: RulePreset) -> String {
+    // Two shares of one picture are two names as well.
+    if let said = preset.actions.tools.first(where: \.saysASize) { return "-" + said.word }
     guard let resize = preset.resize else { return "" }
     switch (resize.width, resize.height) {
     case let (width?, _): return "-\(width)"

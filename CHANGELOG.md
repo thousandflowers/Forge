@@ -7,6 +7,13 @@ the commits; this is what somebody using it would notice.
 
 ### Added
 
+- **Words for scale.** `_half` and `_50pct` (any percentage from 1 to 400)
+  make a picture or a video that share of its size. `_1x` and `_2x` read a
+  screenshot's DPI and bring it to that density: a 2400 pixel Retina
+  screenshot becomes 1200 wide with `_1x`. A picture for print, or one that
+  does not say its DPI, is left as it is, and the card says to use `_50pct`.
+  The same words work after `forge convert --do`, `--resize` takes `50%`, and
+  the Resize block has a percentage beside pixels. (#68)
 - **⌘Z undoes the last automatic conversion.** The same as the Undo button on
   the card in the corner: what was made goes to the Trash and the original is
   as it was. Press it again for the conversion before. It works in Forge's
@@ -40,6 +47,13 @@ the commits; this is what somebody using it would notice.
   of its own used to convert the file anyway.
 - A number typed after a name (`beach_01.jpg`) is part of the name, and
   nothing is said about it.
+
+### Fixed
+
+- A screenshot made smaller kept the DPI it had, so a 1200 pixel picture
+  still marked 144 DPI opened at half its size in Preview and landed small
+  in Pages and Keynote. It now comes out at 72 DPI, or at 144 after `_2x`. A
+  picture for print keeps its DPI. (#69)
 
 ## 0.3.2 - 2026-12-01
 

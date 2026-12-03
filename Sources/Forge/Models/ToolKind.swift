@@ -11,7 +11,7 @@ extension Tool {
     case pages, dropPages
     case lighter
     case sync, adjust, border, mark, digest, wave
-    case enhance, upscale, scan, gray, blurBackground, round, tile, layers
+    case enhance, upscale, scale, density, scan, gray, blurBackground, round, tile, layers
     case slowMotion, still, rate, lines
     case voice, mono, fade, pitch, noSilence
     case lock, unlock, numbers, sheet, dpi, pictures, tables
@@ -41,6 +41,8 @@ extension Tool {
       case .wave: return "Draw the sound"
       case .enhance: return "Enhance"
       case .upscale: return "Enlarge"
+      case .scale: return "Scale"
+      case .density: return "Screen density"
       case .scan: return "Scan"
       case .gray: return "Black and white"
       case .blurBackground: return "Blur the background"
@@ -91,6 +93,8 @@ extension Tool {
       case .wave: return "waveform"
       case .enhance: return "wand.and.stars"
       case .upscale: return "arrow.up.left.and.arrow.down.right"
+      case .scale: return "arrow.down.right.and.arrow.up.left"
+      case .density: return "rectangle.on.rectangle"
       case .scan: return "doc.viewfinder"
       case .gray: return "circle.lefthalf.filled"
       case .blurBackground: return "person.and.background.dotted"
@@ -141,6 +145,8 @@ extension Tool {
       case .wave: return "A video of its waveform, to post where only videos go"
       case .enhance: return "Better light and colors, chosen by macOS"
       case .upscale: return "Two, three or four times as large"
+      case .scale: return "A share of its size: half, a quarter, any percentage"
+      case .density: return "A Retina screenshot at 1x or 2x, read from its DPI"
       case .scan: return "The sheet in the photo, straightened and lit"
       case .gray: return "Without its colors"
       case .blurBackground: return "The subject stays sharp"
@@ -192,6 +198,8 @@ extension Tool {
       case .wave: return .wave
       case .enhance: return .enhance
       case .upscale: return .upscale(2)
+      case .scale: return .scale(50)
+      case .density: return .density(1)
       case .scan: return .scan
       case .gray: return .gray
       case .blurBackground: return .blurBackground
@@ -234,6 +242,8 @@ extension Tool {
       case .wave: return [.audio]
       case .enhance: return [.image]
       case .upscale: return [.image]
+      case .scale: return [.image, .video]
+      case .density: return [.image]
       case .scan: return [.image]
       case .gray: return [.image, .video]
       case .blurBackground: return [.image]
@@ -285,6 +295,8 @@ extension Tool {
     case .wave: return .wave
     case .enhance: return .enhance
     case .upscale: return .upscale
+    case .scale: return .scale
+    case .density: return .density
     case .scan: return .scan
     case .gray: return .gray
     case .blurBackground: return .blurBackground
@@ -349,8 +361,13 @@ extension Tool {
     if case .turn(let turn) = self, turn == .mirror || turn == .flip { return turn.rawValue }
     // And brighter is not instead of more contrast.
     if case .adjust(let what, _) = self { return what.rawValue }
+    // One size at a time, however it is said.
+    if case .density = self { return Kind.scale.rawValue }
     return kind.rawValue
   }
+
+  /// A share or a density: a size, said another way than a width.
+  var saysASize: Bool { slot == Kind.scale.rawValue }
 
   func suits(_ type: UTType) -> Bool {
     if case .divide(let division) = self {
@@ -389,6 +406,8 @@ extension Tool {
     case .mark(let text): return "Watermark “\(text)”"
     case .digest(let digest): return digest == .sha256 ? "SHA-256" : "Base64"
     case .upscale(let times): return "Enlarge \(times)×"
+    case .scale(let share): return share == 50 ? "Half its size" : "\(share)% of its size"
+    case .density(let times): return "At \(times)×"
     case .round(let radius): return "Round the corners, \(radius) px"
     case .tile(let across, let down): return "Cut into \(across) × \(down)"
     case .slowMotion(let times): return "Slow motion \(times)×"
