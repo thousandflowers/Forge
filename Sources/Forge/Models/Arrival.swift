@@ -23,11 +23,14 @@ enum Arrival: Equatable {
   ///   comes with a tool in its name is only called that.
   /// - Parameter said: what its name says word by word, where it has just been
   ///   renamed: what was typed is all read, not only what stands at the end.
-  /// - Parameter namedSubfoldersAsk: where only renames count, whether being
-  ///   put into a subfolder whose name says what it wants is asking enough.
+  /// - Parameter namedSubfoldersAsk: in a watched folder where only renames
+  ///   count, whether being put into a subfolder whose name says what it
+  ///   wants is asking enough. Nil where nothing is watched: a folder dropped
+  ///   on Forge is converted once, to the bottom, and `_always` and `_once`
+  ///   on the folders inside it are not heard.
   /// - Parameter folders: the folders it is in, from the one dropped or watched
   ///   down. What their names say is added under what the file's own name says.
-  static func of(_ url: URL, folderPreset: RulePreset?, presets: [RulePreset], onlyWhenRenamed: Bool, renamed: Bool = true, said: NameReport? = nil, namedSubfoldersAsk: Bool = true, in folders: PathWords = PathWords()) -> Arrival {
+  static func of(_ url: URL, folderPreset: RulePreset?, presets: [RulePreset], onlyWhenRenamed: Bool, renamed: Bool = true, said: NameReport? = nil, namedSubfoldersAsk: Bool? = nil, in folders: PathWords = PathWords()) -> Arrival {
     if let said {
       // Before anything else, and whatever the folder would have done with
       // it: somebody wrote to Forge, and is answered.
@@ -35,9 +38,13 @@ enum Arrival: Equatable {
       if said.saysNothing { return .notUnderstood(said) }
     }
     var inherited = folders.read(for: UTType(filenameExtension: url.pathExtension), presets: presets)
+    // One subfolder says for itself what the folder's menu says for all:
+    // `_always` asks of whatever lands in it, `_once` of nothing that does.
+    let lasting = namedSubfoldersAsk == nil ? nil : folders.lasting(presets: presets)
+    let asks = lasting.map { $0 == .always } ?? namedSubfoldersAsk ?? true
     let found = plain(url, folderPreset: folders.preset(for: url, in: presets) ?? folderPreset, presets: presets,
-                      onlyWhenRenamed: onlyWhenRenamed, renamed: renamed, inherits: !inherited.isEmpty,
-                      placed: namedSubfoldersAsk && folders.asksBelow(of: url, presets: presets), said: said?.read)
+                      onlyWhenRenamed: onlyWhenRenamed || lasting == .once, renamed: renamed, inherits: !inherited.isEmpty,
+                      placed: asks && folders.asksBelow(of: url, presets: presets), said: said?.read)
     let readsTools = renamed && !NameTokens.read(url.lastPathComponent).tools.isEmpty
     // Under the name as it is read from its end, which says the same or less.
     if let said { inherited = .resolving([inherited, said.read]) }

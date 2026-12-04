@@ -90,8 +90,10 @@ extension MonitoredFolder {
       case .arrivals: return "Whatever lands in the folder is converted."
       case .renamedOrPlaced:
         return "A file is left alone until its name says what it wants: photo_max2MB, photo_privacy, or a preset’s own word. "
-          + "One put into a subfolder like Trip_800px is converted as it lands."
-      case .renamed: return "A file is left alone until its name says what it wants, in a subfolder like Trip_800px too."
+          + "One put into a subfolder like Trip_800px is converted as it lands, unless the subfolder says \(WordMark.word(PathWords.Lasting.once.rawValue))."
+      case .renamed:
+        return "A file is left alone until its name says what it wants, in a subfolder like Trip_800px too, "
+          + "unless the subfolder says \(WordMark.word(PathWords.Lasting.always.rawValue))."
       }
     }
   }

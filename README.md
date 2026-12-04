@@ -90,6 +90,13 @@ It does not have to be dropped. In a watched folder, rename a folder inside it t
 - **Renamed files, and files put in a named subfolder.** A file is left alone until its name says what it wants; one put into a subfolder like `Trip_800px` is converted as it lands, the folder's name being the asking. The Desktop and Downloads begin here.
 - **Renamed files only.** A rename is wanted everywhere, in `Trip_800px` too.
 
+**One subfolder can say it for itself.** Two words are for a folder's name, in a watched folder, and win over the menu for that folder:
+
+- **`_always`**: whatever lands in it is converted. `Trip_800px_always` goes on making pictures 800 pixels wide where the menu says Renamed files only.
+- **`_once`**: what is in it when it is given its name is converted, and what lands in it afterwards is left alone until it is renamed. `Trip_800px_once` does that where the menu says a named subfolder asks.
+
+In a file's name they are not words, and a folder dropped on Forge is converted once whatever the folders inside it are called.
+
 On the Desktop and in Downloads the file is replaced where it is and the original kept in Backups, as for a file renamed there. A folder set up before keeps doing what it did: one that included its subfolders says All, and if it was only for renames it says Renamed files only.
 
 From the command line, `forge convert delivery_800px_privacy --dry-run` says what would happen without writing anything.

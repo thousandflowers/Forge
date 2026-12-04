@@ -21,6 +21,10 @@ the commits; this is what somebody using it would notice.
   second, a file dropped into `Trip_800px` is converted as it lands, and
   with the third it has to be renamed there too. Folders set up before
   keep doing what they did.
+- **`_always` and `_once`, for one subfolder.** In a watched folder,
+  `Trip_800px_always` converts whatever lands in it, and `Trip_800px_once`
+  what was in it when it was called that and nothing after, whatever the
+  folder's menu says for the rest.
 - **Hide the Dock icon.** Settings › General. Forge leaves the Dock and ⌘Tab
   at once and stays in the menu bar, where the hammer opens the window,
   History and Settings as before; switched back, the icon returns, without

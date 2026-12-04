@@ -181,8 +181,8 @@ enum NameTokens {
     for piece in pieces.reversed().dropLast() {
       if let said = word(piece, for: type) {
         layers.insert(said, at: 0)
-      } else if let presetWords, presetWords.contains(piece.lowercased()) || Tool(word: piece) != nil {
-        // A word, for another kind of file or naming a preset.
+      } else if let presetWords, presetWords.contains(piece.lowercased()) || Tool(word: piece) != nil || PathWords.Lasting(word: piece) != nil {
+        // A word, for another kind of file, naming a preset, or about the folder.
         layers.insert(Read(), at: 0)
       } else {
         // Anything else ends the run. Without this, a date or a word in the

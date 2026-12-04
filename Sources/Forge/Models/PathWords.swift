@@ -43,6 +43,25 @@ struct PathWords: Hashable, Sendable {
     return read.suited(to: type.flatMap(ConvertKind.init(fileType:)))
   }
 
+  /// How long a subfolder's name goes on asking, said in the name itself:
+  /// `Trip_800px_always` converts whatever lands in it; `Trip_800px_once`
+  /// what was in it when it was called that, and nothing that comes after.
+  /// Words for a folder in a watched one: in a file's name they are a name.
+  enum Lasting: String, CaseIterable, Sendable {
+    case always, once
+
+    init?(word: String) { self.init(rawValue: word.lowercased()) }
+  }
+
+  /// What the nearest folder under the watched one says of itself. The
+  /// watched one's own name is passed over, as for what it asks.
+  func lasting(presets: [RulePreset] = []) -> Lasting? {
+    for folder in folders.dropFirst().reversed() {
+      if let said = Self.pieces(of: folder, presets: presets).words.reversed().compactMap(Lasting.init(word:)).first { return said }
+    }
+    return nil
+  }
+
   /// Whether a folder under the watched one asks something of this file: a
   /// word for its kind, or a preset's own word. The watched one's own name is
   /// passed over: it is where things arrive, not what is asked.
@@ -63,17 +82,21 @@ struct PathWords: Hashable, Sendable {
   /// The folder's name once what it says has been taken out: `rossi_800px`
   /// comes out as `rossi`.
   static func plain(_ folder: String, presets: [RulePreset] = []) -> String {
+    pieces(of: folder, presets: presets).name.joined(separator: String(WordMark.current))
+  }
+
+  /// A folder's name in two: what it is called, and the words after it.
+  private static func pieces(of folder: String, presets: [RulePreset]) -> (name: ArraySlice<String>, words: ArraySlice<String>) {
     let pieces = folder.split(separator: WordMark.current, omittingEmptySubsequences: false).map(String.init)
-    guard pieces.count > 1 else { return folder }
     let words = Set(presets.compactMap(\.triggerWord))
     var kept = pieces.count
     // From the end, as it is read: only the run of words at the end is words.
     while kept > 1, isWord(pieces[kept - 1], presetWords: words) { kept -= 1 }
-    return pieces[..<kept].joined(separator: String(WordMark.current))
+    return (pieces[..<kept], pieces[kept...])
   }
 
   private static func isWord(_ piece: String, presetWords: Set<String>) -> Bool {
-    if presetWords.contains(piece.lowercased()) || Tool(word: piece) != nil { return true }
+    if presetWords.contains(piece.lowercased()) || Tool(word: piece) != nil || Lasting(word: piece) != nil { return true }
     // Whatever kind of file, a word for one of them is a word.
     return !NameTokens.read(folder: "x" + WordMark.word(piece), for: nil).isEmpty
   }

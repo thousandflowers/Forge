@@ -290,8 +290,8 @@ final class WhenAFileIsConvertedTests: BaseTestCase {
 
   func test_eachSaysWhatItComesTo() {
     XCTAssertEqual(Converts.arrivals.explanation, "Whatever lands in the folder is converted.")
-    XCTAssertEqual(Converts.renamedOrPlaced.explanation, "A file is left alone until its name says what it wants: photo_max2MB, photo_privacy, or a preset’s own word. One put into a subfolder like Trip_800px is converted as it lands.")
-    XCTAssertEqual(Converts.renamed.explanation, "A file is left alone until its name says what it wants, in a subfolder like Trip_800px too.")
+    XCTAssertEqual(Converts.renamedOrPlaced.explanation, "A file is left alone until its name says what it wants: photo_max2MB, photo_privacy, or a preset’s own word. One put into a subfolder like Trip_800px is converted as it lands, unless the subfolder says _once.")
+    XCTAssertEqual(Converts.renamed.explanation, "A file is left alone until its name says what it wants, in a subfolder like Trip_800px too, unless the subfolder says _always.")
   }
 
   func test_aFolderConvertsWhateverArrives_untilSomebodySaysOtherwise() {
@@ -368,6 +368,74 @@ final class WhenAFileIsConvertedTests: BaseTestCase {
 
   func test_renamedOrPlaced_aFilePutInANamedSubfolderIsDone() throws {
     guard case .run(let preset) = arrival("/tmp/watched/Trip_800px/photo.png", .renamedOrPlaced) else { return XCTFail("left alone") }
+    XCTAssertEqual(preset.inherited.width, 800)
+  }
+
+  // MARK: - Said by one subfolder for itself: _always, _once
+
+  /// Words for a folder: taken out of its name with the others, and the
+  /// words beside them are read as they were.
+  func test_alwaysAndOnce_areWordsInAFoldersName() {
+    XCTAssertEqual(PathWords.plain("Trip_800px_always"), "Trip")
+    XCTAssertEqual(PathWords.plain("Trip_once_800px"), "Trip")
+    XCTAssertEqual(PathWords.plain("Trip_Always"), "Trip")
+    XCTAssertTrue(Arrival.says(folderNamed: "Trip_800px_once", presets: []))
+    XCTAssertEqual(NameTokens.read(folder: "Trip_800px_always", for: .png).width, 800)
+    XCTAssertEqual(NameTokens.read(folder: "Trip_once_800px", for: .png).width, 800)
+  }
+
+  /// In a file's name they are not words: `once.png`, `photo_always.png` are
+  /// what somebody called a file.
+  func test_inAFilesName_theyAreAName() {
+    XCTAssertTrue(NameTokens.read("photo_800px_always.png").isEmpty)
+    XCTAssertEqual(NameTokens.read("photo_always_800px.png").width, 800)
+    XCTAssertEqual(NameTokens.read("photo_once.png"), NameTokens.Read())
+  }
+
+  func test_theNearestFolderSaysHowLongItAsks_andTheWatchedOneDoesNot() {
+    XCTAssertEqual(PathWords(folders: ["watched", "Trip_800px_always"]).lasting(), .always)
+    XCTAssertEqual(PathWords(folders: ["watched", "Trip_800px_once"]).lasting(), .once)
+    XCTAssertEqual(PathWords(folders: ["watched", "A_800px_once", "B_always"]).lasting(), .always)
+    XCTAssertEqual(PathWords(folders: ["watched", "A_800px_once", "B"]).lasting(), .once)
+    XCTAssertNil(PathWords(folders: ["watched", "Trip_800px"]).lasting())
+    XCTAssertNil(PathWords(folders: ["Inbox_always"]).lasting(), "where things arrive, not what is asked")
+    XCTAssertNil(PathWords(folders: ["watched", "always_Trip"]).lasting(), "only the words at the end are words")
+  }
+
+  /// `_always`: what lands in it is converted, where the folder's menu says
+  /// only renames count everywhere.
+  func test_always_whatLandsIsDone_whateverTheMenuSays() throws {
+    for converts in Converts.allCases {
+      guard case .run(let preset) = arrival("/tmp/watched/Trip_800px_always/photo.png", converts) else { return XCTFail("left alone: \(converts)") }
+      XCTAssertEqual(preset.inherited.width, 800, "\(converts)")
+    }
+  }
+
+  /// `_once`: what lands in it is left alone, where the menu says a named
+  /// subfolder asks, and where it says everything that arrives is converted.
+  func test_once_whatLandsIsLeftAlone_whateverTheMenuSays() {
+    for converts in Converts.allCases {
+      XCTAssertEqual(arrival("/tmp/watched/Trip_800px_once/photo.png", converts), .leave, "\(converts)")
+    }
+  }
+
+  /// Renamed in it, a file is still done what its name and the folder's say.
+  func test_once_aFileRenamedThere_isDone() throws {
+    guard case .run(let preset) = arrival("/tmp/watched/Trip_800px_once/photo_privacy.png", .renamedOrPlaced, renamed: true) else { return XCTFail("left alone") }
+    XCTAssertEqual(preset.inherited.width, 800)
+  }
+
+  /// `_always` by itself asks nothing: there is nothing to do to the file.
+  func test_always_withNothingElseInTheName_asksNothing() {
+    XCTAssertEqual(arrival("/tmp/watched/Trip_always/photo.png", .renamed), .leave)
+  }
+
+  /// A folder dropped on Forge, or renamed and taken whole, is converted
+  /// once to the bottom: there `_once` on a folder inside it is only a name.
+  func test_inAFolderConvertedWhole_onceIsNotHeard() throws {
+    let url = URL(fileURLWithPath: "/tmp/Trip/day_800px_once/photo.png")
+    let found = Arrival.of(url, folderPreset: nil, presets: [], onlyWhenRenamed: false, in: PathWords(file: url, root: URL(fileURLWithPath: "/tmp/Trip")))
+    guard case .run(let preset) = found else { return XCTFail("left alone") }
     XCTAssertEqual(preset.inherited.width, 800)
   }
 
@@ -679,6 +747,30 @@ final class SubfoldersInTheAppTests: BaseTestCase {
     let keptAfter = try await store.loadMonitoredFolders().first?.converts
     XCTAssertEqual(keptAfter, .renamedOrPlaced)
     XCTAssertEqual(model.folders.first?.subfolders, .named, "nothing else about it changed")
+  }
+
+  /// One subfolder says for itself what the menu says for all of them.
+  func test_aSubfolderCalledAlwaysOrOnce_goesItsOwnWay() async throws {
+    let magic = try folder("watched/Trip_100px_always"), single = try folder("watched/Other_100px_once")
+    try await longThere()
+    try watch(.named)
+    let folder = try XCTUnwrap(model.folders.first)
+    model.setConverts(folder, .renamed)
+    try await Task.sleep(nanoseconds: 800_000_000)
+
+    let inMagic = try drop("photo.png", into: magic)
+    try await waitFor { self.width(of: inMagic) == 100 }
+    XCTAssertEqual(width(of: inMagic), 100, "the menu wants a rename, and this one says always")
+
+    model.setConverts(folder, .renamedOrPlaced)
+    let inSingle = try drop("photo.png", into: single)
+    let again = try drop("again.png", into: magic)
+    try await waitFor { self.width(of: again) == 100 }
+    XCTAssertEqual(width(of: again), 100)
+    try await Task.sleep(nanoseconds: 1_500_000_000)
+    XCTAssertEqual(width(of: inSingle), 400, "the menu says a named subfolder asks, and this one says once")
+    XCTAssertTrue(model.isSpokenFor(magic.appendingPathComponent("x.png")))
+    XCTAssertFalse(model.isSpokenFor(single.appendingPathComponent("x.png")))
   }
 
   func test_whenItIsConverted_forAFolderThatIsNoLongerThere_doesNothing() throws {
