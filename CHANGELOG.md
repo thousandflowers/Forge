@@ -7,6 +7,13 @@ the commits; this is what somebody using it would notice.
 
 ### Added
 
+- **`_srgb`.** A picture's colors converted into sRGB, pixel by pixel, with
+  the sRGB profile written into the file: a Display P3 photo or screenshot
+  that looks the same in a browser that ignores profiles. It adds up with
+  the other words (`screenshot_srgb_privacy.png`), keeps sixteen bits where
+  there are sixteen, and is a block in the preset editor. For pictures. The
+  Store's `_igpost`, `_story` and `_email` now include it; a copy installed
+  before is not changed.
 - **`_privacy` in four words.** `_nogps`, `_noserial`, `_nodate` and
   `_noauthor` each take one thing out of a picture and leave the rest, and
   they add up: `holiday_800px_nogps_noserial.jpg` has no place and no serial

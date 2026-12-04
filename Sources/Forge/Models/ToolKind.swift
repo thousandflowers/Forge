@@ -11,7 +11,7 @@ extension Tool {
     case pages, dropPages
     case lighter
     case sync, adjust, border, mark, digest, without, roughGPS, wave
-    case enhance, upscale, scale, density, scan, gray, blurBackground, round, tile, layers
+    case enhance, upscale, scale, density, scan, gray, srgb, blurBackground, round, tile, layers
     case slowMotion, still, rate, lines
     case voice, mono, fade, pitch, noSilence
     case lock, unlock, numbers, sheet, dpi, pictures, tables
@@ -47,6 +47,7 @@ extension Tool {
       case .density: return "Screen density"
       case .scan: return "Scan"
       case .gray: return "Black and white"
+      case .srgb: return "Convert to sRGB"
       case .blurBackground: return "Blur the background"
       case .round: return "Round the corners"
       case .tile: return "Cut into tiles"
@@ -101,6 +102,7 @@ extension Tool {
       case .density: return "rectangle.on.rectangle"
       case .scan: return "doc.viewfinder"
       case .gray: return "circle.lefthalf.filled"
+      case .srgb: return "paintpalette"
       case .blurBackground: return "person.and.background.dotted"
       case .round: return "app"
       case .tile: return "square.grid.3x3"
@@ -155,6 +157,7 @@ extension Tool {
       case .density: return "A Retina screenshot at 1x or 2x, read from its DPI"
       case .scan: return "The sheet in the photo, straightened and lit"
       case .gray: return "Without its colors"
+      case .srgb: return "The colors every browser and phone shows the same"
       case .blurBackground: return "The subject stays sharp"
       case .round: return "Transparent corners"
       case .tile: return "So many across and so many down"
@@ -210,6 +213,7 @@ extension Tool {
       case .density: return .density(1)
       case .scan: return .scan
       case .gray: return .gray
+      case .srgb: return .srgb
       case .blurBackground: return .blurBackground
       case .round: return .round(40)
       case .tile: return .tile(3, 3)
@@ -256,6 +260,7 @@ extension Tool {
       case .density: return [.image]
       case .scan: return [.image]
       case .gray: return [.image, .video]
+      case .srgb: return [.image]
       case .blurBackground: return [.image]
       case .round: return [.image]
       case .tile: return [.image]
@@ -311,6 +316,7 @@ extension Tool {
     case .density: return .density
     case .scan: return .scan
     case .gray: return .gray
+    case .srgb: return .srgb
     case .blurBackground: return .blurBackground
     case .round: return .round
     case .tile: return .tile
@@ -435,7 +441,7 @@ extension Tool {
     case .sheet(let count): return "\(count) pages a sheet"
     case .dpi(let dots): return "\(dots) dpi"
     case .tidy(let tidying): return tidying == .min ? "Minified" : "Pretty-printed"
-    case .mute, .normalize, .reverse, .removeBackground, .lighter, .wave, .enhance, .scan, .gray, .blurBackground, .layers,
+    case .mute, .normalize, .reverse, .removeBackground, .lighter, .wave, .enhance, .scan, .gray, .srgb, .blurBackground, .layers,
          .voice, .mono, .noSilence, .lock, .unlock, .numbers, .pictures, .tables:
       return kind.title
     }

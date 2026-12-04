@@ -55,6 +55,9 @@ enum Tool: Hashable, Sendable {
   /// The sheet of paper in it, straightened and lit.
   case scan
   case gray
+  /// Its colours carried into sRGB, the space every browser and phone takes
+  /// a picture to be in: the pixels converted, and the file saying so.
+  case srgb
   case blurBackground
   /// Corners this round, in pixels.
   case round(Int)
@@ -217,7 +220,7 @@ extension Tool {
   /// same one.
   private static let readers: [@Sendable (String) -> Tool?] = [
     { ["mute": .mute, "normalize": .normalize, "reverse": .reverse, "lighter": .lighter, "wave": .wave, "nobg": .removeBackground, "splitchapters": .divide(.chapters), "splitpages": .divide(.pages(1))][$0] },
-    { ["enhance": .enhance, "scan": .scan, "gray": .gray, "grey": .gray, "blurbg": .blurBackground, "layers": .layers][$0] },
+    { ["enhance": .enhance, "scan": .scan, "gray": .gray, "grey": .gray, "srgb": .srgb, "blurbg": .blurBackground, "layers": .layers][$0] },
     { ["voice": .voice, "mono": .mono, "nosilence": .noSilence, "4k": .lines(2160)][$0] },
     { ["askpassword": .lock, "unlock": .unlock, "numbers": .numbers, "images": .pictures, "tables": .tables][$0] },
     { Tidying(rawValue: $0).map(Tool.tidy) },
@@ -335,6 +338,7 @@ extension Tool {
     case .density(let times): return "\(times)x"
     case .scan: return "scan"
     case .gray: return "gray"
+    case .srgb: return "srgb"
     case .blurBackground: return "blurbg"
     case .round(let radius): return "round\(radius)"
     case .tile(let across, let down): return "grid\(across)x\(down)"

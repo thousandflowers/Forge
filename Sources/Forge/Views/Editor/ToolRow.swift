@@ -117,7 +117,7 @@ struct ToolRow: View {
       }
       .labelsHidden().frame(maxWidth: 160, alignment: .leading)
       .accessibilityLabel(Text("Tidy the code"))
-    case .mute, .normalize, .reverse, .removeBackground, .lighter, .wave, .enhance, .scan, .gray, .blurBackground, .layers,
+    case .mute, .normalize, .reverse, .removeBackground, .lighter, .wave, .enhance, .scan, .gray, .srgb, .blurBackground, .layers,
          .voice, .mono, .noSilence, .lock, .unlock, .numbers, .pictures, .tables:
       Text(tool.kind.summary).font(.callout).foregroundStyle(.secondary)
     }

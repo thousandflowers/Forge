@@ -45,12 +45,15 @@ Choose a folder to watch, and rename a file in it:
 | `holiday.jpg` → `holiday_800px_privacy.jpg` | 800 pixels wide, without the place, the date, the camera's name and serial numbers, or yours. [What it takes out and what it leaves](#what-leaves-with-your-files) |
 | `sheet.jpg` → `sheet_scan.jpg` | The sheet in the photo, straightened and lit |
 | `shot.png` → `shot_1x.png` | A Retina screenshot at half its pixels: 2400 wide becomes 1200, marked 72 DPI |
+| `shot.png` → `shot_srgb.png` | The same picture in sRGB, the colors every browser and phone shows the same |
 | `photo.jpg` → `photo_half.jpg` | Half as wide and half as tall. `_25pct`, or any other percentage, works the same way, on videos too |
 | `talk.m4a` → `talk.txt` | What is said in it |
 | `anything_ask.jpg` | A small menu beside the pointer asks what you want |
 | `anything_help.jpg` | The words there are for that kind of file, beside the pointer. The file gets its name back |
 
 `_1x` and `_2x` read the picture's DPI, so they are for screenshots: 144 DPI is a 2x picture, 216 a 3x one. A picture for print (300 DPI), or one that does not say its DPI, is left as it is, and the card says to use `_50pct` instead. Whenever a screenshot is made smaller, by a word or by a width, it comes out marked 72 DPI, or 144 after `_2x`, so it opens at the size it has. A picture for print keeps its DPI.
+
+`_srgb` converts the colors, pixel by pixel, and writes the sRGB profile into the file: it does not put a new label on the old numbers. It is for a wide-gamut picture (Display P3, as an iPhone photo or a Mac screenshot is) on its way to a place that throws the profile away or never reads it, where it would come out dull. Colors sRGB cannot show become the nearest it can. Sixteen bits a channel stay sixteen, and a picture that is sRGB already keeps the numbers it had. It adds up with the other words (`screenshot_srgb_privacy.png`) and is for pictures: on a video or a PDF the card says so and the other words are still done. Without it a picture keeps the color space it came in. The Store's `_igpost`, `_story` and `_email` now end in sRGB; one you installed before stays as you have it until you install it again.
 
 Turn on **Only when renamed** and every other file in the folder is left alone, so a whole Desktop can be watched. Your own presets can have a word too: give one the word `web`, and `photo_web.jpg` runs it.
 
@@ -100,11 +103,11 @@ Drop some files, and Forge asks what they should become: a photo is asked about 
 
 ## What it does to a file
 
-Forty-nine things, each one a block in a preset, a word in a name, and `--do` on the command line.
+Fifty things, each one a block in a preset, a word in a name, and `--do` on the command line.
 
 | | |
 | --- | --- |
-| **Pictures** | `_nobg` `_scan` `_enhance` `_upscale2x` `_half` `_1x` `_crop1x1` `_rotate90` `_brightness+10` `_blurbg` `_gray` `_round40` `_border40` `_mark(©)` `_grid3x3` `_layers` `_nogps` `_gps10km` `_roughgps` `_noserial` `_nodate` `_noauthor` |
+| **Pictures** | `_nobg` `_scan` `_enhance` `_upscale2x` `_half` `_1x` `_crop1x1` `_rotate90` `_brightness+10` `_blurbg` `_gray` `_srgb` `_round40` `_border40` `_mark(©)` `_grid3x3` `_layers` `_nogps` `_gps10km` `_roughgps` `_noserial` `_nodate` `_noauthor` |
 | **Videos** | `_trim10-45` `_crop16x9` `_speed2x` `_slowmo2x` `_mute` `_reverse` `_loop3` `_1080p` `_fps30` `_frames5s` `_at12s` `_splitchapters` `_sync+200ms` |
 | **Sound** | `_voice` `_normalize` `_nosilence` `_fade3s` `_pitch+2` `_mono` `_wave` |
 | **PDF** | `_lighter` `_pages2-5` `_nopages1` `_splitpages` `_2up` `_numbers` `_tables` `_images` `_dpi300` `_askpassword` `_unlock` |

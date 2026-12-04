@@ -261,8 +261,10 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
 
     // Sixteen bits a channel stay sixteen, and a wide-gamut picture stays in
     // its own colour space: the default is eight bits of sRGB whatever came in.
+    // Asked for sRGB, it is drawn into sRGB: the colours are carried across,
+    // and what is written says the space they are in now.
     let deep = image.bitsPerComponent > 8
-    let space = image.colorSpace.flatMap { $0.model == .rgb && $0.supportsOutput ? $0 : nil }
+    let space = operations.tools.contains(.srgb) ? nil : image.colorSpace.flatMap { $0.model == .rgb && $0.supportsOutput ? $0 : nil }
     let rendered = ciContext.createCGImage(
       ciImage,
       from: extent,
