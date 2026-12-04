@@ -45,9 +45,13 @@ final class FolderCommandTests: BaseTestCase {
   func testAFolderWithAFileOverTheSizeAskedForFails() async throws {
     let root = try folder("upload_2KB")
     try Fixture.noise(at: root.appendingPathComponent("photo.png"), width: 400, height: 300)
-    let failed = try await ForgeCommand.Convert.parse([root.path, "--quiet"]).convert(folders: [root.path], saved: [])
+    let failed = try await ForgeCommand.Convert.parse([root.path, "--quiet"]).convert(folders: [root.path], saved: [], persistence: store)
     XCTAssertEqual(failed, 1)
     XCTAssertEqual(contents(of: path("upload (Forge)")), ["photo.png"], "and the folder is whole all the same")
+    // Written down in the store it was given: left to choose, it wrote into
+    // the History of whoever ran the tests.
+    let written = try await store.loadHistory()
+    XCTAssertEqual(written.map(\.status), [.failed])
   }
 
   // MARK: - MCP

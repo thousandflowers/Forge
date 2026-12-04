@@ -72,7 +72,10 @@ struct Convert: AsyncParsableCommand {
     }
 
     /// Each folder whole, through the plan the app uses.
-    func convert(folders: [String], saved: [RulePreset]) async throws -> Int {
+    /// - Parameter persistence: where what was done is written down. Said, and
+    ///   not assumed: a test of this wrote a line into the History of whoever
+    ///   ran the tests, every time.
+    func convert(folders: [String], saved: [RulePreset], persistence: PersistenceManager = .shared) async throws -> Int {
       guard !destination.overwrite, !destination.move else {
         throw ValidationError("A folder is never converted in place: what comes out goes into “name (Forge)” beside it, or under --out. Leave out --overwrite and --move.")
       }
@@ -92,7 +95,7 @@ struct Convert: AsyncParsableCommand {
           continue
         }
         if let into { try FileManager.default.createDirectory(at: into, withIntermediateDirectories: true) }
-        let outcome = await plan.run(coordinator: ProcessingCoordinator(settings: settings), limit: settings.maxConcurrentNative,
+        let outcome = await plan.run(coordinator: ProcessingCoordinator(settings: settings, persistence: persistence), limit: settings.maxConcurrentNative,
                                      presetId: recipe.preset == nil ? nil : base?.id)
         // stdout is what was made, as it is for files.
         print(plan.output.path)
