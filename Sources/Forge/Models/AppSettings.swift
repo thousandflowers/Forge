@@ -125,6 +125,9 @@ struct AppSettings: Codable, Sendable, Equatable {
   /// panels are translucent either way.
   var appearance: Appearance = .system
 
+  /// Forge in the menu bar only: no icon in the Dock, and no place in ⌘Tab.
+  var hidesDockIcon: Bool = false
+
   /// The chain a preset asked for, with the general preferences filled in
   /// wherever it did not say. A preference is only a preference if something
   /// actually reads it when nobody overrides it.
@@ -180,7 +183,7 @@ struct AppSettings: Codable, Sendable, Equatable {
 extension AppSettings {
   private enum CodingKeys: String, CodingKey {
     case maxConcurrentNative, createBackupBeforeOverwrite, notifyWhenFinished, whenFinished
-    case defaultFitMode, defaultQuality, privacy, nameTemplate, appearance
+    case defaultFitMode, defaultQuality, privacy, nameTemplate, appearance, hidesDockIcon
     case lighterClipboard, lighterRecordings, friendlyDownloads, convertsRenames
     case dragMenu, dragMenuKeys, dragMenuIgnored, menuPresets, spokenLanguage, notchZone, workSign, wordMark
   }
@@ -200,6 +203,7 @@ extension AppSettings {
     privacy = try c.decodeIfPresent(PrivacyPolicy.self, forKey: .privacy) ?? fresh.privacy
     nameTemplate = try c.decodeIfPresent(String.self, forKey: .nameTemplate) ?? fresh.nameTemplate
     appearance = try c.decodeIfPresent(Appearance.self, forKey: .appearance) ?? fresh.appearance
+    hidesDockIcon = try c.decodeIfPresent(Bool.self, forKey: .hidesDockIcon) ?? fresh.hidesDockIcon
     lighterClipboard = try c.decodeIfPresent(Bool.self, forKey: .lighterClipboard) ?? fresh.lighterClipboard
     lighterRecordings = try c.decodeIfPresent(Bool.self, forKey: .lighterRecordings) ?? fresh.lighterRecordings
     friendlyDownloads = try c.decodeIfPresent(Bool.self, forKey: .friendlyDownloads) ?? fresh.friendlyDownloads

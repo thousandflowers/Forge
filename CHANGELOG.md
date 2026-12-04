@@ -7,6 +7,10 @@ the commits; this is what somebody using it would notice.
 
 ### Added
 
+- **Hide the Dock icon.** Settings › General. Forge leaves the Dock and ⌘Tab
+  at once and stays in the menu bar, where the hammer opens the window,
+  History and Settings as before; switched back, the icon returns, without
+  quitting either way. macOS shows the icon for an instant at launch.
 - **`_srgb`.** A picture's colors converted into sRGB, pixel by pixel, with
   the sRGB profile written into the file: a Display P3 photo or screenshot
   that looks the same in a browser that ignores profiles. It adds up with
@@ -86,6 +90,9 @@ the commits; this is what somebody using it would notice.
 
 ### Fixed
 
+- **Opening Forge again brings its window.** Opened from the Finder, Spotlight
+  or the Dock while it ran with no window up, Forge came to the front and
+  showed nothing.
 - **A size asked for cost more quality than it had to.** `_300KB` went down
   in fixed steps and stopped at the first that fitted: a 1.1 MB photo came
   out at 209 KB. Forge now looks for the best quality that fits, and where

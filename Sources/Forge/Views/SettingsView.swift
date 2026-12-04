@@ -65,6 +65,13 @@ struct SettingsView: View {
       } footer: {
         note("The hammer strikes while Forge works. A check says what was done; a cross says that it was not.")
       }
+      Section {
+        Toggle("Hide the Dock icon", isOn: $model.settings.hidesDockIcon)
+      } header: {
+        Text("Dock")
+      } footer: {
+        note("Forge stays in the menu bar: its window, History and these Settings open from the hammer there. Without the icon there is nothing in the Dock to drop files on, and Forge is not in ⌘Tab.")
+      }
       Section("When the Mac starts") {
         Toggle("Open Forge at login", isOn: Binding(get: { opensAtLogin }, set: { on in
           do { try LoginItem.set(on) } catch { model.report(error, doing: "changing what opens at login") }

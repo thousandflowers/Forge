@@ -627,6 +627,7 @@ final class AppModel: ObservableObject {
     // The coordinator holds its own copy, so it has to be told.
     let snapshot = settings
     Task { await coordinator.update(settings: snapshot) }
+    DockIcon.show(hidden: settings.hidesDockIcon)
     startAutomatic()
     startDragMenu()
   }
