@@ -14,9 +14,15 @@ struct PathWords: Hashable, Sendable {
   init(folders: [String] = []) { self.folders = folders }
 
   /// - Returns: no folders when the file is not inside `root`.
-  init(file: URL, root: URL) {
+  init(file: URL, root: URL) { self.init(folder: file.deletingLastPathComponent(), root: root) }
+
+  /// The same for the folder a file is in, or would be in: the folder is
+  /// there to be asked where it is, when the file is not yet, or no longer.
+  /// A path under /private/var and the same one under /var were two places
+  /// for a file that did not exist, and one for a file that did.
+  init(folder: URL, root: URL) {
     let top = root.standardizedFileURL.pathComponents
-    let parts = file.standardizedFileURL.deletingLastPathComponent().pathComponents
+    let parts = folder.standardizedFileURL.pathComponents
     guard parts.count >= top.count, Array(parts.prefix(top.count)) == top, let name = top.last else {
       self.folders = []
       return
@@ -35,6 +41,15 @@ struct PathWords: Hashable, Sendable {
     // there is one question for a whole folder, the word does nothing there.
     read.ask = nil
     return read.suited(to: type.flatMap(ConvertKind.init(fileType:)))
+  }
+
+  /// Whether a folder under the watched one asks something of this file: a
+  /// word for its kind, or a preset's own word. The watched one's own name is
+  /// passed over: it is where things arrive, not what is asked.
+  func asksBelow(of url: URL, presets: [RulePreset]) -> Bool {
+    let below = PathWords(folders: Array(folders.dropFirst()))
+    return below.preset(for: url, in: presets) != nil
+      || !below.read(for: UTType(filenameExtension: url.pathExtension), presets: presets).isEmpty
   }
 
   /// The preset named by the nearest folder that takes the file.

@@ -7,6 +7,14 @@ the commits; this is what somebody using it would notice.
 
 ### Added
 
+- **Subfolders: None, Named only, All.** Every watched folder says which of
+  its subfolders it hears, in its menu under Folders, and it can be changed
+  while the folder is watched, for the Desktop and Downloads too. Named only
+  hears a subfolder whose name says what it wants: a picture dropped into
+  `Desktop/Trip_800px` is made 800 pixels wide, and one in `Desktop/Trip` is
+  left alone. A folder that included its subfolders says All; one that did
+  not says None. From the command line, `forge watch --subfolders
+  none|named|all`; `--recursive` still means all.
 - **Hide the Dock icon.** Settings › General. Forge leaves the Dock and ⌘Tab
   at once and stays in the menu bar, where the hammer opens the window,
   History and Settings as before; switched back, the icon returns, without
@@ -82,6 +90,10 @@ the commits; this is what somebody using it would notice.
 
 ### Changed
 
+- **A subfolder's name is enough.** In a watched subfolder whose name asks
+  something, a file that is dropped in is converted without being renamed,
+  even where Only when renamed is on. Before, with all subfolders watched
+  and only renames counting, it was left alone.
 - If nothing you typed in a rename is a word Forge can use on that file,
   nothing is converted, and the card says why. A watched folder with a preset
   of its own used to convert the file anyway.
@@ -90,6 +102,13 @@ the commits; this is what somebody using it would notice.
 
 ### Fixed
 
+- **A preset made while Forge runs is heard in folder names at once.** A
+  folder called by a preset's own word, `clients_web`, was only known for
+  that from the next time Forge was opened, or the watched folder was
+  switched off and on.
+- **A folder added around a watched one is refused where it would take it
+  in.** Adding `Pictures` with its subfolders, with `Pictures/in` watched
+  already, put two watchers on the same files.
 - **Opening Forge again brings its window.** Opened from the Finder, Spotlight
   or the Dock while it ran with no window up, Forge came to the front and
   showed nothing.

@@ -64,7 +64,7 @@ final class RetypeTests: ToolTestCase {
   func test_theNameBeforeIsRemembered() throws {
     let home = try folder("watched"), pdf = try Fixture.pdf(at: home.appendingPathComponent("a.pdf"), pages: 1)
     let memory = RenameMemory()
-    memory.remember(home, subfolders: false)
+    memory.remember(MonitoredFolder(url: home, ruleId: UUID(), destinationMode: .copyTo)) { _ in false }
     XCTAssertNil(memory.nameBefore(pdf))
     let after = try renamed(pdf, to: "a.jpg")
     XCTAssertEqual(memory.nameBefore(after), "a.pdf")
@@ -177,7 +177,7 @@ final class RetypeWatchedTests: BaseTestCase {
     let model = AppModel(persistence: store)
     let home = try folder("watched")
     let pdf = try Fixture.pdf(at: home.appendingPathComponent("foto.pdf"), pages: 1), jpg = home.appendingPathComponent("foto.jpg")
-    model.addFolder(url: home, presetID: AppModel.noPreset, mode: .copyTo, destination: home, includeSubfolders: false, onlyWhenRenamed: true)
+    model.addFolder(url: home, presetID: AppModel.noPreset, mode: .copyTo, destination: home, subfolders: .none, onlyWhenRenamed: true)
     defer { model.folders.forEach { model.toggleFolder($0, active: false) } }
     try await Task.sleep(nanoseconds: 800_000_000)
     try FileManager.default.moveItem(at: pdf, to: jpg)

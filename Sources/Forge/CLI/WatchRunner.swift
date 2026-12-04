@@ -49,11 +49,14 @@ actor WatchRunner {
   func run(folder: MonitoredFolder) async throws {
     let watcher = MonitoredFolderWatcher()
     root = folder.url
-    memory.remember(folder.url, subfolders: folder.includeSubfolders)
+    let presets = others
+    let says: @Sendable (String) -> Bool = { Arrival.says(folderNamed: $0, presets: presets) }
+    memory.remember(folder, says: says)
     try await watcher.startWatching(
       folder: folder,
       onGone: { [weak self] in Task { await self?.folderWentAway() } },
-      takesWhole: Arrival.wholeFolders(presets: others, memory: memory)
+      takesWhole: Arrival.wholeFolders(presets: others, memory: memory),
+      says: says
     ) { [weak self] url in
       await self?.handle(url)
     }

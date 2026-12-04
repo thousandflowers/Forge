@@ -63,7 +63,7 @@ final class WordsInAWatchedFolderTests: BaseTestCase {
     // Deleted rather than put in the Trash: the Trash is somebody's.
     model.discard = { try FileManager.default.removeItem(at: $0) }
     home = try folder("watched")
-    model.addFolder(url: home, presetID: AppModel.noPreset, mode: .copyTo, destination: home, includeSubfolders: false, onlyWhenRenamed: true)
+    model.addFolder(url: home, presetID: AppModel.noPreset, mode: .copyTo, destination: home, subfolders: .none, onlyWhenRenamed: true)
     addTeardownBlock { @MainActor in model.folders.forEach { model.toggleFolder($0, active: false) } }
     self.model = model
   }

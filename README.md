@@ -78,6 +78,14 @@ A folder's name works the same way, for every file inside it. Drop `delivery_800
 
 It does not have to be dropped. In a watched folder, rename a folder inside it to `delivery_800px_privacy` and the same happens on its own, as it does for a file renamed there.
 
+**Which subfolders a watched folder hears.** None, to begin with: only what lands in the folder itself. Under Folders, each folder's menu has Subfolders, and it can be changed while the folder is watched, for the Desktop and Downloads like any other; what arrives from then on is heard the new way:
+
+- **None.** Only the folder itself.
+- **Named only.** Also a subfolder whose name says what it wants. A picture dropped into `Desktop/Trip_800px` is made 800 pixels wide; one dropped into `Desktop/Trip` is left alone. It is the subfolder directly inside the watched folder that has to be named, and what is deeper inside it comes with it.
+- **All.** Every subfolder.
+
+In a subfolder whose name asks something, a file does not have to be renamed, even where only renames count: the folder's name is the asking, and somebody put the file there. On the Desktop and in Downloads the file is replaced where it is and the original kept in Backups, as for a file renamed there. A folder that was set to include its subfolders before now says All; nothing else about it changes.
+
 From the command line, `forge convert delivery_800px_privacy --dry-run` says what would happen without writing anything.
 
 ## Or any other way you like
@@ -239,10 +247,11 @@ forge convert *.jpg --resize 50% --out ./small
 forge convert photo.heic --preset "Web JPEG" --out ~/Desktop
 forge join one.pdf two.pdf --out ./out
 forge watch ~/Desktop --preset "Web JPEG" --out ~/Desktop --only-renamed
+forge watch ~/Pictures/in --to jpeg --out ~/Pictures/web --subfolders named
 forge formats
 ```
 
-Without `--out`, what `forge convert` and `forge join` make lands beside the original, under a name that is free. `forge watch` has to be told: `--out`, or `--overwrite` to convert in place. `forge` uses the presets you made in the app, writes to the same History, and exits non-zero if a file failed. Converted paths go to stdout, problems to stderr.
+Without `--out`, what `forge convert` and `forge join` make lands beside the original, under a name that is free. `forge watch` has to be told: `--out`, or `--overwrite` to convert in place. `--subfolders none`, `named` or `all` says which subfolders it hears, as in the app; `--recursive` is `all`. `forge` uses the presets you made in the app, writes to the same History, and exits non-zero if a file failed. Converted paths go to stdout, problems to stderr.
 
 `forge mcp` lets an assistant convert, over the Model Context Protocol. It works on copies: an original is never replaced from there.
 

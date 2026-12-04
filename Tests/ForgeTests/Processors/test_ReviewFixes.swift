@@ -196,7 +196,7 @@ final class NamesAreNamesTests: ToolTestCase {
     let before = home.appendingPathComponent("clip.mp4"), came = home.appendingPathComponent("bathroom_mirror.png")
     try Data("x".utf8).write(to: before)
     let memory = RenameMemory()
-    memory.remember(home, subfolders: false)
+    memory.remember(MonitoredFolder(url: home, ruleId: UUID(), destinationMode: .copyTo)) { _ in false }
     try Data("y".utf8).write(to: came)
     XCTAssertFalse(memory.wasRenamed(came), "it came with that name")
     XCTAssertFalse(memory.wasRenamed(came), "and is still called it")

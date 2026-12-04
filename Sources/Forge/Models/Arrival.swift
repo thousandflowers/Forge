@@ -34,7 +34,8 @@ enum Arrival: Equatable {
     }
     var inherited = folders.read(for: UTType(filenameExtension: url.pathExtension), presets: presets)
     let found = plain(url, folderPreset: folders.preset(for: url, in: presets) ?? folderPreset, presets: presets,
-                      onlyWhenRenamed: onlyWhenRenamed, renamed: renamed, inherits: !inherited.isEmpty, said: said?.read)
+                      onlyWhenRenamed: onlyWhenRenamed, renamed: renamed, inherits: !inherited.isEmpty,
+                      placed: folders.asksBelow(of: url, presets: presets), said: said?.read)
     let readsTools = renamed && !NameTokens.read(url.lastPathComponent).tools.isEmpty
     // Under the name as it is read from its end, which says the same or less.
     if let said { inherited = .resolving([inherited, said.read]) }
@@ -79,7 +80,9 @@ enum Arrival: Equatable {
     }
   }
 
-  private static func plain(_ url: URL, folderPreset: RulePreset?, presets: [RulePreset], onlyWhenRenamed: Bool, renamed: Bool, inherits: Bool, said: NameTokens.Read? = nil) -> Arrival {
+  /// - Parameter placed: put into a subfolder whose name asks something of
+  ///   a file of this kind.
+  private static func plain(_ url: URL, folderPreset: RulePreset?, presets: [RulePreset], onlyWhenRenamed: Bool, renamed: Bool, inherits: Bool, placed: Bool, said: NameTokens.Read? = nil) -> Arrival {
     // A preset's own word first: the user made it up, so it beats Forge's.
     if let called = presets.first(where: { $0.isEnabled && $0.isTriggered(by: url) }) {
       guard called.accepts(url) else { return .leave }
@@ -97,7 +100,10 @@ enum Arrival: Equatable {
     if let word = name.ask {
       return .ask(AskRequest(word: word, over: folderPreset?.accepts(url) == true ? folderPreset : nil))
     }
-    if onlyWhenRenamed, name.isEmpty { return .leave }
+    // Where only renames count, a file that only arrives asks nothing: a
+    // screenshot on the Desktop is a screenshot. Put into `Trip_800px` it is
+    // where somebody made a place for it, and the folder's name is the asking.
+    if onlyWhenRenamed, name.isEmpty, !placed { return .leave }
     if let folderPreset, folderPreset.accepts(url) { return .run(folderPreset) }
     // A name that says what it wants needs no preset to say it again, and
     // neither does a folder's.

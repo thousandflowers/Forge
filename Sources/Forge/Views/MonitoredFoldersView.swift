@@ -66,6 +66,7 @@ private struct FolderRow: View {
       Menu {
         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([folder.url]) }
         onlyWhenRenamed
+        subfolders
         Divider()
         Button("Remove…", role: .destructive) { confirmingRemoval = true }
       } label: { Image(systemName: "ellipsis.circle") }
@@ -76,6 +77,7 @@ private struct FolderRow: View {
     .contextMenu {
       Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([folder.url]) }
       onlyWhenRenamed
+      subfolders
       Button("Remove…", role: .destructive) { confirmingRemoval = true }
     }
     // Deleting a preset asks; so does clearing the history. This went at once.
@@ -94,6 +96,16 @@ private struct FolderRow: View {
     ))
   }
 
+  /// For any folder, the Desktop and Downloads among them, while it is watched.
+  private var subfolders: some View {
+    Picker("Subfolders", selection: Binding(
+      get: { folder.subfolders },
+      set: { model.setSubfolders(folder, $0) }
+    )) {
+      ForEach(MonitoredFolder.Subfolders.allCases, id: \.self) { Text($0.title).tag($0) }
+    }
+  }
+
   private func remove() {
     guard let index = model.folders.firstIndex(where: { $0.id == folder.id }) else { return }
     model.deleteFolders(at: IndexSet(integer: index))
@@ -107,7 +119,7 @@ private struct AddFolderSheet: View {
   @State private var presetID: UUID?
   @State private var mode: DestinationMode = .copyTo
   @State private var destinationURL: URL?
-  @State private var includeSubfolders = false
+  @State private var subfolders: MonitoredFolder.Subfolders = .none
   @State private var onlyWhenRenamed = false
 
   private var canAdd: Bool {
@@ -121,7 +133,12 @@ private struct AddFolderSheet: View {
           Button { pick(source: true) } label: {
             Label(folderURL?.path ?? "Choose folder…", systemImage: "folder").lineLimit(1)
           }
-          Toggle("Include subfolders", isOn: $includeSubfolders)
+          Picker(selection: $subfolders) {
+            ForEach(MonitoredFolder.Subfolders.allCases, id: \.self) { Text($0.title).tag($0) }
+          } label: {
+            Text("Subfolders")
+            Text(subfolders.explanation)
+          }
           Toggle(isOn: $onlyWhenRenamed) {
             Text("Only when renamed")
             Text("Leaves every file alone until its name says what it wants: photo_max2MB, photo_privacy, photo_ask, or a preset’s own word.")
@@ -156,7 +173,7 @@ private struct AddFolderSheet: View {
               presetID: presetID,
               mode: mode,
               destination: destinationURL,
-              includeSubfolders: includeSubfolders,
+              subfolders: subfolders,
               onlyWhenRenamed: onlyWhenRenamed
             )
           }

@@ -356,6 +356,8 @@ extension ForgeCommand {
 
 // MARK: - watch
 
+extension MonitoredFolder.Subfolders: ExpressibleByArgument {}
+
 extension ForgeCommand {
   @available(macOS 13, *)
 struct Watch: AsyncParsableCommand {
@@ -376,11 +378,22 @@ struct Watch: AsyncParsableCommand {
     @OptionGroup var recipe: RecipeOptions
     @OptionGroup var destination: DestinationOptions
 
-    @Flag(help: "Also watch subfolders.")
+    @Option(help: "Which subfolders are watched too: none, named (the ones whose names say what they want, like Trip_800px), or all.")
+    var subfolders: MonitoredFolder.Subfolders?
+
+    @Flag(help: "Also watch subfolders: the same as --subfolders all.")
     var recursive = false
 
     @Flag(help: "Leave every file alone but the ones whose names say what they want: photo_max2MB.heic, photo_privacy.heic, or a preset's own word.")
     var onlyRenamed = false
+
+    var subfolderMode: MonitoredFolder.Subfolders { subfolders ?? (recursive ? .all : .none) }
+
+    func validate() throws {
+      if recursive, let subfolders, subfolders != .all {
+        throw ValidationError("--recursive watches every subfolder and --subfolders \(subfolders.rawValue) does not: say one of them.")
+      }
+    }
 
     func run() async throws {
       let watched = URL(fileURLWithPath: folder)
@@ -418,7 +431,7 @@ struct Watch: AsyncParsableCommand {
           ruleId: preset.id,
           destinationMode: mode,
           destinationURL: outputURL,
-          includeSubfolders: recursive
+          subfolders: subfolderMode
         )
       )
     }

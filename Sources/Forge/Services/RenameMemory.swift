@@ -9,13 +9,18 @@ final class RenameMemory: @unchecked Sendable {
   private let lock = NSLock()
   private var names: [UInt64: String] = [:]
 
-  /// What is there before anything happens.
-  func remember(_ folder: URL, subfolders: Bool) {
-    let options: FileManager.DirectoryEnumerationOptions = subfolders ? [.skipsHiddenFiles, .skipsPackageDescendants] : [.skipsHiddenFiles, .skipsSubdirectoryDescendants]
-    guard let there = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil, options: options) else { return }
+  /// What is there before anything happens: in the folder, and in those of
+  /// its subfolders that are watched with it.
+  /// - Parameter says: whether a subfolder's name says what it wants.
+  func remember(_ folder: MonitoredFolder, says: (String) -> Bool) {
+    guard let there = FileManager.default.enumerator(at: folder.url, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return }
     for case let url as URL in there {
       guard lock.withLock({ names.count < Self.most }) else { return }
       _ = wasRenamed(url)
+      // Not gone into where nothing in it would be heard of: a Desktop that
+      // watches no subfolders is not read to the bottom.
+      let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+      if isFolder, !folder.hears(in: url, says: says) { there.skipDescendants() }
     }
   }
 

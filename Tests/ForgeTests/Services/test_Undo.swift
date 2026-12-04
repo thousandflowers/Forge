@@ -351,7 +351,7 @@ final class CommandZTests: BaseTestCase {
     let model = model()
     let home = try folder("watched"), source = try Fixture.image(at: home.appendingPathComponent("a.png"), width: 400, height: 300)
     let before = try Data(contentsOf: source), named = home.appendingPathComponent("a_100px.png")
-    model.addFolder(url: home, presetID: AppModel.noPreset, mode: .copyTo, destination: home, includeSubfolders: false, onlyWhenRenamed: true)
+    model.addFolder(url: home, presetID: AppModel.noPreset, mode: .copyTo, destination: home, subfolders: .none, onlyWhenRenamed: true)
     defer { model.folders.forEach { model.toggleFolder($0, active: false) } }
     try await Task.sleep(nanoseconds: 800_000_000)
     try FileManager.default.moveItem(at: source, to: named)

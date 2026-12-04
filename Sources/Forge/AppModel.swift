@@ -7,7 +7,9 @@ import UniformTypeIdentifiers
 /// settings, and the processing coordinator. Injected via `.environmentObject`.
 @MainActor
 final class AppModel: ObservableObject {
-  @Published var presets: [RulePreset] = []
+  @Published var presets: [RulePreset] = [] {
+    didSet { hearNames(since: oldValue) }
+  }
   @Published var folders: [MonitoredFolder] = []
   @Published var history: [ProcessingHistory] = []
   @Published var settings: AppSettings
@@ -272,7 +274,7 @@ final class AppModel: ObservableObject {
 
   func addFolder(
     url: URL, presetID: UUID, mode: DestinationMode, destination: URL?,
-    includeSubfolders: Bool, onlyWhenRenamed: Bool = false
+    subfolders: MonitoredFolder.Subfolders, onlyWhenRenamed: Bool = false
   ) {
     // Two watchers on one folder convert everything twice, and the second copy
     // arrives named "photo 2.jpeg" with nothing to say where it came from.
@@ -281,9 +283,8 @@ final class AppModel: ObservableObject {
       lastError = "“\(url.lastPathComponent)” is already being watched."
       return
     }
-    if let covering = folders.first(where: {
-      $0.includeSubfolders && path.hasPrefix($0.url.standardizedFileURL.path + "/")
-    }) {
+    let says = saysSomething
+    if let covering = folders.first(where: { $0.hears(in: url, says: says) }) {
       lastError = "“\(url.lastPathComponent)” is already inside “\(covering.displayName)”, "
         + "which watches its subfolders - everything in it would be converted twice."
       return
@@ -295,9 +296,11 @@ final class AppModel: ObservableObject {
       destinationMode: mode,
       destinationURL: destination,
       isActive: true,
-      includeSubfolders: includeSubfolders,
+      subfolders: subfolders,
       onlyWhenRenamed: onlyWhenRenamed
     )
+    // And the other way round: one that is watched already, inside this one.
+    guard !takesInAnother(folder) else { return }
     folders.append(folder)
     persistFolders()
     startWatcher(folder)
@@ -318,7 +321,7 @@ final class AppModel: ObservableObject {
             !folders.contains(where: { $0.url.standardizedFileURL.path == url.standardizedFileURL.path }) else { continue }
       addFolder(
         url: url, presetID: Self.noPreset, mode: Automatic.mode(for: settings),
-        destination: settings.createBackupBeforeOverwrite ? nil : url, includeSubfolders: false, onlyWhenRenamed: true
+        destination: settings.createBackupBeforeOverwrite ? nil : url, subfolders: .none, onlyWhenRenamed: true
       )
     }
   }
@@ -332,6 +335,48 @@ final class AppModel: ObservableObject {
 
   /// A folder that does what names say and nothing of its own.
   nonisolated static let noPreset = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
+
+  /// Whether a folder's name says what it wants, by the presets there are now.
+  private var saysSomething: @Sendable (String) -> Bool {
+    let presets = presets
+    return { Arrival.says(folderNamed: $0, presets: presets) }
+  }
+
+  /// Another watched folder in what this one would take in: two watchers on
+  /// the same files, and everything converted twice. Said, where it is so.
+  private func takesInAnother(_ folder: MonitoredFolder) -> Bool {
+    let says = saysSomething
+    guard let inside = folders.first(where: { $0.id != folder.id && folder.hears(in: $0.url, says: says) }) else { return false }
+    lastError = "“\(inside.displayName)” is watched too, and is inside “\(folder.displayName)”: "
+      + "with those subfolders watched, everything in it would be converted twice."
+    return true
+  }
+
+  /// A watcher is told which names say something when it begins. A preset's
+  /// word made, changed or taken away since: the folders are watched again,
+  /// or `Trip_web` would go unheard until Forge was opened the next time.
+  private func hearNames(since before: [RulePreset]) {
+    guard Set(before.compactMap(\.triggerWord)) != Set(presets.compactMap(\.triggerWord)) else { return }
+    for folder in folders where folder.isActive && watchers[folder.id] != nil {
+      stopWatcher(folder)
+      startWatcher(folder)
+    }
+  }
+
+  /// Which subfolders are watched with it, changed while it is watched: for
+  /// any folder, the Desktop and Downloads among them.
+  func setSubfolders(_ folder: MonitoredFolder, _ mode: MonitoredFolder.Subfolders) {
+    guard let index = folders.firstIndex(where: { $0.id == folder.id }), folders[index].subfolders != mode else { return }
+    var changed = folders[index]
+    changed.subfolders = mode
+    guard !takesInAnother(changed) else { return }
+    folders[index] = changed
+    persistFolders()
+    // The watcher was told which subfolders when it began: begun again.
+    guard changed.isActive else { return }
+    stopWatcher(changed)
+    startWatcher(changed)
+  }
 
   func setOnlyWhenRenamed(_ folder: MonitoredFolder, _ on: Bool) {
     guard let index = folders.firstIndex(where: { $0.id == folder.id }) else { return }
@@ -767,11 +812,8 @@ final class AppModel: ObservableObject {
   /// Given another extension in the Finder. In a watched folder that is the
   /// folder's to hear.
   func renamedByHand(_ url: URL, before: String) async {
-    let isWatched = folders.contains { folder in
-      guard folder.isActive else { return false }
-      let parent = url.deletingLastPathComponent().standardizedFileURL.path, root = folder.url.standardizedFileURL.path
-      return parent == root || folder.includeSubfolders && parent.hasPrefix(root + "/")
-    }
+    let says = saysSomething
+    let isWatched = folders.contains { $0.isActive && $0.covers(url, says: says) }
     // Given that name by Forge a moment ago: no rename by hand to be heard.
     guard !wroteThis(url) else { return }
     guard isHere(url, for: .renamed, again: { [weak self] in await self?.renamedByHand(url, before: before) }) else { return }
@@ -917,11 +959,10 @@ final class AppModel: ObservableObject {
   }
 
   /// A folder somebody set up, or a word in the name, says what happens to it.
-  private func isSpokenFor(_ url: URL) -> Bool {
-    let parent = url.deletingLastPathComponent().standardizedFileURL.path
+  func isSpokenFor(_ url: URL) -> Bool {
+    let says = saysSomething
     return folders.contains { folder in
-      let path = folder.url.standardizedFileURL.path
-      guard folder.isActive, path == parent || (folder.includeSubfolders && parent.hasPrefix(path == "/" ? path : path + "/")) else { return false }
+      guard folder.isActive, folder.covers(url, says: says) else { return false }
       return Arrival.of(
         url, folderPreset: presets.first { $0.id == folder.ruleId }, presets: presets, onlyWhenRenamed: folder.onlyWhenRenamed,
         in: PathWords(file: url, root: folder.url)
@@ -937,12 +978,16 @@ final class AppModel: ObservableObject {
     let memory = RenameMemory()
     watchers[folder.id] = watcher
     memories[folder.id] = memory
+    // The names that say something are the ones there are presets for now:
+    // when a preset's word changes, watching begins again (`hearNames`).
+    let says = saysSomething
     watcher.start(
       folder: folder,
       onGone: { [weak self] in Task { @MainActor in self?.stoppedWatching(folder) } },
       takesWhole: Arrival.wholeFolders(presets: presets, memory: memory),
+      says: says,
       begun: { [weak self] error in
-        guard let error else { return memory.remember(folder.url, subfolders: folder.includeSubfolders) }
+        guard let error else { return memory.remember(folder, says: says) }
         Task { @MainActor in
           guard let self, self.watchers[folder.id] === watcher else { return }
           self.couldNotWatch(folder, error)
