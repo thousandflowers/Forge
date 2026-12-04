@@ -65,7 +65,7 @@ private struct FolderRow: View {
       .help(folder.isActive ? "Stop watching" : "Watch again")
       Menu {
         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([folder.url]) }
-        onlyWhenRenamed
+        converts
         subfolders
         Divider()
         Button("Remove…", role: .destructive) { confirmingRemoval = true }
@@ -76,7 +76,7 @@ private struct FolderRow: View {
     .padding(.vertical, 6)
     .contextMenu {
       Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([folder.url]) }
-      onlyWhenRenamed
+      converts
       subfolders
       Button("Remove…", role: .destructive) { confirmingRemoval = true }
     }
@@ -89,11 +89,13 @@ private struct FolderRow: View {
     }
   }
 
-  private var onlyWhenRenamed: some View {
-    Toggle("Only when renamed", isOn: Binding(
-      get: { folder.onlyWhenRenamed },
-      set: { model.setOnlyWhenRenamed(folder, $0) }
-    ))
+  private var converts: some View {
+    Picker("Converts", selection: Binding(
+      get: { folder.converts },
+      set: { model.setConverts(folder, $0) }
+    )) {
+      ForEach(MonitoredFolder.Converts.allCases, id: \.self) { Text($0.title).tag($0) }
+    }
   }
 
   /// For any folder, the Desktop and Downloads among them, while it is watched.
@@ -120,7 +122,7 @@ private struct AddFolderSheet: View {
   @State private var mode: DestinationMode = .copyTo
   @State private var destinationURL: URL?
   @State private var subfolders: MonitoredFolder.Subfolders = .none
-  @State private var onlyWhenRenamed = false
+  @State private var converts: MonitoredFolder.Converts = .arrivals
 
   private var canAdd: Bool {
     folderURL != nil && presetID != nil && (mode == .overwrite || destinationURL != nil)
@@ -139,9 +141,11 @@ private struct AddFolderSheet: View {
             Text("Subfolders")
             Text(subfolders.explanation)
           }
-          Toggle(isOn: $onlyWhenRenamed) {
-            Text("Only when renamed")
-            Text("Leaves every file alone until its name says what it wants: photo_max2MB, photo_privacy, photo_ask, or a preset’s own word.")
+          Picker(selection: $converts) {
+            ForEach(MonitoredFolder.Converts.allCases, id: \.self) { Text($0.title).tag($0) }
+          } label: {
+            Text("Converts")
+            Text(converts.explanation)
           }
         }
         Section("Apply") {
@@ -174,7 +178,7 @@ private struct AddFolderSheet: View {
               mode: mode,
               destination: destinationURL,
               subfolders: subfolders,
-              onlyWhenRenamed: onlyWhenRenamed
+              converts: converts
             )
           }
           dismiss()

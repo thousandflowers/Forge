@@ -177,7 +177,7 @@ final class RetypeWatchedTests: BaseTestCase {
     let model = AppModel(persistence: store)
     let home = try folder("watched")
     let pdf = try Fixture.pdf(at: home.appendingPathComponent("foto.pdf"), pages: 1), jpg = home.appendingPathComponent("foto.jpg")
-    model.addFolder(url: home, presetID: AppModel.noPreset, mode: .copyTo, destination: home, subfolders: .none, onlyWhenRenamed: true)
+    model.addFolder(url: home, presetID: AppModel.noPreset, mode: .copyTo, destination: home, subfolders: .none, converts: .renamedOrPlaced)
     defer { model.folders.forEach { model.toggleFolder($0, active: false) } }
     try await Task.sleep(nanoseconds: 800_000_000)
     try FileManager.default.moveItem(at: pdf, to: jpg)

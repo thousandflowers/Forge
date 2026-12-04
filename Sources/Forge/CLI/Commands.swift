@@ -389,6 +389,10 @@ struct Watch: AsyncParsableCommand {
 
     var subfolderMode: MonitoredFolder.Subfolders { subfolders ?? (recursive ? .all : .none) }
 
+    /// With `--only-renamed`: every subfolder watched wanted a rename
+    /// everywhere, and still does; with the named ones, their names ask.
+    var namedSubfoldersAsk: Bool { subfolderMode.namesAskedBefore }
+
     func validate() throws {
       if recursive, let subfolders, subfolders != .all {
         throw ValidationError("--recursive watches every subfolder and --subfolders \(subfolders.rawValue) does not: say one of them.")
@@ -423,7 +427,8 @@ struct Watch: AsyncParsableCommand {
         destination: outputURL,
         settings: destination.settings,
         others: saved,
-        onlyWhenRenamed: onlyRenamed
+        onlyWhenRenamed: onlyRenamed,
+        namedSubfoldersAsk: namedSubfoldersAsk
       )
       try await runner.run(
         folder: MonitoredFolder(

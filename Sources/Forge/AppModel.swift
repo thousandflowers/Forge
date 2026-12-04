@@ -274,7 +274,7 @@ final class AppModel: ObservableObject {
 
   func addFolder(
     url: URL, presetID: UUID, mode: DestinationMode, destination: URL?,
-    subfolders: MonitoredFolder.Subfolders, onlyWhenRenamed: Bool = false
+    subfolders: MonitoredFolder.Subfolders, converts: MonitoredFolder.Converts = .arrivals
   ) {
     // Two watchers on one folder convert everything twice, and the second copy
     // arrives named "photo 2.jpeg" with nothing to say where it came from.
@@ -290,15 +290,15 @@ final class AppModel: ObservableObject {
       return
     }
 
-    let folder = MonitoredFolder(
+    var folder = MonitoredFolder(
       url: url,
       ruleId: presetID,
       destinationMode: mode,
       destinationURL: destination,
       isActive: true,
-      subfolders: subfolders,
-      onlyWhenRenamed: onlyWhenRenamed
+      subfolders: subfolders
     )
+    folder.converts = converts
     // And the other way round: one that is watched already, inside this one.
     guard !takesInAnother(folder) else { return }
     folders.append(folder)
@@ -321,7 +321,7 @@ final class AppModel: ObservableObject {
             !folders.contains(where: { $0.url.standardizedFileURL.path == url.standardizedFileURL.path }) else { continue }
       addFolder(
         url: url, presetID: Self.noPreset, mode: Automatic.mode(for: settings),
-        destination: settings.createBackupBeforeOverwrite ? nil : url, subfolders: .none, onlyWhenRenamed: true
+        destination: settings.createBackupBeforeOverwrite ? nil : url, subfolders: .none, converts: .renamedOrPlaced
       )
     }
   }
@@ -378,9 +378,11 @@ final class AppModel: ObservableObject {
     startWatcher(changed)
   }
 
-  func setOnlyWhenRenamed(_ folder: MonitoredFolder, _ on: Bool) {
+  /// When its files are converted. Asked of the folder as each file arrives,
+  /// so the next one goes by it: nothing has to begin again.
+  func setConverts(_ folder: MonitoredFolder, _ converts: MonitoredFolder.Converts) {
     guard let index = folders.firstIndex(where: { $0.id == folder.id }) else { return }
-    folders[index].onlyWhenRenamed = on
+    folders[index].converts = converts
     persistFolders()
   }
 
@@ -965,7 +967,7 @@ final class AppModel: ObservableObject {
       guard folder.isActive, folder.covers(url, says: says) else { return false }
       return Arrival.of(
         url, folderPreset: presets.first { $0.id == folder.ruleId }, presets: presets, onlyWhenRenamed: folder.onlyWhenRenamed,
-        in: PathWords(file: url, root: folder.url)
+        namedSubfoldersAsk: folder.namedSubfoldersAsk, in: PathWords(file: url, root: folder.url)
       ) != .leave
     }
   }
@@ -1110,6 +1112,7 @@ final class AppModel: ObservableObject {
       onlyWhenRenamed: folder.onlyWhenRenamed,
       renamed: before != nil,
       said: said,
+      namedSubfoldersAsk: folder.namedSubfoldersAsk,
       // The watched folder and the ones inside it say what a dropped one would.
       in: PathWords(file: url, root: folder.url)
     )

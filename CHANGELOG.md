@@ -15,6 +15,12 @@ the commits; this is what somebody using it would notice.
   left alone. A folder that included its subfolders says All; one that did
   not says None. From the command line, `forge watch --subfolders
   none|named|all`; `--recursive` still means all.
+- **Converts: three ways.** Only when renamed, which was on or off, is now
+  Converts in the folder's menu: every file that arrives; renamed files,
+  and files put in a named subfolder; or renamed files only. With the
+  second, a file dropped into `Trip_800px` is converted as it lands, and
+  with the third it has to be renamed there too. Folders set up before
+  keep doing what they did.
 - **Hide the Dock icon.** Settings › General. Forge leaves the Dock and ⌘Tab
   at once and stays in the menu bar, where the hammer opens the window,
   History and Settings as before; switched back, the icon returns, without
@@ -90,10 +96,6 @@ the commits; this is what somebody using it would notice.
 
 ### Changed
 
-- **A subfolder's name is enough.** In a watched subfolder whose name asks
-  something, a file that is dropped in is converted without being renamed,
-  even where Only when renamed is on. Before, with all subfolders watched
-  and only renames counting, it was left alone.
 - If nothing you typed in a rename is a word Forge can use on that file,
   nothing is converted, and the card says why. A watched folder with a preset
   of its own used to convert the file anyway.

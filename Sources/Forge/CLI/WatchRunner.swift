@@ -22,6 +22,7 @@ actor WatchRunner {
   /// for that preset, here as in the app.
   private let others: [RulePreset]
   private let onlyWhenRenamed: Bool
+  private let namedSubfoldersAsk: Bool
   private var running: [UUID: Task<Void, Never>] = [:]
   private var folderIsGone = false
   /// The folder watched, which its files' folders are read from.
@@ -30,13 +31,14 @@ actor WatchRunner {
 
   init(
     preset: RulePreset, mode: DestinationMode, destination: URL?, settings: AppSettings,
-    others: [RulePreset] = [], onlyWhenRenamed: Bool = false,
+    others: [RulePreset] = [], onlyWhenRenamed: Bool = false, namedSubfoldersAsk: Bool = true,
     persistence: PersistenceManager = .shared,
     cloud: Cloud = .real
   ) {
     self.cloud = cloud
     self.others = others
     self.onlyWhenRenamed = onlyWhenRenamed
+    self.namedSubfoldersAsk = namedSubfoldersAsk
     self.preset = preset
     self.mode = mode
     self.destination = destination
@@ -164,7 +166,7 @@ actor WatchRunner {
 
     let preset: RulePreset
     let said = before.map { NameReport(url.lastPathComponent, before: $0, presets: others) }
-    switch Arrival.of(url, folderPreset: self.preset, presets: others, onlyWhenRenamed: onlyWhenRenamed, renamed: renamed, said: said,
+    switch Arrival.of(url, folderPreset: self.preset, presets: others, onlyWhenRenamed: onlyWhenRenamed, renamed: renamed, said: said, namedSubfoldersAsk: namedSubfoldersAsk,
                        in: root.map { PathWords(file: url, root: $0) } ?? PathWords()) {
     case .leave: return
     case .meant(let said), .notUnderstood(let said):

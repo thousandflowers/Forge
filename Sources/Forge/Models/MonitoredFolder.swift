@@ -14,6 +14,9 @@ struct MonitoredFolder: Identifiable, Codable, Hashable, Sendable {
   /// what lets a whole desk be watched without every screenshot on it being
   /// converted.
   var onlyWhenRenamed = false
+  /// Where only renames count: whether a file put into a subfolder whose name
+  /// says what it wants is converted as it lands, the name being the asking.
+  var namedSubfoldersAsk = true
 
   var displayName: String {
     url.lastPathComponent
@@ -43,7 +46,7 @@ struct MonitoredFolder: Identifiable, Codable, Hashable, Sendable {
 
 extension MonitoredFolder {
   private enum CodingKeys: String, CodingKey {
-    case id, url, ruleId, destinationMode, destinationURL, isActive, includeSubfolders, subfolders, onlyWhenRenamed
+    case id, url, ruleId, destinationMode, destinationURL, isActive, includeSubfolders, subfolders, onlyWhenRenamed, namedSubfoldersAsk
   }
 
   /// A folder saved before a setting existed is a folder without it.
@@ -62,8 +65,43 @@ extension MonitoredFolder {
       destinationURL: try c.decodeIfPresent(URL.self, forKey: .destinationURL),
       isActive: try c.decodeIfPresent(Bool.self, forKey: .isActive) ?? true,
       subfolders: chosen ?? before,
-      onlyWhenRenamed: try c.decodeIfPresent(Bool.self, forKey: .onlyWhenRenamed) ?? false
+      onlyWhenRenamed: try c.decodeIfPresent(Bool.self, forKey: .onlyWhenRenamed) ?? false,
+      namedSubfoldersAsk: try c.decodeIfPresent(Bool.self, forKey: .namedSubfoldersAsk) ?? (chosen ?? before).namesAskedBefore
     )
+  }
+}
+
+extension MonitoredFolder {
+  /// When a file in the folder is converted: the three there are to choose
+  /// from, for what a folder is asked in two parts.
+  enum Converts: String, CaseIterable, Sendable {
+    case arrivals, renamedOrPlaced, renamed
+
+    var title: String {
+      switch self {
+      case .arrivals: return "Every file that arrives"
+      case .renamedOrPlaced: return "Renamed files, and files put in a named subfolder"
+      case .renamed: return "Renamed files only"
+      }
+    }
+
+    var explanation: String {
+      switch self {
+      case .arrivals: return "Whatever lands in the folder is converted."
+      case .renamedOrPlaced:
+        return "A file is left alone until its name says what it wants: photo_max2MB, photo_privacy, or a preset’s own word. "
+          + "One put into a subfolder like Trip_800px is converted as it lands."
+      case .renamed: return "A file is left alone until its name says what it wants, in a subfolder like Trip_800px too."
+      }
+    }
+  }
+
+  var converts: Converts {
+    get { !onlyWhenRenamed ? .arrivals : namedSubfoldersAsk ? .renamedOrPlaced : .renamed }
+    set {
+      onlyWhenRenamed = newValue != .arrivals
+      namedSubfoldersAsk = newValue != .renamed
+    }
   }
 }
 
@@ -88,6 +126,11 @@ extension MonitoredFolder {
       case .all: return "Also what lands in any subfolder."
       }
     }
+
+    /// Before a folder said whether its named subfolders ask: one that
+    /// watched all of them for renames left a file put into `Trip_800px`
+    /// alone, and goes on doing so. `forge watch --recursive` is the same.
+    var namesAskedBefore: Bool { self != .all }
 
     /// As it is said in a folder's line.
     var detail: String {
@@ -138,6 +181,7 @@ extension MonitoredFolder {
     try c.encode(subfolders == .all, forKey: .includeSubfolders)
     try c.encode(subfolders, forKey: .subfolders)
     try c.encode(onlyWhenRenamed, forKey: .onlyWhenRenamed)
+    try c.encode(namedSubfoldersAsk, forKey: .namedSubfoldersAsk)
   }
 }
 
