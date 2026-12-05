@@ -413,6 +413,8 @@ enum PresetCategory: String, Codable, CaseIterable, Sendable {
   /// taking the files it always took.
   func covers(_ kind: ConvertKind) -> Bool {
     if kind.presetCategory == self { return true }
+    // A film's sound is most of what an audio preset is asked for (#66).
+    if self == .audio, kind == .video { return true }
     return self == .document && [.data, .model, .subtitle, .font].contains(kind)
   }
 

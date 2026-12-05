@@ -30,6 +30,14 @@ final class InputFormatsTests: XCTestCase {
     XCTAssertFalse(images.accepts(URL(fileURLWithPath: "/tmp/a.mp3")))
   }
 
+  /// #66: the sound of a film is what an audio preset is mostly asked for.
+  func testAnAudioPresetTakesAFilmAndAVideoPresetNoSong() {
+    XCTAssertTrue(preset(.audio).accepts(URL(fileURLWithPath: "/tmp/film.mov")))
+    XCTAssertTrue(preset(.audio).accepts(URL(fileURLWithPath: "/tmp/song.wav")))
+    XCTAssertFalse(preset(.video).accepts(URL(fileURLWithPath: "/tmp/song.wav")), "a song has no picture to make a film of")
+    XCTAssertFalse(preset(.audio).accepts(URL(fileURLWithPath: "/tmp/photo.png")))
+  }
+
   func testDocumentPresetsStillTakeDataModelsSubtitlesAndFonts() {
     let documents = preset(.document)
 
