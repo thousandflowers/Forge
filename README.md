@@ -55,7 +55,7 @@ Choose a folder to watch, and rename a file in it:
 
 `_srgb` converts the colors, pixel by pixel, and writes the sRGB profile into the file: it does not put a new label on the old numbers. It is for a wide-gamut picture (Display P3, as an iPhone photo or a Mac screenshot is) on its way to a place that throws the profile away or never reads it, where it would come out dull. Colors sRGB cannot show become the nearest it can. Sixteen bits a channel stay sixteen, and a picture that is sRGB already keeps the numbers it had. It adds up with the other words (`screenshot_srgb_privacy.png`) and is for pictures: on a video or a PDF the card says so and the other words are still done. Without it a picture keeps the color space it came in. The Store's `_igpost`, `_story` and `_email` now end in sRGB; one you installed before stays as you have it until you install it again.
 
-Set the folder's **Converts** to **Renamed files only** and every other file in the folder is left alone, so a whole Desktop can be watched. Your own presets can have a word too: give one the word `web`, and `photo_web.jpg` runs it.
+Under the folder's **Converts**, tick **Renamed files** and every other file in the folder is left alone, so a whole Desktop can be watched. Your own presets can have a word too: give one the word `web`, and `photo_web.jpg` runs it.
 
 What you add to a file's name in a rename is read word by word, and the card says what became of each (a file given another name altogether is read from the end, as one that arrives is): `holiday_800px_1080p_foo.jpg` is made 800 pixels wide, and the card has a row for each word: `_800px` ticked, `_1080p` only for videos, `_foo` not a word Forge knows. If none of what you typed is a word, nothing is converted, and the card says why. A word one letter from a real one is asked about on the card (`_gary` is not a word Forge knows. Did you mean `_gray`?) and nothing is done until you answer; a long one that could only be one thing, like `_privcy`, is put right in the name and said. History keeps the same lines.
 
@@ -84,11 +84,12 @@ It does not have to be dropped. In a watched folder, rename a folder inside it t
 - **Named only.** Also a subfolder whose name says what it wants. A picture dropped into `Desktop/Trip_800px` is made 800 pixels wide; one dropped into `Desktop/Trip` is left alone. It is the subfolder directly inside the watched folder that has to be named, and what is deeper inside it comes with it.
 - **All.** Every subfolder.
 
-**When a watched folder converts a file.** The same menu has Converts, with three to choose from:
+**When a watched folder converts a file.** The same menu has Converts. **Everything** converts whatever lands in the folder. Or the folder waits to be asked, and two things can ask, each with a tick of its own:
 
-- **Every file that arrives.** Whatever lands in the folder.
-- **Renamed files, and files put in a named subfolder.** A file is left alone until its name says what it wants; one put into a subfolder like `Trip_800px` is converted as it lands, the folder's name being the asking. The Desktop and Downloads begin here.
-- **Renamed files only.** A rename is wanted everywhere, in `Trip_800px` too.
+- **Renamed files.** A file whose name says what it wants.
+- **Files put in a named subfolder.** A file put into a subfolder like `Trip_800px` is converted as it lands, the folder's name being the asking.
+
+Both ticked is where the Desktop and Downloads begin. With only the first, a rename is wanted everywhere, in `Trip_800px` too. With only the second, a name starts nothing: a file renamed is left alone, a folder given words is not converted whole, and only what is put into a named subfolder is done (there, what the file's own name says is still added). It needs Subfolders on Named only or All. The last tick taken off leaves Everything.
 
 **One subfolder can say it for itself.** Two words are for a folder's name, in a watched folder, and win over the menu for that folder:
 
@@ -97,7 +98,7 @@ It does not have to be dropped. In a watched folder, rename a folder inside it t
 
 In a file's name they are not words, and a folder dropped on Forge is converted once whatever the folders inside it are called.
 
-On the Desktop and in Downloads the file is replaced where it is and the original kept in Backups, as for a file renamed there. A folder set up before keeps doing what it did: one that included its subfolders says All, and if it was only for renames it says Renamed files only.
+On the Desktop and in Downloads the file is replaced where it is and the original kept in Backups, as for a file renamed there. A folder set up before keeps doing what it did: one that included its subfolders says All, and if it was only for renames it has Renamed files ticked, and Files put in a named subfolder too unless it watched all its subfolders.
 
 From the command line, `forge convert delivery_800px_privacy --dry-run` says what would happen without writing anything.
 

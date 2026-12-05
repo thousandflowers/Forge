@@ -15,12 +15,12 @@ the commits; this is what somebody using it would notice.
   left alone. A folder that included its subfolders says All; one that did
   not says None. From the command line, `forge watch --subfolders
   none|named|all`; `--recursive` still means all.
-- **Converts: three ways.** Only when renamed, which was on or off, is now
-  Converts in the folder's menu: every file that arrives; renamed files,
-  and files put in a named subfolder; or renamed files only. With the
-  second, a file dropped into `Trip_800px` is converted as it lands, and
-  with the third it has to be renamed there too. Folders set up before
-  keep doing what they did.
+- **Converts: Everything, or two ticks.** Only when renamed, which was on
+  or off, is now Converts in the folder's menu. Everything converts
+  whatever arrives. Or the folder waits to be asked, by Renamed files, by
+  Files put in a named subfolder, or by both: with the second, a file
+  dropped into `Trip_800px` is converted as it lands. Folders set up
+  before keep doing what they did.
 - **`_always` and `_once`, for one subfolder.** In a watched folder,
   `Trip_800px_always` converts whatever lands in it, and `Trip_800px_once`
   what was in it when it was called that and nothing after, whatever the

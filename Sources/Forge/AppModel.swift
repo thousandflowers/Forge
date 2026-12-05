@@ -274,7 +274,7 @@ final class AppModel: ObservableObject {
 
   func addFolder(
     url: URL, presetID: UUID, mode: DestinationMode, destination: URL?,
-    subfolders: MonitoredFolder.Subfolders, converts: MonitoredFolder.Converts = .arrivals
+    subfolders: MonitoredFolder.Subfolders, converts: MonitoredFolder.Converts = .everything
   ) {
     // Two watchers on one folder convert everything twice, and the second copy
     // arrives named "photo 2.jpeg" with nothing to say where it came from.
@@ -967,7 +967,7 @@ final class AppModel: ObservableObject {
       guard folder.isActive, folder.covers(url, says: says) else { return false }
       return Arrival.of(
         url, folderPreset: presets.first { $0.id == folder.ruleId }, presets: presets, onlyWhenRenamed: folder.onlyWhenRenamed,
-        namedSubfoldersAsk: folder.namedSubfoldersAsk, in: PathWords(file: url, root: folder.url)
+        namesAsk: folder.namesAsk, namedSubfoldersAsk: folder.namedSubfoldersAsk, in: PathWords(file: url, root: folder.url)
       ) != .leave
     }
   }
@@ -1112,6 +1112,7 @@ final class AppModel: ObservableObject {
       onlyWhenRenamed: folder.onlyWhenRenamed,
       renamed: before != nil,
       said: said,
+      namesAsk: folder.namesAsk,
       namedSubfoldersAsk: folder.namedSubfoldersAsk,
       // The watched folder and the ones inside it say what a dropped one would.
       in: PathWords(file: url, root: folder.url)
@@ -1244,7 +1245,7 @@ final class AppModel: ObservableObject {
   private func processIncomingFolder(_ url: URL, folder: MonitoredFolder) async {
     let renamed = memories[folder.id]?.nameBefore(url) != nil
     guard !wroteThis(url), let folder = folders.first(where: { $0.id == folder.id }), folder.isActive,
-          Arrival.takesWhole(url, presets: presets, onlyWhenRenamed: folder.onlyWhenRenamed, renamed: renamed) else { return }
+          Arrival.takesWhole(url, presets: presets, onlyWhenRenamed: folder.onlyWhenRenamed, renamed: renamed, namesAsk: folder.namesAsk) else { return }
     let preset = presets.first { $0.id == folder.ruleId }
     // Into the folder's destination, or beside it where the folder has none.
     let into = preset == nil || folder.destinationMode == .overwrite ? nil : folder.destinationURL

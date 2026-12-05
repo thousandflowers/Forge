@@ -17,13 +17,20 @@ struct MonitoredFolder: Identifiable, Codable, Hashable, Sendable {
   /// Where only renames count: whether a file put into a subfolder whose name
   /// says what it wants is converted as it lands, the name being the asking.
   var namedSubfoldersAsk = true
+  /// Where not everything is converted: whether a file's name asks. Off, a
+  /// rename asks nothing, and only what is put into a named subfolder counts.
+  var namesAsk = true
 
   var displayName: String {
     url.lastPathComponent
   }
 
   /// The folder as a sentence, the way Shortcuts lists an automation.
-  var arrivalSentence: String { "When files \(onlyWhenRenamed ? "are renamed" : "arrive") in \(Self.abbreviated(url))" }
+  var arrivalSentence: String {
+    let place = Self.abbreviated(url)
+    guard onlyWhenRenamed else { return "When files arrive in \(place)" }
+    return namesAsk ? "When files are renamed in \(place)" : "When files are put in a named subfolder of \(place)"
+  }
 
   /// What happens to them, in the same words: which preset, where the copies
   /// go, whether subfolders count.
@@ -46,7 +53,7 @@ struct MonitoredFolder: Identifiable, Codable, Hashable, Sendable {
 
 extension MonitoredFolder {
   private enum CodingKeys: String, CodingKey {
-    case id, url, ruleId, destinationMode, destinationURL, isActive, includeSubfolders, subfolders, onlyWhenRenamed, namedSubfoldersAsk
+    case id, url, ruleId, destinationMode, destinationURL, isActive, includeSubfolders, subfolders, onlyWhenRenamed, namedSubfoldersAsk, namesAsk
   }
 
   /// A folder saved before a setting existed is a folder without it.
@@ -57,6 +64,7 @@ extension MonitoredFolder {
     // way, and does not cost the folder.
     let before: Subfolders = (try c.decodeIfPresent(Bool.self, forKey: .includeSubfolders) ?? false) ? .all : .none
     let chosen = (try? c.decodeIfPresent(String.self, forKey: .subfolders)).flatMap { $0 }.flatMap(Subfolders.init(rawValue:))
+    let namedSubfoldersAsk = try c.decodeIfPresent(Bool.self, forKey: .namedSubfoldersAsk) ?? (chosen ?? before).namesAskedBefore
     self.init(
       id: try c.decode(UUID.self, forKey: .id),
       url: try c.decode(URL.self, forKey: .url),
@@ -66,43 +74,72 @@ extension MonitoredFolder {
       isActive: try c.decodeIfPresent(Bool.self, forKey: .isActive) ?? true,
       subfolders: chosen ?? before,
       onlyWhenRenamed: try c.decodeIfPresent(Bool.self, forKey: .onlyWhenRenamed) ?? false,
-      namedSubfoldersAsk: try c.decodeIfPresent(Bool.self, forKey: .namedSubfoldersAsk) ?? (chosen ?? before).namesAskedBefore
+      namedSubfoldersAsk: namedSubfoldersAsk,
+      // Something has to ask: a file saying neither does is read as names asking.
+      namesAsk: try c.decodeIfPresent(Bool.self, forKey: .namesAsk) ?? true || !namedSubfoldersAsk
     )
   }
 }
 
 extension MonitoredFolder {
-  /// When a file in the folder is converted: the three there are to choose
-  /// from, for what a folder is asked in two parts.
-  enum Converts: String, CaseIterable, Sendable {
-    case arrivals, renamedOrPlaced, renamed
+  /// What has to ask before a file in the folder is converted. Two things
+  /// can, each ticked by itself; with neither there is nothing to wait for,
+  /// and whatever arrives is converted.
+  struct Converts: OptionSet, Hashable, Sendable {
+    let rawValue: Int
 
+    /// A file whose name says what it wants.
+    static let renamed = Converts(rawValue: 1 << 0)
+    /// A file put into a subfolder whose name says what it wants.
+    static let placed = Converts(rawValue: 1 << 1)
+    static let everything: Converts = []
+    static let renamedOrPlaced: Converts = [.renamed, .placed]
+
+    /// The ticks, in the order they are offered under Everything.
+    static let choices: [Converts] = [.renamed, .placed]
+
+    /// What a tick is called. Everything is the one for none of them.
     var title: String {
       switch self {
-      case .arrivals: return "Every file that arrives"
-      case .renamedOrPlaced: return "Renamed files, and files put in a named subfolder"
-      case .renamed: return "Renamed files only"
+      case .renamed: return "Renamed files"
+      case .placed: return "Files put in a named subfolder"
+      default: return "Everything"
       }
     }
 
     var explanation: String {
+      let once = WordMark.word(PathWords.Lasting.once.rawValue), always = WordMark.word(PathWords.Lasting.always.rawValue)
       switch self {
-      case .arrivals: return "Whatever lands in the folder is converted."
       case .renamedOrPlaced:
         return "A file is left alone until its name says what it wants: photo_max2MB, photo_privacy, or a preset’s own word. "
-          + "One put into a subfolder like Trip_800px is converted as it lands, unless the subfolder says \(WordMark.word(PathWords.Lasting.once.rawValue))."
+          + "One put into a subfolder like Trip_800px is converted as it lands, unless the subfolder says \(once)."
       case .renamed:
-        return "A file is left alone until its name says what it wants, in a subfolder like Trip_800px too, "
-          + "unless the subfolder says \(WordMark.word(PathWords.Lasting.always.rawValue))."
+        return "A file is left alone until its name says what it wants, in a subfolder like Trip_800px too, unless the subfolder says \(always)."
+      case .placed:
+        return "A file put into a subfolder like Trip_800px is converted as it lands, unless the subfolder says \(once). "
+          + "Anywhere else it is left alone, whatever it is called."
+      default: return "Whatever lands in the folder is converted."
       }
     }
+
+    /// A tick put on, or taken off: the last one off leaves Everything.
+    func toggled(_ choice: Converts) -> Converts { symmetricDifference(choice) }
+
+    /// Everything ticked takes the others off. Taken off, there has to be
+    /// something that asks: both do.
+    func settingEverything(_ on: Bool) -> Converts { on ? .everything : isEmpty ? .renamedOrPlaced : self }
   }
 
   var converts: Converts {
-    get { !onlyWhenRenamed ? .arrivals : namedSubfoldersAsk ? .renamedOrPlaced : .renamed }
+    get {
+      guard onlyWhenRenamed else { return .everything }
+      return (namesAsk ? Converts.renamed : []).union(namedSubfoldersAsk ? .placed : [])
+    }
     set {
-      onlyWhenRenamed = newValue != .arrivals
-      namedSubfoldersAsk = newValue != .renamed
+      onlyWhenRenamed = !newValue.isEmpty
+      // With everything converted neither is asked: left as they begin.
+      namesAsk = newValue.isEmpty || newValue.contains(.renamed)
+      namedSubfoldersAsk = newValue.isEmpty || newValue.contains(.placed)
     }
   }
 }
@@ -184,6 +221,7 @@ extension MonitoredFolder {
     try c.encode(subfolders, forKey: .subfolders)
     try c.encode(onlyWhenRenamed, forKey: .onlyWhenRenamed)
     try c.encode(namedSubfoldersAsk, forKey: .namedSubfoldersAsk)
+    try c.encode(namesAsk, forKey: .namesAsk)
   }
 }
 

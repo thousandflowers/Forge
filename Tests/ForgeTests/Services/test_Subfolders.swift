@@ -283,26 +283,48 @@ final class WhenAFileIsConvertedTests: BaseTestCase {
     return folder
   }
 
-  func test_thereAreThree_inTheOrderTheyAreOffered() {
-    XCTAssertEqual(Converts.allCases, [.arrivals, .renamedOrPlaced, .renamed])
-    XCTAssertEqual(Converts.allCases.map(\.title), ["Every file that arrives", "Renamed files, and files put in a named subfolder", "Renamed files only"])
+  /// Every way the two ticks can stand: neither, both, one, the other.
+  private let every: [Converts] = [.everything, .renamedOrPlaced, .renamed, .placed]
+
+  /// Two things can ask, each ticked by itself; with neither ticked there is
+  /// nothing to wait for, and whatever arrives is converted.
+  func test_thereAreTwoTicks_andNeitherIsEverything() {
+    XCTAssertEqual(Converts.choices, [.renamed, .placed])
+    XCTAssertEqual(Converts.choices.map(\.title), ["Renamed files", "Files put in a named subfolder"])
+    XCTAssertEqual(Converts.everything.title, "Everything")
+    XCTAssertTrue(Converts.everything.isEmpty)
+    XCTAssertEqual(Converts.renamedOrPlaced, [.renamed, .placed])
   }
 
   func test_eachSaysWhatItComesTo() {
-    XCTAssertEqual(Converts.arrivals.explanation, "Whatever lands in the folder is converted.")
+    XCTAssertEqual(Converts.everything.explanation, "Whatever lands in the folder is converted.")
     XCTAssertEqual(Converts.renamedOrPlaced.explanation, "A file is left alone until its name says what it wants: photo_max2MB, photo_privacy, or a preset’s own word. One put into a subfolder like Trip_800px is converted as it lands, unless the subfolder says _once.")
     XCTAssertEqual(Converts.renamed.explanation, "A file is left alone until its name says what it wants, in a subfolder like Trip_800px too, unless the subfolder says _always.")
+    XCTAssertEqual(Converts.placed.explanation, "A file put into a subfolder like Trip_800px is converted as it lands, unless the subfolder says _once. Anywhere else it is left alone, whatever it is called.")
+  }
+
+  /// A tick is put on or taken off; the last one taken off leaves Everything,
+  /// and Everything taken off leaves both.
+  func test_ticking() {
+    XCTAssertEqual(Converts.everything.toggled(.renamed), .renamed)
+    XCTAssertEqual(Converts.renamed.toggled(.placed), .renamedOrPlaced)
+    XCTAssertEqual(Converts.renamedOrPlaced.toggled(.renamed), .placed)
+    XCTAssertEqual(Converts.placed.toggled(.placed), .everything)
+    XCTAssertEqual(Converts.renamed.settingEverything(true), .everything)
+    XCTAssertEqual(Converts.everything.settingEverything(false), .renamedOrPlaced)
+    XCTAssertEqual(Converts.renamed.settingEverything(false), .renamed, "it was not everything: nothing to take off")
   }
 
   func test_aFolderConvertsWhateverArrives_untilSomebodySaysOtherwise() {
-    XCTAssertEqual(MonitoredFolder(url: URL(fileURLWithPath: "/tmp/in"), ruleId: UUID(), destinationMode: .copyTo).converts, .arrivals)
+    XCTAssertEqual(MonitoredFolder(url: URL(fileURLWithPath: "/tmp/in"), ruleId: UUID(), destinationMode: .copyTo).converts, .everything)
   }
 
-  /// It is the two things a folder was already asked, said as one.
+  /// It is what a folder is asked in three parts, said as one.
   func test_theChoiceIsWhatTheFolderIsAsked() {
-    XCTAssertEqual(Converts.allCases.map { watched($0).converts }, Converts.allCases)
-    XCTAssertEqual(Converts.allCases.map { watched($0).onlyWhenRenamed }, [false, true, true])
-    XCTAssertEqual(Converts.allCases.dropFirst().map { watched($0).namedSubfoldersAsk }, [true, false])
+    XCTAssertEqual(every.map { watched($0).converts }, every)
+    XCTAssertEqual(every.map { watched($0).onlyWhenRenamed }, [false, true, true, true])
+    XCTAssertEqual(every.dropFirst().map { watched($0).namesAsk }, [true, true, false])
+    XCTAssertEqual(every.dropFirst().map { watched($0).namedSubfoldersAsk }, [true, false, true])
   }
 
   // MARK: - Kept, and read from before
@@ -313,7 +335,7 @@ final class WhenAFileIsConvertedTests: BaseTestCase {
   }
 
   func test_theChoiceIsKept() throws {
-    for converts in Converts.allCases {
+    for converts in every {
       let folder = watched(converts)
       let back = try JSONDecoder().decode(MonitoredFolder.self, from: JSONEncoder().encode(folder))
       XCTAssertEqual(back.converts, converts)
@@ -333,19 +355,20 @@ final class WhenAFileIsConvertedTests: BaseTestCase {
   func test_aFolderThatWatchedNoSubfolders_isReadyForNamedOnes() throws {
     XCTAssertEqual(try decode(#","onlyWhenRenamed":true,"includeSubfolders":false"#).converts, .renamedOrPlaced)
     XCTAssertEqual(try decode(#","onlyWhenRenamed":true"#).converts, .renamedOrPlaced)
-    XCTAssertEqual(try decode("").converts, .arrivals)
-    XCTAssertEqual(try decode(#","includeSubfolders":true"#).converts, .arrivals)
+    XCTAssertEqual(try decode("").converts, .everything)
+    XCTAssertEqual(try decode(#","includeSubfolders":true"#).converts, .everything)
   }
 
   func test_whatIsChosenNow_winsOverWhatWasSavedBefore() throws {
     XCTAssertEqual(try decode(#","onlyWhenRenamed":true,"includeSubfolders":true,"namedSubfoldersAsk":true"#).converts, .renamedOrPlaced)
     XCTAssertEqual(try decode(#","onlyWhenRenamed":true,"namedSubfoldersAsk":false"#).converts, .renamed)
+    XCTAssertEqual(try decode(#","onlyWhenRenamed":true,"namedSubfoldersAsk":true,"namesAsk":false"#).converts, .placed)
   }
 
   /// The version before this one reads the yes or no it always read.
   func test_anOlderForgeStillReadsIt() throws {
-    let saved = try Converts.allCases.map { try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(watched($0))) as? [String: Any])["onlyWhenRenamed"] as? Bool }
-    XCTAssertEqual(saved, [false, true, true])
+    let saved = try every.map { try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(watched($0))) as? [String: Any])["onlyWhenRenamed"] as? Bool }
+    XCTAssertEqual(saved, [false, true, true, true])
   }
 
   // MARK: - What it comes to for a file
@@ -353,7 +376,7 @@ final class WhenAFileIsConvertedTests: BaseTestCase {
   private func arrival(_ path: String, _ converts: Converts, renamed: Bool = false) -> Arrival {
     let url = URL(fileURLWithPath: path), folder = watched(converts)
     return Arrival.of(url, folderPreset: nil, presets: [], onlyWhenRenamed: folder.onlyWhenRenamed, renamed: renamed,
-                      namedSubfoldersAsk: folder.namedSubfoldersAsk, in: PathWords(file: url, root: folder.url))
+                      namesAsk: folder.namesAsk, namedSubfoldersAsk: folder.namedSubfoldersAsk, in: PathWords(file: url, root: folder.url))
   }
 
   func test_renamedFilesOnly_aFilePutInANamedSubfolderIsLeftAlone() {
@@ -369,6 +392,72 @@ final class WhenAFileIsConvertedTests: BaseTestCase {
   func test_renamedOrPlaced_aFilePutInANamedSubfolderIsDone() throws {
     guard case .run(let preset) = arrival("/tmp/watched/Trip_800px/photo.png", .renamedOrPlaced) else { return XCTFail("left alone") }
     XCTAssertEqual(preset.inherited.width, 800)
+  }
+
+  // MARK: - Only what is put in a named subfolder
+
+  /// With Renamed files not ticked a name asks nothing, wherever the file
+  /// is but in a named subfolder: not its words, not a question, not a
+  /// preset's own word, and a slip in it is not answered.
+  func test_placedOnly_aNameAsksNothing() {
+    XCTAssertEqual(arrival("/tmp/watched/photo_800px.png", .placed, renamed: true), .leave)
+    XCTAssertEqual(arrival("/tmp/watched/Trip/photo_800px.png", .placed, renamed: true), .leave)
+    XCTAssertEqual(arrival("/tmp/watched/photo_ask.png", .placed, renamed: true), .leave)
+
+    var web = RulePreset(name: "Web", description: "", category: .image)
+    web.nameTrigger = "web"
+    let url = URL(fileURLWithPath: "/tmp/watched/photo_web.png"), folder = watched(.placed)
+    let said = NameReport("photo_gary.png", before: "photo.png")
+    for report in [nil, said] {
+      let found = Arrival.of(url, folderPreset: nil, presets: [web], onlyWhenRenamed: true, renamed: true, said: report,
+                             namesAsk: folder.namesAsk, namedSubfoldersAsk: folder.namedSubfoldersAsk, in: PathWords(file: url, root: folder.url))
+      XCTAssertEqual(found, .leave)
+    }
+  }
+
+  func test_placedOnly_whatIsPutInANamedSubfolderIsDone() throws {
+    guard case .run(let preset) = arrival("/tmp/watched/Trip_800px/photo.png", .placed) else { return XCTFail("left alone") }
+    XCTAssertEqual(preset.inherited.width, 800)
+    guard case .run = arrival("/tmp/watched/Trip_800px/photo_privacy.png", .placed, renamed: true) else { return XCTFail("left alone") }
+  }
+
+  /// A folder given words is a rename too: with names not asking, it is not
+  /// converted whole. It is a named subfolder from then on.
+  func test_whereNamesDoNotAsk_aRenamedFolderIsNotTakenWhole() throws {
+    let worded = try folder("delivery_privacy")
+    XCTAssertFalse(Arrival.takesWhole(worded, presets: [], onlyWhenRenamed: true, renamed: true, namesAsk: false))
+    XCTAssertTrue(Arrival.takesWhole(worded, presets: [], onlyWhenRenamed: true, renamed: true, namesAsk: true))
+    XCTAssertTrue(Arrival.takesWhole(worded, presets: [], onlyWhenRenamed: false, renamed: false, namesAsk: true))
+  }
+
+  /// The row says when, in the folder's own sentence.
+  func test_theRowSaysWhen() {
+    XCTAssertEqual(every.map { watched($0).arrivalSentence }, [
+      "When files arrive in /tmp/watched",
+      "When files are renamed in /tmp/watched",
+      "When files are renamed in /tmp/watched",
+      "When files are put in a named subfolder of /tmp/watched",
+    ])
+  }
+
+  /// A file written by hand that says nothing asks, where not everything
+  /// is converted, would convert nothing and show as Everything: a name asks.
+  func test_aSavedFolderWhereNothingAsks_isReadAsRenamedFiles() throws {
+    let read = try decode(#","onlyWhenRenamed":true,"namedSubfoldersAsk":false,"namesAsk":false"#)
+    XCTAssertEqual(read.converts, .renamed)
+    XCTAssertTrue(read.namesAsk)
+  }
+
+  /// `_once` says for one folder what Renamed files says for all: there a
+  /// name asks, and the folder given its words is converted the once, with
+  /// Renamed files not ticked too.
+  func test_placedOnly_aFolderThatSaysOnce_isStillAOneOff() throws {
+    guard case .run = arrival("/tmp/watched/Trip_800px_once/photo_privacy.png", .placed, renamed: true) else { return XCTFail("left alone") }
+    XCTAssertEqual(arrival("/tmp/watched/Trip_800px_once/photo.png", .placed), .leave)
+
+    let single = try folder("delivery_privacy_once")
+    XCTAssertTrue(Arrival.takesWhole(single, presets: [], onlyWhenRenamed: true, renamed: true, namesAsk: false))
+    XCTAssertFalse(Arrival.takesWhole(single, presets: [], onlyWhenRenamed: true, renamed: false, namesAsk: false))
   }
 
   // MARK: - Said by one subfolder for itself: _always, _once
@@ -405,7 +494,7 @@ final class WhenAFileIsConvertedTests: BaseTestCase {
   /// `_always`: what lands in it is converted, where the folder's menu says
   /// only renames count everywhere.
   func test_always_whatLandsIsDone_whateverTheMenuSays() throws {
-    for converts in Converts.allCases {
+    for converts in every {
       guard case .run(let preset) = arrival("/tmp/watched/Trip_800px_always/photo.png", converts) else { return XCTFail("left alone: \(converts)") }
       XCTAssertEqual(preset.inherited.width, 800, "\(converts)")
     }
@@ -414,7 +503,7 @@ final class WhenAFileIsConvertedTests: BaseTestCase {
   /// `_once`: what lands in it is left alone, where the menu says a named
   /// subfolder asks, and where it says everything that arrives is converted.
   func test_once_whatLandsIsLeftAlone_whateverTheMenuSays() {
-    for converts in Converts.allCases {
+    for converts in every {
       XCTAssertEqual(arrival("/tmp/watched/Trip_800px_once/photo.png", converts), .leave, "\(converts)")
     }
   }
@@ -773,11 +862,38 @@ final class SubfoldersInTheAppTests: BaseTestCase {
     XCTAssertFalse(model.isSpokenFor(single.appendingPathComponent("x.png")))
   }
 
+  /// Only Files put in a named subfolder ticked: a file renamed on the
+  /// folder itself is left alone, a folder renamed with files in it is not
+  /// converted whole, and what is then put into it is.
+  func test_placedOnly_inTheApp() async throws {
+    let plain = try folder("watched/album")
+    let inside = try Fixture.image(at: plain.appendingPathComponent("inside.png"), width: 400, height: 300)
+    try await longThere()
+    try watch(.named)
+    model.setConverts(try XCTUnwrap(model.folders.first), .placed)
+    try await Task.sleep(nanoseconds: 800_000_000)
+
+    let top = try drop("top.png", into: home), named = home.appendingPathComponent("top_100px.png")
+    try await Task.sleep(nanoseconds: 800_000_000)
+    try FileManager.default.moveItem(at: top, to: named)
+    let album = home.appendingPathComponent("album_100px")
+    try FileManager.default.moveItem(at: plain, to: album)
+    try await Task.sleep(nanoseconds: 3_000_000_000)
+    let put = try drop("put.png", into: album)
+
+    try await waitFor { self.width(of: put) == 100 }
+    XCTAssertEqual(width(of: put), 100)
+    XCTAssertEqual(width(of: named), 400, "its name asks nothing here")
+    XCTAssertEqual(width(of: album.appendingPathComponent(inside.lastPathComponent)), 400, "the folder was not converted whole")
+    XCTAssertEqual(contents(of: home), ["album_100px", "top_100px.png"])
+    XCTAssertFalse(model.isSpokenFor(named))
+  }
+
   func test_whenItIsConverted_forAFolderThatIsNoLongerThere_doesNothing() throws {
     try watch(.named)
     var gone = try XCTUnwrap(model.folders.first)
     gone.id = UUID()
-    model.setConverts(gone, .arrivals)
+    model.setConverts(gone, .everything)
     XCTAssertEqual(model.folders.map(\.converts), [.renamedOrPlaced])
   }
 

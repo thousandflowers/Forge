@@ -89,12 +89,20 @@ private struct FolderRow: View {
     }
   }
 
+  /// Whatever arrives, or only what asks: each of the two things that can
+  /// ask has a tick of its own.
   private var converts: some View {
-    Picker("Converts", selection: Binding(
-      get: { folder.converts },
-      set: { model.setConverts(folder, $0) }
-    )) {
-      ForEach(MonitoredFolder.Converts.allCases, id: \.self) { Text($0.title).tag($0) }
+    Menu("Converts") {
+      Toggle(MonitoredFolder.Converts.everything.title, isOn: Binding(
+        get: { folder.converts.isEmpty },
+        set: { model.setConverts(folder, folder.converts.settingEverything($0)) }
+      ))
+      ForEach(MonitoredFolder.Converts.choices, id: \.self) { choice in
+        Toggle(choice.title, isOn: Binding(
+          get: { folder.converts.contains(choice) },
+          set: { _ in model.setConverts(folder, folder.converts.toggled(choice)) }
+        ))
+      }
     }
   }
 
@@ -122,7 +130,7 @@ private struct AddFolderSheet: View {
   @State private var mode: DestinationMode = .copyTo
   @State private var destinationURL: URL?
   @State private var subfolders: MonitoredFolder.Subfolders = .none
-  @State private var converts: MonitoredFolder.Converts = .arrivals
+  @State private var converts: MonitoredFolder.Converts = .everything
 
   private var canAdd: Bool {
     folderURL != nil && presetID != nil && (mode == .overwrite || destinationURL != nil)
@@ -141,12 +149,22 @@ private struct AddFolderSheet: View {
             Text("Subfolders")
             Text(subfolders.explanation)
           }
-          Picker(selection: $converts) {
-            ForEach(MonitoredFolder.Converts.allCases, id: \.self) { Text($0.title).tag($0) }
-          } label: {
-            Text("Converts")
-            Text(converts.explanation)
+        }
+        Section {
+          Toggle(MonitoredFolder.Converts.everything.title, isOn: Binding(
+            get: { converts.isEmpty },
+            set: { converts = converts.settingEverything($0) }
+          ))
+          ForEach(MonitoredFolder.Converts.choices, id: \.self) { choice in
+            Toggle(choice.title, isOn: Binding(
+              get: { converts.contains(choice) },
+              set: { _ in converts = converts.toggled(choice) }
+            ))
           }
+        } header: {
+          Text("Converts")
+        } footer: {
+          Text(converts.explanation)
         }
         Section("Apply") {
           Picker("Preset", selection: $presetID) {

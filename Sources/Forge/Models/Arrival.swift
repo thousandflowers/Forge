@@ -23,6 +23,8 @@ enum Arrival: Equatable {
   ///   comes with a tool in its name is only called that.
   /// - Parameter said: what its name says word by word, where it has just been
   ///   renamed: what was typed is all read, not only what stands at the end.
+  /// - Parameter namesAsk: where not everything is converted, whether a
+  ///   file's name asks. Off, only being put into a named subfolder does.
   /// - Parameter namedSubfoldersAsk: in a watched folder where only renames
   ///   count, whether being put into a subfolder whose name says what it
   ///   wants is asking enough. Nil where nothing is watched: a folder dropped
@@ -30,7 +32,17 @@ enum Arrival: Equatable {
   ///   on the folders inside it are not heard.
   /// - Parameter folders: the folders it is in, from the one dropped or watched
   ///   down. What their names say is added under what the file's own name says.
-  static func of(_ url: URL, folderPreset: RulePreset?, presets: [RulePreset], onlyWhenRenamed: Bool, renamed: Bool = true, said: NameReport? = nil, namedSubfoldersAsk: Bool? = nil, in folders: PathWords = PathWords()) -> Arrival {
+  static func of(_ url: URL, folderPreset: RulePreset?, presets: [RulePreset], onlyWhenRenamed: Bool, renamed: Bool = true, said: NameReport? = nil, namesAsk: Bool = true, namedSubfoldersAsk: Bool? = nil, in folders: PathWords = PathWords()) -> Arrival {
+    // One subfolder says for itself what the folder's menu says for all:
+    // `_always` asks of whatever lands in it, `_once` of nothing that does.
+    let lasting = namedSubfoldersAsk == nil ? nil : folders.lasting(presets: presets)
+    let asks = lasting.map { $0 == .always } ?? namedSubfoldersAsk ?? true
+    let placed = asks && folders.asksBelow(of: url, presets: presets)
+    let waits = onlyWhenRenamed || lasting == .once
+    // Names not asking, nothing in one is heard: not its words, not a
+    // question, not a slip to be answered. Only where it was put counts.
+    // In a folder that says `_once` they ask: that is what it says.
+    if waits, !namesAsk, lasting != .once, !placed { return .leave }
     if let said {
       // Before anything else, and whatever the folder would have done with
       // it: somebody wrote to Forge, and is answered.
@@ -38,13 +50,8 @@ enum Arrival: Equatable {
       if said.saysNothing { return .notUnderstood(said) }
     }
     var inherited = folders.read(for: UTType(filenameExtension: url.pathExtension), presets: presets)
-    // One subfolder says for itself what the folder's menu says for all:
-    // `_always` asks of whatever lands in it, `_once` of nothing that does.
-    let lasting = namedSubfoldersAsk == nil ? nil : folders.lasting(presets: presets)
-    let asks = lasting.map { $0 == .always } ?? namedSubfoldersAsk ?? true
     let found = plain(url, folderPreset: folders.preset(for: url, in: presets) ?? folderPreset, presets: presets,
-                      onlyWhenRenamed: onlyWhenRenamed || lasting == .once, renamed: renamed, inherits: !inherited.isEmpty,
-                      placed: asks && folders.asksBelow(of: url, presets: presets), said: said?.read)
+                      onlyWhenRenamed: waits, renamed: renamed, inherits: !inherited.isEmpty, placed: placed, said: said?.read)
     let readsTools = renamed && !NameTokens.read(url.lastPathComponent).tools.isEmpty
     // Under the name as it is read from its end, which says the same or less.
     if let said { inherited = .resolving([inherited, said.read]) }
@@ -66,9 +73,14 @@ enum Arrival: Equatable {
   /// Whether a folder that turns up in a watched folder is converted whole, as
   /// if it had been dropped on Forge: its name says something, and where only
   /// renames count, it was renamed.
-  static func takesWhole(_ url: URL, presets: [RulePreset], onlyWhenRenamed: Bool, renamed: Bool) -> Bool {
+  static func takesWhole(_ url: URL, presets: [RulePreset], onlyWhenRenamed: Bool, renamed: Bool, namesAsk: Bool = true) -> Bool {
     guard FolderPlan.isFolder(url), says(folderNamed: url.lastPathComponent, presets: presets) else { return false }
-    return renamed || !onlyWhenRenamed
+    guard onlyWhenRenamed else { return true }
+    // Given its words where names do not ask, it is a named subfolder from
+    // then on, and what is in it already stays as it is: unless it says
+    // `_once`, which is the asking to be converted the once.
+    let once = PathWords(folders: ["", url.lastPathComponent]).lasting(presets: presets) == .once
+    return renamed && (namesAsk || once)
   }
 
   /// `delivery_800px_privacy`, `clients_web`: words at the end of its name.
