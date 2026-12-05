@@ -85,12 +85,16 @@ enum FinderSelection: Equatable {
   /// The first time macOS puts the question to whoever is there, and this
   /// waits for as long as the answer takes: the five seconds above are for a
   /// Finder that is busy, not for somebody reading what they are asked.
-  private static func mayAsk() -> OSStatus {
+  /// Already refused, found without putting the question to anybody: so the
+  /// list can say a click copies before the first click finds out (#88).
+  static func isRefusedAlready() -> Bool { isRefusal(mayAsk(askingIfNeeded: false)) }
+
+  private static func mayAsk(askingIfNeeded: Bool = true) -> OSStatus {
     var finder = AEAddressDesc()
     let made = Data("com.apple.finder".utf8).withUnsafeBytes { AECreateDesc(typeApplicationBundleID, $0.baseAddress, $0.count, &finder) }
     guard made == noErr else { return OSStatus(made) }
     defer { AEDisposeDesc(&finder) }
-    return AEDeterminePermissionToAutomateTarget(&finder, typeWildCard, typeWildCard, true)
+    return AEDeterminePermissionToAutomateTarget(&finder, typeWildCard, typeWildCard, askingIfNeeded)
   }
 
   /// A Finder that is not running was not refused: it has nothing selected.

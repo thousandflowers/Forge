@@ -32,6 +32,7 @@ struct MenuBarView: View {
           if case .files(let files) = selection { return model.choose(entry, for: files) }
           return model.choose(entry, for: [])
         }
+          .onAppear { finderRefuses = FinderSelection.isRefusedAlready() }
           .padding(.horizontal, Self.padding + 2)
           .padding(.bottom, Self.padding)
       } else if recent.isEmpty, running.jobs.isEmpty {

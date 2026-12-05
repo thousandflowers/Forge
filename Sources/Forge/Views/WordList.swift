@@ -78,14 +78,18 @@ struct WordList: View {
     return "A click does the word to \(target). One with a number is copied, to be typed with yours."
   }
 
+  /// Done to the file, or copied: refused the Finder, every word is copied,
+  /// and its row says so before it is clicked (#88).
+  private func doesIt(_ entry: WordEntry) -> Bool { entry.applies && !isRefused }
+
   private func row(_ entry: WordEntry) -> some View {
-    let said = last?.word == entry.word ? last?.outcome.says : nil
+    let said = last?.word == entry.word ? last?.outcome.says : nil, does = doesIt(entry)
     return Button { click(entry) } label: {
       HStack(alignment: .firstTextBaseline, spacing: 8) {
         Text(entry.written).font(.system(.callout, design: .monospaced).weight(.medium)).lineLimit(1).layoutPriority(1)
         Text(said ?? entry.does).font(.caption).foregroundStyle(said == nil ? Color.secondary : Color.lighter).lineLimit(1)
         Spacer(minLength: 4)
-        Image(systemName: entry.applies ? "play.fill" : "doc.on.doc").font(.caption2).foregroundStyle(.tertiary)
+        Image(systemName: does ? "play.fill" : "doc.on.doc").font(.caption2).foregroundStyle(.tertiary)
       }
       .padding(.horizontal, 8).padding(.vertical, 5)
       .background(Color.primary.opacity(under == entry.word ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
@@ -93,10 +97,10 @@ struct WordList: View {
     }
     .buttonStyle(.plain)
     .onHover { under = $0 ? entry.word : under == entry.word ? nil : under }
-    .help(entry.applies ? "Do it" : "Copy it")
+    .help(does ? "Do it" : "Copy it")
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(Text("\(entry.written), \(entry.does)"))
-    .accessibilityHint(Text(entry.applies ? "Does it to the file" : "Copies it"))
+    .accessibilityHint(Text(does ? "Does it to the file" : "Copies it"))
     .accessibilityAddTraits(.isButton)
   }
 
