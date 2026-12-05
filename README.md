@@ -89,7 +89,7 @@ It does not have to be dropped. In a watched folder, rename a folder inside it t
 - **Renamed files.** A file whose name says what it wants.
 - **Files put in a named subfolder.** A file put into a subfolder like `Trip_800px` is converted as it lands, the folder's name being the asking.
 
-Both ticked is where the Desktop and Downloads begin. With only the first, a rename is wanted everywhere, in `Trip_800px` too. With only the second, a name starts nothing: a file renamed is left alone, a folder given words is not converted whole, and only what is put into a named subfolder is done (there, what the file's own name says is still added). It needs Subfolders on Named only or All. The last tick taken off leaves Everything.
+Both ticked is where the Desktop and Downloads begin. With only the first, a rename is wanted everywhere, in `Trip_800px` too. With only the second, a name starts nothing: a file renamed is left alone, a folder given words is not converted whole, and only what is put into a named subfolder is done (there, what the file's own name says is still added). It needs a subfolder to be watched: ticked alone where Subfolders is None, it puts Subfolders on Named only, and Subfolders put back on None ticks Renamed files too. The last tick taken off leaves Everything.
 
 **One subfolder can say it for itself.** Two words are for a folder's name, in a watched folder, and win over the menu for that folder:
 

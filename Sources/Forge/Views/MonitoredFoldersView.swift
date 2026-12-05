@@ -182,6 +182,9 @@ private struct AddFolderSheet: View {
         }
       }
       .formStyle(.grouped)
+      // Each brings the other with it, as it does for a folder already watched.
+      .onChange(of: converts) { subfolders = $0.subfolders(from: subfolders) }
+      .onChange(of: subfolders) { converts = $0.converts(from: converts) }
       // One ground, with the buttons under it.
       .scrollContentBackground(.hidden)
       Divider()

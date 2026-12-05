@@ -366,24 +366,30 @@ final class AppModel: ObservableObject {
   /// Which subfolders are watched with it, changed while it is watched: for
   /// any folder, the Desktop and Downloads among them.
   func setSubfolders(_ folder: MonitoredFolder, _ mode: MonitoredFolder.Subfolders) {
-    guard let index = folders.firstIndex(where: { $0.id == folder.id }), folders[index].subfolders != mode else { return }
-    var changed = folders[index]
-    changed.subfolders = mode
-    guard !takesInAnother(changed) else { return }
-    folders[index] = changed
-    persistFolders()
-    // The watcher was told which subfolders when it began: begun again.
-    guard changed.isActive else { return }
-    stopWatcher(changed)
-    startWatcher(changed)
+    change(folder) { $0.subfolders = mode }
   }
 
   /// When its files are converted. Asked of the folder as each file arrives,
   /// so the next one goes by it: nothing has to begin again.
   func setConverts(_ folder: MonitoredFolder, _ converts: MonitoredFolder.Converts) {
+    change(folder) { $0.converts = converts }
+  }
+
+  /// Either of the two, which can each bring the other with it: only what is
+  /// put into a named subfolder has the named ones watched.
+  private func change(_ folder: MonitoredFolder, _ edit: (inout MonitoredFolder) -> Void) {
     guard let index = folders.firstIndex(where: { $0.id == folder.id }) else { return }
-    folders[index].converts = converts
+    var changed = folders[index]
+    edit(&changed)
+    guard changed != folders[index] else { return }
+    let watchesOthers = changed.subfolders != folders[index].subfolders
+    guard !watchesOthers || !takesInAnother(changed) else { return }
+    folders[index] = changed
     persistFolders()
+    // The watcher was told which subfolders when it began: begun again.
+    guard watchesOthers, changed.isActive else { return }
+    stopWatcher(changed)
+    startWatcher(changed)
   }
 
   func deleteFolders(at offsets: IndexSet) {

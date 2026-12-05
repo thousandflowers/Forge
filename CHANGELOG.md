@@ -19,8 +19,10 @@ the commits; this is what somebody using it would notice.
   or off, is now Converts in the folder's menu. Everything converts
   whatever arrives. Or the folder waits to be asked, by Renamed files, by
   Files put in a named subfolder, or by both: with the second, a file
-  dropped into `Trip_800px` is converted as it lands. Folders set up
-  before keep doing what they did.
+  dropped into `Trip_800px` is converted as it lands. The second ticked
+  alone needs a subfolder to be watched, so it puts Subfolders on Named
+  only where it was None, and None chosen again ticks Renamed files too.
+  Folders set up before keep doing what they did.
 - **`_always` and `_once`, for one subfolder.** In a watched folder,
   `Trip_800px_always` converts whatever lands in it, and `Trip_800px_once`
   what was in it when it was called that and nothing after, whatever the

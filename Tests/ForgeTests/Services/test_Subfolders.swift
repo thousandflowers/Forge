@@ -362,7 +362,7 @@ final class WhenAFileIsConvertedTests: BaseTestCase {
   func test_whatIsChosenNow_winsOverWhatWasSavedBefore() throws {
     XCTAssertEqual(try decode(#","onlyWhenRenamed":true,"includeSubfolders":true,"namedSubfoldersAsk":true"#).converts, .renamedOrPlaced)
     XCTAssertEqual(try decode(#","onlyWhenRenamed":true,"namedSubfoldersAsk":false"#).converts, .renamed)
-    XCTAssertEqual(try decode(#","onlyWhenRenamed":true,"namedSubfoldersAsk":true,"namesAsk":false"#).converts, .placed)
+    XCTAssertEqual(try decode(#","subfolders":"named","onlyWhenRenamed":true,"namedSubfoldersAsk":true,"namesAsk":false"#).converts, .placed)
   }
 
   /// The version before this one reads the yes or no it always read.
@@ -446,6 +446,56 @@ final class WhenAFileIsConvertedTests: BaseTestCase {
     let read = try decode(#","onlyWhenRenamed":true,"namedSubfoldersAsk":false,"namesAsk":false"#)
     XCTAssertEqual(read.converts, .renamed)
     XCTAssertTrue(read.namesAsk)
+  }
+
+  // MARK: - Something to put a file into
+
+  /// Only what is put into a named subfolder, with no subfolder watched, is
+  /// a folder that converts nothing. The tick asks for the named ones; and
+  /// with none watched again, a name asks again.
+  func test_placedOnly_needsASubfolderToBeWatched() {
+    typealias Subfolders = MonitoredFolder.Subfolders
+    XCTAssertEqual(Subfolders.allCases.map { Converts.placed.subfolders(from: $0) }, [.named, .named, .all])
+    for other in [Converts.everything, .renamedOrPlaced, .renamed] {
+      XCTAssertEqual(Subfolders.allCases.map { other.subfolders(from: $0) }, Subfolders.allCases, "\(other.title)")
+    }
+    XCTAssertEqual(every.map { Subfolders.none.converts(from: $0) }, [.everything, .renamedOrPlaced, .renamed, .renamedOrPlaced])
+    for watching in [Subfolders.named, .all] {
+      XCTAssertEqual(every.map { watching.converts(from: $0) }, every, watching.title)
+    }
+  }
+
+  /// A folder keeps to it, whichever of the two is changed.
+  func test_aFolderIsNeverLeftConvertingNothing() {
+    var folder = watched(.renamedOrPlaced, .none)
+    XCTAssertEqual(folder.subfolders, .none, "a name asks: nothing to change")
+
+    folder.converts = .placed
+    XCTAssertEqual(folder.subfolders, .named)
+    XCTAssertEqual(folder.converts, .placed)
+
+    folder.subfolders = .none
+    XCTAssertEqual(folder.converts, .renamedOrPlaced)
+    XCTAssertEqual(folder.subfolders, .none)
+
+    folder.subfolders = .all
+    folder.converts = .placed
+    XCTAssertEqual(folder.subfolders, .all, "one is watched already")
+    XCTAssertEqual(folder.converts, .placed)
+  }
+
+  /// And one saved that way, by hand or by a version before: a name asks.
+  func test_aSavedFolderForPlacedOnly_withNoSubfoldersWatched_isReadWithNamesAskingToo() throws {
+    let read = try decode(#","subfolders":"none","onlyWhenRenamed":true,"namedSubfoldersAsk":true,"namesAsk":false"#)
+    XCTAssertEqual(read.converts, .renamedOrPlaced)
+    XCTAssertEqual(read.subfolders, .none)
+  }
+
+  /// Reading a folder that needs nothing put right changes nothing in it.
+  func test_aSavedFolderThatConvertsEverything_isReadAsItWasWritten() throws {
+    let read = try decode(#","includeSubfolders":true"#)
+    XCTAssertEqual(read.converts, .everything)
+    XCTAssertFalse(read.namedSubfoldersAsk, "as it was before there was the choice")
   }
 
   /// `_once` says for one folder what Renamed files says for all: there a
@@ -779,6 +829,19 @@ final class SubfoldersInTheAppTests: BaseTestCase {
     XCTAssertEqual(model.folders.first?.isActive, false)
   }
 
+  /// And the tick that brings the named subfolders with it, the same.
+  func test_aFolderThatIsOff_tickedForPlacedOnly_isChanged_andStaysOff() throws {
+    try watch(.none)
+    let folder = try XCTUnwrap(model.folders.first)
+    model.toggleFolder(folder, active: false)
+
+    model.setConverts(folder, .placed)
+
+    XCTAssertEqual(model.folders.first?.subfolders, .named)
+    XCTAssertEqual(model.folders.first?.converts, .placed)
+    XCTAssertEqual(model.folders.first?.isActive, false)
+  }
+
   /// `_help` typed in a subfolder that is watched is the folder's to answer,
   /// once; in one that is not, it is answered here as anywhere else.
   func test_aHandRenameInANamedSubfolder_isTheFoldersToHear_andInAPlainOneItIsNot() async throws {
@@ -887,6 +950,62 @@ final class SubfoldersInTheAppTests: BaseTestCase {
     XCTAssertEqual(width(of: album.appendingPathComponent(inside.lastPathComponent)), 400, "the folder was not converted whole")
     XCTAssertEqual(contents(of: home), ["album_100px", "top_100px.png"])
     XCTAssertFalse(model.isSpokenFor(named))
+  }
+
+  /// Only what is put into a named subfolder, chosen where no subfolder is
+  /// watched: the named ones are watched from then, and what is put into
+  /// one is done. No subfolder watched again, a name asks again. Both kept.
+  func test_placedOnly_chosenWithNoSubfoldersWatched_watchesTheNamedOnes() async throws {
+    let place = try folder("watched/Trip_100px")
+    try await longThere()
+    try watch(.none)
+    model.setConverts(try XCTUnwrap(model.folders.first), .placed)
+    XCTAssertEqual(model.folders.first?.subfolders, .named)
+    XCTAssertEqual(model.folders.first?.converts, .placed)
+    try await Task.sleep(nanoseconds: 800_000_000)
+
+    let put = try drop("put.png", into: place)
+    try await waitFor { self.width(of: put) == 100 }
+    XCTAssertEqual(width(of: put), 100)
+    let kept = try await store.loadMonitoredFolders().first
+    XCTAssertEqual(kept?.subfolders, .named)
+    XCTAssertEqual(kept?.converts, .placed)
+
+    model.setSubfolders(try XCTUnwrap(model.folders.first), .none)
+    XCTAssertEqual(model.folders.first?.converts, .renamedOrPlaced)
+    var keptAfter: MonitoredFolder?
+    let end = Date().addingTimeInterval(5)
+    while keptAfter?.subfolders != MonitoredFolder.Subfolders.none, Date() < end {
+      keptAfter = try await store.loadMonitoredFolders().first
+      try await Task.sleep(nanoseconds: 100_000_000)
+    }
+    XCTAssertEqual(keptAfter?.subfolders, MonitoredFolder.Subfolders.none)
+    XCTAssertEqual(keptAfter?.converts, .renamedOrPlaced)
+  }
+
+  /// Where watching the named ones would take in another watched folder,
+  /// the tick is refused with them, and says why.
+  func test_placedOnly_thatWouldTakeInAnotherWatchedFolder_isRefused() throws {
+    try watch(.none)
+    let inside = try folder("watched/Trip_100px")
+    model.addFolder(url: inside, presetID: AppModel.noPreset, mode: .overwrite, destination: nil, subfolders: .none)
+    XCTAssertEqual(model.folders.count, 2)
+    model.lastError = nil
+
+    model.setConverts(try XCTUnwrap(model.folders.first), .placed)
+
+    XCTAssertEqual(model.folders.first?.subfolders, MonitoredFolder.Subfolders.none)
+    XCTAssertEqual(model.folders.first?.converts, .renamedOrPlaced)
+    XCTAssertEqual(model.lastError?.contains("twice"), true, model.lastError ?? "nothing said")
+  }
+
+  /// Added that way, it begins with its named subfolders watched.
+  func test_aFolderAddedForPlacedOnly_watchesItsNamedSubfolders() throws {
+    let model = AppModel(persistence: store, results: ResultCenter(shows: false), help: HelpCenter(shows: false))
+    addTeardownBlock { @MainActor in model.folders.forEach { model.toggleFolder($0, active: false) } }
+    model.addFolder(url: try folder("watched"), presetID: AppModel.noPreset, mode: .overwrite, destination: nil, subfolders: .none, converts: .placed)
+    XCTAssertEqual(model.folders.map(\.subfolders), [.named])
+    XCTAssertEqual(model.folders.map(\.converts), [.placed])
   }
 
   func test_whenItIsConverted_forAFolderThatIsNoLongerThere_doesNothing() throws {

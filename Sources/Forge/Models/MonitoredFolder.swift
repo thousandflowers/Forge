@@ -9,7 +9,12 @@ struct MonitoredFolder: Identifiable, Codable, Hashable, Sendable {
   var destinationURL: URL?
   var isActive = true
   /// Which of the folders inside it are watched with it.
-  var subfolders: Subfolders = .none
+  var subfolders: Subfolders = .none {
+    didSet {
+      let asked = subfolders.converts(from: converts)
+      if asked != converts { converts = asked }
+    }
+  }
   /// Leave everything alone but the files whose names say what they want:
   /// what lets a whole desk be watched without every screenshot on it being
   /// converted.
@@ -78,6 +83,9 @@ extension MonitoredFolder {
       // Something has to ask: a file saying neither does is read as names asking.
       namesAsk: try c.decodeIfPresent(Bool.self, forKey: .namesAsk) ?? true || !namedSubfoldersAsk
     )
+    // And something to ask it of: see `Subfolders.converts(from:)`.
+    let asked = subfolders.converts(from: converts)
+    if asked != converts { converts = asked }
   }
 }
 
@@ -128,6 +136,11 @@ extension MonitoredFolder {
     /// Everything ticked takes the others off. Taken off, there has to be
     /// something that asks: both do.
     func settingEverything(_ on: Bool) -> Converts { on ? .everything : isEmpty ? .renamedOrPlaced : self }
+
+    /// Which subfolders are watched once this is chosen. Only what is put
+    /// into a named subfolder, with none watched, would convert nothing:
+    /// the named ones are watched with it.
+    func subfolders(from now: Subfolders) -> Subfolders { self == .placed && now == .none ? .named : now }
   }
 
   var converts: Converts {
@@ -140,6 +153,8 @@ extension MonitoredFolder {
       // With everything converted neither is asked: left as they begin.
       namesAsk = newValue.isEmpty || newValue.contains(.renamed)
       namedSubfoldersAsk = newValue.isEmpty || newValue.contains(.placed)
+      let watched = newValue.subfolders(from: subfolders)
+      if watched != subfolders { subfolders = watched }
     }
   }
 }
@@ -170,6 +185,11 @@ extension MonitoredFolder {
     /// watched all of them for renames left a file put into `Trip_800px`
     /// alone, and goes on doing so. `forge watch --recursive` is the same.
     var namesAskedBefore: Bool { self != .all }
+
+    /// What converts a file once these are the ones watched. The other way
+    /// round: with none watched, a file put into one asks nothing by itself,
+    /// and a name asks again.
+    func converts(from now: Converts) -> Converts { self == .none && now == .placed ? .renamedOrPlaced : now }
 
     /// As it is said in a folder's line.
     var detail: String {
