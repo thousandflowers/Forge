@@ -641,10 +641,11 @@ final class AppModel: ObservableObject {
   @discardableResult
   func undo(_ entry: ProcessingHistory, discard: (URL) throws -> Void = Undo.trash) -> Bool {
     // Before it lands: to a watched folder an original put back is a file
-    // arriving, whose name still asks for what was just undone.
-    remember(entry.fileURL)
+    // arriving, whose name still asks for what was just undone. Only while it
+    // lands: kept for good, the same name typed again was never heard (#87).
+    rememberWhileItLands(entry.fileURL)
     do {
-      if let restored = try Undo.run(entry, discard: discard) { remember(restored) }
+      if let restored = try Undo.run(entry, discard: discard) { rememberWhileItLands(restored) }
     } catch {
       report(error, doing: "undoing “\(entry.fileURL.lastPathComponent)”")
       return false
@@ -1329,6 +1330,22 @@ final class AppModel: ObservableObject {
   func wroteThis(_ url: URL) -> Bool {
     let path = url.standardizedFileURL.path
     return produced.contains(path) || producedFolders.contains { path == $0 || path.hasPrefix($0 + "/") }
+  }
+
+  /// How long an original put back is taken for Forge's own: its arrival is
+  /// heard within it. Tests shorten it.
+  // ponytail: a fixed wait, not a match on the event; a rename typed again
+  // within it is still passed over.
+  var putBackLands: UInt64 = 5_000_000_000
+
+  private func rememberWhileItLands(_ url: URL) {
+    remember(url)
+    let path = url.standardizedFileURL.path, wait = putBackLands
+    Task { @MainActor [weak self] in
+      try? await Task.sleep(nanoseconds: wait)
+      self?.produced.remove(path)
+      self?.producedOrder.removeAll { $0 == path }
+    }
   }
 
   func remember(_ url: URL) {
