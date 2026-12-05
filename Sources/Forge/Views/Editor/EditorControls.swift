@@ -304,7 +304,8 @@ struct BlockCard<Content: View>: View {
   }
 
   @ViewBuilder private var removeButton: some View {
-    if let remove { IconButton("xmark", help: removeHelp, action: remove) }
+    // The tooltip says what the click does; VoiceOver hears which block it is.
+    if let remove { IconButton("xmark", help: removeHelp, name: "Remove \(title)", action: remove) }
   }
 }
 

@@ -320,12 +320,15 @@ private struct ForgeCard: ViewModifier {
 struct IconButton: View {
   let symbol: String
   let help: String
+  /// What VoiceOver says, where it needs more than the tooltip.
+  var name: String? = nil
   var role: ButtonRole? = nil
   let action: () -> Void
 
-  init(_ symbol: String, help: String, role: ButtonRole? = nil, action: @escaping () -> Void) {
+  init(_ symbol: String, help: String, name: String? = nil, role: ButtonRole? = nil, action: @escaping () -> Void) {
     self.symbol = symbol
     self.help = help
+    self.name = name
     self.role = role
     self.action = action
   }
@@ -340,7 +343,7 @@ struct IconButton: View {
     }
     .buttonStyle(.borderless)
     .help(help)
-    .accessibilityLabel(help)
+    .accessibilityLabel(name ?? help)
   }
 }
 

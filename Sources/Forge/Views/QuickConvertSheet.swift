@@ -66,6 +66,21 @@ struct QuickConvertSheet: View {
     offered.filter { preset in shown.allSatisfy { preset.accepts($0.url) } }
   }
 
+  /// The presets that take some of these files: the rest are left as they are.
+  private var forSome: [RulePreset] {
+    offered.filter { preset in !shown.allSatisfy { preset.accepts($0.url) } }
+  }
+
+  /// What a preset for some of the files leaves out, in words.
+  private func leftOut(by preset: RulePreset) -> String {
+    let kinds = shown.filter { !preset.accepts($0.url) }.map(\.convertKind)
+    let words = ConvertKind.allCases.filter(kinds.contains).map { kind in
+      let count = kinds.filter { $0 == kind }.count
+      return count == 1 ? "the \(kind.title)" : "the \(count) \(kind.plural)"
+    }
+    return "Leaves out " + ListFormatter.localizedString(byJoining: words)
+  }
+
   private var sameAsLast: LastConversion? { LastConversions.offer(for: shown) }
 
   private var canConvert: Bool {
@@ -167,10 +182,21 @@ struct QuickConvertSheet: View {
         }
       }
     }
+    if !forSome.isEmpty {
+      card(title: "Works on some of them", symbol: "square.stack", tint: .gray) {
+        VStack(spacing: 6) {
+          ForEach(forSome) { preset in
+            PresetPickRow(preset: preset, isChosen: choice.presetID == preset.id, note: leftOut(by: preset)) {
+              choice = choice.adopting(preset)
+            }
+          }
+        }
+      }
+    }
     card(title: forAll.isEmpty ? "One kind at a time" : "Or one kind at a time", symbol: "square.split.2x1", tint: .gray) {
       VStack(alignment: .leading, spacing: 10) {
         if forAll.isEmpty {
-          Text("No preset works on all of them, so pick one kind to convert first.")
+          Text(forSome.isEmpty ? "No preset works on all of them, so pick one kind to convert first." : "No preset works on all of them.")
             .font(.callout)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
@@ -486,10 +512,13 @@ private struct AnswerField: View {
 private struct PresetPickRow: View {
   let preset: RulePreset
   let isChosen: Bool
+  /// What it leaves out, said instead of what it does.
+  var note: String? = nil
   let action: () -> Void
 
   private var detail: String {
-    preset.description.isEmpty ? preset.actions.map(PresetChip.text).joined(separator: " · ") : preset.description
+    if let note { return note }
+    return preset.description.isEmpty ? preset.actions.map(PresetChip.text).joined(separator: " · ") : preset.description
   }
 
   var body: some View {

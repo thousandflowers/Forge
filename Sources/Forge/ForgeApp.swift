@@ -230,13 +230,8 @@ struct ForgeCommands: Commands {
   private var undoTarget: UndoTarget? {
     if responder.state.isWriting { return responder.state.undo.map(UndoTarget.responder) }
     if model.presetEditor != nil, let title = responder.state.undo { return .responder(title) }
-    if let entry = model.nextUndo {
-      return .conversion(model.history.first { $0.id == entry }.map { "“\($0.fileURL.lastPathComponent)”" })
-    }
-    // Something without a row in History, a copied picture made lighter.
-    if let card = results.nextCard {
-      return .conversion(results.cards.first { $0.id == card }.map { "“\($0.file.lastPathComponent)”" })
-    }
+    // What ⌘Z in Forge takes next, the same one `undoLast` does.
+    if let name = results.lastName { return .conversion("“\(name)”") }
     return nil
   }
 

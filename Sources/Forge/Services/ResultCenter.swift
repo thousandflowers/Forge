@@ -167,8 +167,16 @@ final class ResultCenter: ObservableObject {
   /// What can still be put back, the newest last, whether or not its card is
   /// still up: ⌘Z in Forge takes them one at a time.
   private var past: [ResultCard] = [] {
-    didSet { if next != past.last?.entry { next = past.last?.entry } }
+    didSet {
+      if next != past.last?.entry { next = past.last?.entry }
+      let name = past.last?.file.lastPathComponent
+      if lastName != name { lastName = name }
+    }
   }
+
+  /// The file ⌘Z in Forge puts back next, card on screen or not: what the
+  /// Edit menu names, and whether it can do anything at all.
+  @Published private(set) var lastName: String?
 
   /// Those that were put back, for as long as their card says so.
   @Published private(set) var undone: Set<UUID> = []

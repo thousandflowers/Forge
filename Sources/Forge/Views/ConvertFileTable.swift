@@ -9,6 +9,8 @@ struct ConvertFileTable<RowMenu: View>: View {
   @Binding var sortOrder: [KeyPathComparator<ProcessableFile>]
   /// Take rows off the list; the files stay where they are.
   let remove: (Set<UUID>) -> Void
+  /// Under the preset editor: ⌫ there is the editor's, never this list's.
+  var isCovered = false
   /// Stop one file of the running batch.
   let stop: (ProcessableFile) -> Void
   @ViewBuilder let menu: (Set<UUID>) -> RowMenu
@@ -41,7 +43,7 @@ struct ConvertFileTable<RowMenu: View>: View {
       .width(Metrics.hitTarget + 4)
     }
     .tableStyle(.inset(alternatesRowBackgrounds: false))
-    .onDeleteCommand { remove(selection) }
+    .onDeleteCommand { if !isCovered { remove(selection) } }
     .contextMenu(forSelectionType: ProcessableFile.ID.self) { ids in menu(ids) }
   }
 

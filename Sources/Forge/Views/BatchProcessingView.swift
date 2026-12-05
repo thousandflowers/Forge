@@ -227,6 +227,7 @@ struct BatchProcessingView: View {
       selection: $selection,
       sortOrder: $sortOrder,
       remove: remove,
+      isCovered: model.presetEditor != nil,
       stop: { vm.cancel($0, model: model) }
     ) { ids in
       rowMenu(ids)
