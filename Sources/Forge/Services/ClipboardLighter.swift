@@ -39,13 +39,19 @@ final class ClipboardLighter {
     seen = board.changeCount - (folder == nil ? 0 : 1)
   }
 
-  func start(_ then: @escaping (Made) -> Void) {
+  /// `failed` hears what went wrong, so a picture that could not be made
+  /// smaller says so instead of nothing happening.
+  func start(_ then: @escaping (Made) -> Void, failed: @escaping (Error) -> Void = { _ in }) {
     guard timer == nil else { return }
     seen = board.changeCount
     clean()
     timer = Timer.scheduledTimer(withTimeInterval: Self.interval, repeats: true) { [weak self] _ in
       Task { @MainActor [weak self] in
-        if let made = try? await self?.check() { then(made) }
+        do {
+          if let made = try await self?.check() { then(made) }
+        } catch {
+          failed(error)
+        }
       }
     }
   }

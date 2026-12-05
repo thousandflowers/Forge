@@ -261,8 +261,9 @@ private struct ResultCardView: View {
         .clipShape(RoundedRectangle(cornerRadius: Radius.inside(Radius.panel, inset: Self.padding), style: .continuous))
         .saturation(isUndone ? 0 : 1)
         .opacity(isUndone ? Self.faded : 1)
-        .onDrag { NSItemProvider(object: card.file as NSURL) }
-        .help("Drag it anywhere")
+        // A failure made nothing to drag.
+        .onDrag { card.failure == nil ? NSItemProvider(object: card.file as NSURL) : NSItemProvider() }
+        .help(card.failure == nil ? "Drag it anywhere" : "")
       VStack(alignment: .leading, spacing: 2) {
         Group {
           // On two lines it breaks where the words join, and not inside one.

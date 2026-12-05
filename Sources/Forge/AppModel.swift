@@ -803,6 +803,11 @@ final class AppModel: ObservableObject {
           undo: { self?.clipboard.undo(made) ?? false },
           gone: { self?.clipboard.discard(made) }
         ))
+      } failed: { [weak self] error in
+        self?.results.show(ResultCard(
+          title: "Copied picture", file: URL(fileURLWithPath: "/dev/null"), before: 0, after: 0,
+          note: "Couldn't make it smaller", failure: error.localizedDescription, hasUndo: false, undo: { false }
+        ))
       }
     } else {
       clipboard.stop()
