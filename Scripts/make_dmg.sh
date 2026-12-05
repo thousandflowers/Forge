@@ -2,8 +2,8 @@
 #
 # Package build/Forge.app into a DMG, using only tools macOS already ships.
 #
-# What somebody sees on opening it - Forge, an arrow, Applications, and a file
-# called "Open Me First" - is laid out by Resources/dmg/DS_Store, which
+# What somebody sees on opening it - Forge and Applications in one track, the
+# three steps, a file called "Open Me First" - is laid out by Resources/dmg/DS_Store, which
 # Scripts/dmg_layout.sh made once by asking the Finder. The volume is called
 # "Forge" and nothing else: the layout finds its background by that name.
 set -euo pipefail
