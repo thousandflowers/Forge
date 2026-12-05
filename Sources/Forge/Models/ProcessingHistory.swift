@@ -115,7 +115,7 @@ extension ProcessingHistory {
     preset(
       named: presetName.map { "\($0) (from history)" } ?? Self.describedName(for: fileURL, actions: actions ?? []),
       description: "Saved from a conversion run on "
-        + timestamp.formatted(date: .abbreviated, time: .shortened) + "."
+        + timestamp.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Locale(identifier: "en_US"))) + "."
     )
   }
 
@@ -145,5 +145,15 @@ enum ProcessingStatus: String, Codable, Sendable, CaseIterable {
   /// apart from failures: nothing went wrong.
   case skipped
 
-  var displayName: String { rawValue.capitalized }
+  /// Said in American English: `rawValue.capitalized` made "Cancelled".
+  var displayName: String {
+    switch self {
+    case .pending: return "Pending"
+    case .processing: return "Converting"
+    case .completed: return "Completed"
+    case .failed: return "Failed"
+    case .cancelled: return "Canceled"
+    case .skipped: return "Skipped"
+    }
+  }
 }
