@@ -11,63 +11,31 @@ struct PresetsView: View {
   @State private var search = ""
 
   private var found: [RulePreset] {
-    let needle = search.trimmingCharacters(in: .whitespaces).lowercased()
-    guard !needle.isEmpty else { return model.presets }
-    return model.presets.filter { preset in
-      ([preset.name, preset.description] + preset.actions.map(PresetChip.text)).contains { $0.lowercased().contains(needle) }
+    model.presets.filter { preset in
+      LibraryGrid.matches([preset.name, preset.description, preset.triggerWord ?? ""] + preset.actions.map(PresetChip.text), search)
     }
   }
 
   var body: some View {
-    Group {
+    VStack(spacing: 0) {
       if model.presets.isEmpty {
         EmptyStateView(icon: "slider.horizontal.3", title: "No presets",
                        message: "Create a preset to define how files are converted.",
-                       actionTitle: "New Preset") { model.presetEditor = PresetEditorRequest(preset: nil) }
-      } else if found.isEmpty {
-        VStack(spacing: 0) {
-          searchBar
-          EmptyStateView(icon: "magnifyingglass", title: "Nothing matches", message: "No preset of yours fits what you are looking for.")
-        }
+                       actionTitle: "New preset…") { openEditor(nil) }
       } else {
-        ScrollView {
-          searchBar
-          LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 16)], spacing: 16) {
-            ForEach(found) { preset in
-              PresetCard(
-                preset: preset,
-                deliverable: model.canDeliver(preset),
-                isEnabled: Binding(
-                  get: { preset.isEnabled },
-                  set: { model.setPreset(preset, enabled: $0) }
-                ),
-                actions: { actions(for: preset) }
-              )
-                .onTapGesture { model.presetEditor = PresetEditorRequest(preset: preset) }
-                // Files dropped on a preset run through it: they go to the
-                // Convert screen with this preset chosen, through the same
-                // questions and confirmations as any other run.
-                .dropDestination(for: URL.self) { urls, _ in
-                  guard !urls.isEmpty else { return false }
-                  model.pending = AppModel.PendingConversion(
-                    files: urls,
-                    preset: preset,
-                    destination: urls.first?.deletingLastPathComponent(),
-                    mode: .copyTo,
-                    replacesList: false
-                  )
-                  return true
-                } isTargeted: { targeted in
-                  dropTarget = targeted ? preset.id : (dropTarget == preset.id ? nil : dropTarget)
-                }
-                .overlay(
-                  RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous)
-                    .strokeBorder(Color.accentColor, lineWidth: dropTarget == preset.id ? 2.5 : 0)
-                )
-                .contextMenu { actions(for: preset) }
-            }
-          }
-          .padding(20)
+        // Outside the branch below: a search that finds nothing keeps its field.
+        LibraryHeader(
+          prompt: "Search presets", search: $search,
+          count: LibraryGrid.count(found.count, of: model.presets.count, "preset", isNarrowed: !search.isEmpty),
+          takesCommandF: model.presetEditor == nil
+        )
+        Divider()
+        if found.isEmpty {
+          EmptyStateView(icon: "magnifyingglass", title: "No preset matches “\(search)”",
+                         message: "Try another word, or look in the Store.",
+                         actionTitle: "Clear search") { search = "" }
+        } else {
+          grid
         }
       }
     }
@@ -84,7 +52,7 @@ struct PresetsView: View {
     } message: {
       Text("It cannot be brought back. Share it first to keep a copy.")
     }
-    .navigationTitle(model.presetEditor == nil ? "Presets" : (model.presetEditor?.preset?.name ?? "New Preset"))
+    .navigationTitle(model.presetEditor == nil ? "Presets" : (model.presetEditor?.preset?.name ?? "New preset"))
     // The editor covers the screen, so the screen's own buttons step aside
     // rather than sit above it doing things to a list nobody can see.
     .toolbar {
@@ -93,32 +61,68 @@ struct PresetsView: View {
         // Sharing hangs off each card: a single button up here could only
         // ever mean "all of them", which is never what somebody handing a
         // preset to a friend wants.
-        Button { importPresets() } label: { Label("Import Presets…", systemImage: "square.and.arrow.down") }.help("Import presets from a file")
-        Button { model.presetEditor = PresetEditorRequest(preset: nil) } label: { Label("New Preset", systemImage: "plus") }.help("New preset")
+        Button { importPresets() } label: { Label("Import presets…", systemImage: "square.and.arrow.down") }.help("Import presets from a file")
+        Button { openEditor(nil) } label: { Label("New preset…", systemImage: "plus") }.help("New preset")
         }
       }
     }
   }
 
-  private var searchBar: some View {
-    HStack {
-      SearchField(prompt: "Search presets", text: $search).frame(maxWidth: 260)
-      Spacer()
+  private var grid: some View {
+    ScrollView {
+      LazyVGrid(columns: LibraryGrid.columns, spacing: Metrics.gridSpacing) {
+        ForEach(found) { preset in
+          PresetCard(
+            preset: preset,
+            deliverable: model.canDeliver(preset),
+            isEnabled: Binding(
+              get: { preset.isEnabled },
+              set: { model.setPreset(preset, enabled: $0) }
+            ),
+            open: { openEditor(preset) },
+            actions: { actions(for: preset) }
+          )
+            // Files dropped on a preset run through it: they go to the
+            // Convert screen with this preset chosen, through the same
+            // questions and confirmations as any other run.
+            .dropDestination(for: URL.self) { urls, _ in
+              guard !urls.isEmpty else { return false }
+              model.pending = AppModel.PendingConversion(
+                files: urls,
+                preset: preset,
+                destination: urls.first?.deletingLastPathComponent(),
+                mode: .copyTo,
+                replacesList: false
+              )
+              return true
+            } isTargeted: { targeted in
+              dropTarget = targeted ? preset.id : (dropTarget == preset.id ? nil : dropTarget)
+            }
+            .overlay(
+              RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                .strokeBorder(Color.accentColor, lineWidth: dropTarget == preset.id ? 2.5 : 0)
+                .allowsHitTesting(false)
+            )
+            .contextMenu { actions(for: preset) }
+        }
+      }
+      .padding(Metrics.inset)
     }
-    .padding(.horizontal, 20)
-    .padding(.top, 14)
-    .padding(.bottom, -6)
+  }
+
+  private func openEditor(_ preset: RulePreset?) {
+    model.presetEditor = PresetEditorRequest(preset: preset)
   }
 
   @ViewBuilder
   private func actions(for preset: RulePreset) -> some View {
-    Button("Edit") { model.presetEditor = PresetEditorRequest(preset: preset) }
+    Button("Edit…") { openEditor(preset) }
     Button("Duplicate") { model.duplicatePreset(preset) }
     Button("Share…") { share(preset) }
     Divider()
-    Button("Move Up") { model.movePreset(preset, by: -1) }
+    Button("Move up") { model.movePreset(preset, by: -1) }
       .disabled(model.presets.first?.id == preset.id)
-    Button("Move Down") { model.movePreset(preset, by: 1) }
+    Button("Move down") { model.movePreset(preset, by: 1) }
       .disabled(model.presets.last?.id == preset.id)
     Divider()
     Button("Delete…", role: .destructive) { deleting = preset }
@@ -144,50 +148,72 @@ struct PresetsView: View {
 
 }
 
+/// One of the user's presets, on the card every library screen uses.
 struct PresetCard<Actions: View>: View {
   let preset: RulePreset
   /// False when the target format cannot be written on this Mac.
   var deliverable = true
   /// Off presets stay in the list and are offered nowhere.
   @Binding var isEnabled: Bool
+  /// What a click on the card does: it opens the editor.
+  let open: () -> Void
   /// What can be done with it, in the menu on the card.
   @ViewBuilder let actions: () -> Actions
 
+  /// What is turned off dims its words, never the switch that turns it back on.
+  private static var dimmed: Double { 0.5 }
+
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      HStack(spacing: 10) {
-        BlockIcon(symbol: preset.category.icon, tint: isEnabled ? preset.category.tint : .gray, size: 30)
-        Text(preset.name).font(.headline).lineLimit(1)
+    ItemCard(icon: preset.cardSymbol, tint: preset.category.tint, title: preset.name, detail: preset.description, isDimmed: !isEnabled) {
+      HStack(spacing: 6) {
         if !deliverable {
           Image(systemName: "exclamationmark.triangle.fill")
-            .foregroundStyle(.orange)
+            .foregroundStyle(Color.heavier)
             .help("This Mac cannot write \(preset.targetFormat.flatMap(FormatCatalog.fileExtension(for:))?.uppercased() ?? "that format"). Edit or delete this preset.")
+            .accessibilityLabel(Text("Cannot be written on this Mac"))
         }
-        Spacer(minLength: 0)
-        Menu(content: actions) { Image(systemName: "ellipsis.circle") }
-          .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-          .accessibilityLabel(Text("More for \(preset.name)"))
+        if let word = preset.triggerWord {
+          WordToken(word: word).opacity(isEnabled ? 1 : Self.dimmed)
+        }
       }
-      Text(preset.description)
-        .font(.callout).foregroundStyle(.secondary).lineLimit(2, reservesSpace: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-      Spacer(minLength: 0)
+    } footer: {
       HStack(spacing: 8) {
-        TagRow(texts: preset.actions.map(PresetChip.text))
-        Spacer(minLength: 4)
         Toggle("In Convert", isOn: $isEnabled)
           .toggleStyle(.switch)
-          .controlSize(.mini)
-          .font(.caption)
+          .controlSize(.small)
+          .font(.callout)
           .fixedSize()
           .help(isEnabled ? "Offered when you convert" : "Kept, and offered nowhere")
-          .accessibilityLabel(Text("Use \(preset.name)"))
+          .accessibilityLabel(Text("In Convert, \(preset.name)"))
+        TagRow(texts: preset.actions.map(PresetChip.text))
+          .opacity(isEnabled ? 1 : Self.dimmed)
+        Spacer(minLength: 0)
+        MoreMenu(for: preset.name, items: actions)
       }
     }
-    .padding(14)
-    .frame(height: 128, alignment: .top)
-    .forgeCard(lifts: true)
-    .opacity(isEnabled ? 1 : 0.6)
+    .onTapGesture(perform: open)
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel(Text(preset.name))
+    .accessibilityAddTraits(.isButton)
+    .accessibilityAction(.default, open)
+  }
+}
+
+extension RulePreset {
+  /// The picture on its card: what its first real step does, so two presets
+  /// of one kind still look different. A change of format alone says no more
+  /// than the kind of file, so those take the kind's picture.
+  var cardSymbol: String {
+    actions.flatMap(\.leaves).first { !$0.isFormat }?.symbol ?? category.icon
+  }
+
+  /// The word that starts it from a file's name: its own, or, for a preset
+  /// that is one tool and nothing else, the tool's.
+  var cardWord: String? {
+    if let triggerWord { return triggerWord }
+    let steps = actions.flatMap(\.leaves).filter { !$0.isFormat }
+    guard steps.count == 1, case .tool(let tool) = steps[0] else { return nil }
+    return tool.word
   }
 }
 
