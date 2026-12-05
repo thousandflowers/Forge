@@ -146,6 +146,7 @@ private struct PreviewThumb: View {
   let open: () -> Void
   @State private var hovering = false
   @State private var peeking = false
+  @Environment(\.accessibilityReduceMotion) private var isStill
 
   var body: some View {
     // The peek closes on the click: it used to stay up over the big view.
@@ -194,7 +195,7 @@ private struct PreviewThumb: View {
       }
     }
     .zIndex(peeking ? 1 : 0)
-    .animation(Motion.quick, value: peeking)
+    .animation(Motion.unlessStill(Motion.quick, isStill), value: peeking)
     .accessibilityLabel(Text("\(step.title), \(PreviewThumb.size(step.bytes))"))
   }
 
@@ -216,6 +217,7 @@ struct PreviewImage: View {
   /// The longest side to decode, in pixels; the big view asks for more.
   var maxPixels: Int = 400
   @State private var image: NSImage?
+  @Environment(\.accessibilityReduceMotion) private var isStill
 
   var body: some View {
     SwiftUI.Group {
@@ -230,7 +232,7 @@ struct PreviewImage: View {
       let made = await PreviewImage.seen(url, maxPixels: maxPixels)
       guard !Task.isCancelled else { return }
       // It comes in rather than blinking on; one in place of another just changes.
-      if image == nil { withAnimation(Motion.quick) { image = made } } else { image = made }
+      if image == nil { withAnimation(Motion.unlessStill(Motion.quick, isStill)) { image = made } } else { image = made }
     }
   }
 

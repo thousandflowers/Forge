@@ -23,11 +23,8 @@ struct ActionRow: View {
         .foregroundStyle(.secondary)
 
     case .merge(let kind):
-      Picker("", selection: Binding(get: { kind }, set: { action.operation = .merge($0) })) {
-        ForEach(MergeKind.allCases, id: \.self) { Text($0.title).tag($0) }
-      }
-      .labelsHidden()
-      .frame(maxWidth: 160, alignment: .leading)
+      TokenMenu("Merge into", selection: Binding(get: { kind }, set: { action.operation = .merge($0) }),
+                options: MergeKind.allCases, title: \.title)
 
     case .resize(let width, let height, let mode):
       HStack(spacing: 6) {
@@ -38,24 +35,13 @@ struct ActionRow: View {
         numberField("Height", value: height) {
           action.operation = .resize(width: width, height: $0, fitMode: mode)
         }
-        Picker("", selection: Binding(
+        unitToken(isShare: false)
+        TokenMenu("How it fits", selection: Binding(
           get: { mode },
           set: { action.operation = .resize(width: width, height: height, fitMode: $0) }
-        )) {
-          ForEach(ResizeFitMode.allCases, id: \.self) { Text($0.title).tag($0) }
-        }
-        .labelsHidden()
-        .frame(maxWidth: 130)
-        // Pixels, or a share of whatever size it has.
-        Button("%") { action.operation = .tool(.scale(50)) }
-          .buttonStyle(.borderless)
-          .help("A percentage of its size instead of pixels")
-          .accessibilityLabel(Text("Use a percentage"))
+        ), options: ResizeFitMode.allCases, title: \.title)
         // The micro menu: a frame to drag, ready-made shapes, how it fits.
-        Button { showingCustomSize = true } label: { Image(systemName: "aspectratio") }
-          .buttonStyle(.borderless)
-          .help("Custom size: drag a frame, pick a shape")
-          .accessibilityLabel(Text("Custom size"))
+        IconButton("aspectratio", help: "Custom size: drag a frame, pick a shape") { showingCustomSize = true }
           .popover(isPresented: $showingCustomSize, arrowEdge: .bottom) {
             CustomSizeMenu(
               width: Binding(get: { width }, set: { setResize(width: .some($0)) }),
@@ -86,74 +72,74 @@ struct ActionRow: View {
       }
 
     case .filter(let type):
-      Picker("", selection: Binding(
-        get: { type },
-        set: { action.operation = .filter(type: $0) }
-      )) {
-        ForEach(FilterType.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
-      }
-      .labelsHidden()
-      .frame(maxWidth: 200, alignment: .leading)
+      TokenMenu("Filter", selection: Binding(get: { type }, set: { action.operation = .filter(type: $0) }),
+                options: FilterType.allCases, title: { $0.rawValue.capitalized })
 
     case .encode(let codec):
-      Picker("", selection: Binding(
-        get: { codec },
-        set: { action.operation = .encode(codec: $0) }
-      )) {
-        Section("Video") { ForEach(Codec.videoCodecs, id: \.self) { Text($0.title).tag($0) } }
-        Section("Audio") { ForEach(Codec.audioCodecs, id: \.self) { Text($0.title).tag($0) } }
-      }
-      .labelsHidden()
-      .frame(maxWidth: 200, alignment: .leading)
+      TokenMenu("Codec", selection: Binding(get: { codec }, set: { action.operation = .encode(codec: $0) }), sections: [
+        TokenMenuSection(name: "Video", options: Codec.videoCodecs),
+        TokenMenuSection(name: "Audio", options: Codec.audioCodecs),
+      ], title: \.title)
 
     case .film(let settings):
       FilmSettingsView(settings: Binding(get: { settings }, set: { action.operation = .film($0) }))
 
+    case .tool(.scale(let share)):
+      // A share of its size; the unit token goes back to pixels.
+      HStack(spacing: 6) {
+        ToolRow(tool: toolBinding(.scale(share)))
+        unitToken(isShare: true)
+      }
+
     case .tool(let tool):
-      ToolRow(tool: Binding(get: { tool }, set: { tool in
-        guard let readable = tool.readable else { return NSSound.beep() }
-        action.operation = .tool(readable)
-      }))
+      ToolRow(tool: toolBinding(tool))
 
     case .when, .split:
       EmptyView()
 
     case .stripMetadata(let policy):
-      Picker("", selection: Binding(
-        get: { policy },
-        set: { action.operation = .stripMetadata(policy: $0) }
-      )) {
-        // Keeping is a choice too: it overrules a general preference to remove.
-        ForEach(PrivacyPolicy.allCases, id: \.self) { Text($0.blockTitle).tag($0) }
-      }
-      .labelsHidden()
-      .frame(maxWidth: 260, alignment: .leading)
+      // Keeping is a choice too: it overrules a general preference to remove.
+      TokenMenu("Metadata", selection: Binding(get: { policy }, set: { action.operation = .stripMetadata(policy: $0) }),
+                options: PrivacyPolicy.allCases, title: \.blockTitle)
 
     case .limitSize(let bytes):
       HStack(spacing: 6) {
-        TextField("Megabytes", text: Binding(
-          get: { String(format: "%g", Double(bytes) / 1_000_000) },
-          set: { text in
-            let megabytes = Double(text.replacingOccurrences(of: ",", with: ".")) ?? 0
-            action.operation = .limitSize(bytes: Int(max(megabytes, 0) * 1_000_000))
-          }
-        ))
-        .frame(width: 80)
-        .accessibilityLabel(Text("Largest size, in megabytes"))
+        TokenField(label: "Largest size, in megabytes", placeholder: "10", text: DecimalText.show(Double(bytes) / 1_000_000)) { text, _ in
+          guard let megabytes = DecimalText.parse(text), megabytes > 0 else { return false }
+          action.operation = .limitSize(bytes: Int(megabytes * 1_000_000))
+          return true
+        }
         Text("MB").foregroundStyle(.secondary)
       }
 
     case .recognizeText(let languages):
-      Picker("", selection: Binding(
+      TokenMenu("Language", selection: Binding(
         get: { languages.first ?? "" },
         set: { action.operation = .recognizeText(languages: $0.isEmpty ? [] : [$0]) }
-      )) {
-        Text("Detect automatically").tag("")
-        ForEach(TextRecognizer.supportedLanguages, id: \.self) { Text($0).tag($0) }
-      }
-      .labelsHidden()
-      .frame(maxWidth: 220, alignment: .leading)
+      ), options: [""] + TextRecognizer.supportedLanguages, title: Self.languageName)
     }
+  }
+
+  /// A language as words: "English (United States)" rather than "en-US".
+  static func languageName(_ code: String) -> String {
+    guard !code.isEmpty else { return "Detect automatically" }
+    return Locale(identifier: "en_US").localizedString(forIdentifier: code) ?? code
+  }
+
+  private func toolBinding(_ tool: Tool) -> Binding<Tool> {
+    Binding(get: { tool }, set: { tool in
+      guard let readable = tool.readable else { return NSSound.beep() }
+      action.operation = .tool(readable)
+    })
+  }
+
+  /// Pixels or a share of its size, both ways: a resize becomes a scale and
+  /// back, each starting where a new one would.
+  private func unitToken(isShare: Bool) -> some View {
+    TokenMenu("Unit", selection: Binding(get: { isShare }, set: { share in
+      guard share != isShare else { return }
+      action.operation = share ? .tool(.scale(50)) : ActionKind.resize.blank(for: .image)
+    }), options: [false, true], title: { $0 ? "%" : "px" })
   }
 
   /// Changes one side of a resize, reading the other side from the operation
