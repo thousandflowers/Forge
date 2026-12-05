@@ -118,6 +118,10 @@ the commits; this is what somebody using it would notice.
 
 ### Fixed
 
+- **A WebP lost its colour profile.** A Display P3 photo from an iPhone made
+  into WebP came out with no profile and was shown as sRGB, flatter than the
+  original. The profile now goes into the WebP, as it already did into JPEG,
+  PNG, AVIF and HEIC, with a resize and with `_privacy` too.
 - **A preset made while Forge runs is heard in folder names at once.** A
   folder called by a preset's own word, `clients_web`, was only known for
   that from the next time Forge was opened, or the watched folder was

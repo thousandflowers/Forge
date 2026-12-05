@@ -445,6 +445,64 @@ final class ConversionTests: BaseTestCase {
     }
   }
 
+  /// A photo from an iPhone is in Display P3, and its WebP came out in sRGB:
+  /// cwebp was handed the profile and not asked to keep it, so the reddest
+  /// reds went a little flat. Alone, with a width, and with the private
+  /// things taken out, which the colour profile is not one of.
+  func test_image_webpKeepsTheColourProfile() async throws {
+    try XCTSkipIf(ExternalTools.locate("cwebp") == nil, "this Mac has no cwebp to write WebP with")
+    let p3 = try XCTUnwrap(CGColorSpace(name: CGColorSpace.displayP3))
+    let source = path("iphone.heic")
+    let context = try XCTUnwrap(CGContext(
+      data: nil, width: 1200, height: 900, bitsPerComponent: 8, bytesPerRow: 0, space: p3,
+      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+    ))
+    // The reddest red Display P3 has: there is no such red in sRGB.
+    context.setFillColor(try XCTUnwrap(CGColor(colorSpace: p3, components: [1, 0, 0, 1])))
+    context.fill(CGRect(x: 0, y: 0, width: 1200, height: 900))
+    let written = try XCTUnwrap(CGImageDestinationCreateWithURL(source as CFURL, UTType.heic.identifier as CFString, 1, nil))
+    CGImageDestinationAddImage(written, try XCTUnwrap(context.makeImage()), nil)
+    XCTAssertTrue(CGImageDestinationFinalize(written))
+
+    /// The middle of a picture, read as Display P3.
+    func middle(of url: URL) throws -> (profile: String?, red: UInt8, green: UInt8) {
+      let read = try XCTUnwrap(CGImageSourceCreateWithURL(url as CFURL, nil))
+      let properties = CGImageSourceCopyPropertiesAtIndex(read, 0, nil) as? [CFString: Any]
+      let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(read, 0, nil))
+      var pixel = [UInt8](repeating: 0, count: 4)
+      let one = try XCTUnwrap(CGContext(
+        data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: p3,
+        bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+      ))
+      one.draw(image, in: CGRect(x: -image.width / 2, y: -image.height / 2, width: image.width, height: image.height))
+      return (properties?[kCGImagePropertyProfileName] as? String, pixel[0], pixel[1])
+    }
+    XCTAssertEqual(try middle(of: source).profile, "Display P3", "the picture the test starts from")
+
+    let webp = try XCTUnwrap(UTType("org.webmproject.webp"))
+    let asked: [(name: String, actions: [Forge.Operation], width: Int)] = [
+      ("alone", [.convertFormat(to: webp)], 1200),
+      ("with a width", [.convertFormat(to: webp), .resize(width: 800, height: nil, fitMode: .proportional)], 800),
+      ("without what is private", [.convertFormat(to: webp), .stripMetadata(policy: .stripAll)], 1200),
+      ("with both", [.convertFormat(to: webp), .resize(width: 800, height: nil, fitMode: .proportional), .stripMetadata(policy: .stripAll)], 800),
+    ]
+    for (index, one) in asked.enumerated() {
+      let history = try await coordinator().processFile(
+        try ProcessableFile(url: source),
+        with: RulePreset(name: "test", description: "", category: .image, actions: one.actions),
+        destinationMode: .copyTo,
+        destinationURL: try folder("out\(index)")
+      ) { _ in }
+      let output = try XCTUnwrap(history.outputURL)
+      XCTAssertEqual(output.pathExtension, "webp", one.name)
+      XCTAssertEqual(CGImageSourceCreateWithURL(output as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }?.width, one.width, one.name)
+      let colour = try middle(of: output)
+      XCTAssertEqual(colour.profile, "Display P3", one.name)
+      XCTAssertGreaterThan(colour.red, 245, "\(one.name): flattened into sRGB it reads about 234")
+      XCTAssertLessThan(colour.green, 20, "\(one.name): flattened into sRGB it reads about 51")
+    }
+  }
+
   // MARK: - Documents
 
   /// Only the first page was ever rendered, from a preset that promises pages.
