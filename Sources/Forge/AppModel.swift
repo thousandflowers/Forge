@@ -118,8 +118,9 @@ final class AppModel: ObservableObject {
   /// Load persisted state on launch; seed default presets on first run.
   private var readying: Task<Void, Never>?
 
-  /// Asked for by the window and, with no window yet, by the lesson. Twice at
-  /// once, the presets it begins with were written twice.
+  /// Asked for by the window and, with no window yet, by the lesson and by
+  /// the menu bar's icon. Twice at once, the presets it begins with were
+  /// written twice.
   func bootstrap() async {
     if let readying { return await readying.value }
     let task = Task { await getReady() }

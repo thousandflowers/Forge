@@ -30,7 +30,10 @@ the commits; this is what somebody using it would notice.
 - **Hide the Dock icon.** Settings › General. Forge leaves the Dock and ⌘Tab
   at once and stays in the menu bar, where the hammer opens the window,
   History and Settings as before; switched back, the icon returns, without
-  quitting either way. macOS shows the icon for an instant at launch.
+  quitting either way. Started with the icon hidden, Forge opens no window
+  and goes on watching its folders from the menu bar (macOS 15 and later;
+  before, the window still opens). macOS shows the icon for an instant at
+  launch.
 - **`_srgb`.** A picture's colors converted into sRGB, pixel by pixel, with
   the sRGB profile written into the file: a Display P3 photo or screenshot
   that looks the same in a browser that ignores profiles. It adds up with

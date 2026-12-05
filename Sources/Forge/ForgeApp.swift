@@ -8,6 +8,9 @@ struct ForgeApp: App {
   @StateObject private var batch = BatchViewModel()
   /// Asked once: the lesson says it has been seen as soon as it opens.
   private let isFirst = Lesson.isNew
+  /// Taken out of the Dock, Forge is wanted in the menu bar and quiet: it
+  /// begins with no window, and the hammer opens one. Asked once, at launch.
+  private let beginsInTheMenuBar = AppSettings.load().hidesDockIcon
 
   var body: some Scene {
     Window("Forge", id: MenuBarView.windowID) {
@@ -21,7 +24,7 @@ struct ForgeApp: App {
     // is. Left to itself SwiftUI opens the scene again for each: the window
     // faded out and came back.
     .handlesExternalEvents(matching: [])
-    .waits(isFirst)
+    .waits(isFirst || beginsInTheMenuBar)
     .commands {
       SidebarCommands()
       ForgeCommands(model: model, batch: batch)
@@ -47,7 +50,8 @@ struct ForgeApp: App {
 
 private extension Scene {
   /// The first time there is one small thing to look at, and the window comes
-  /// after it. Before macOS 15 a scene cannot be told to wait: both are there.
+  /// after it; and with the Dock icon hidden it comes when it is asked for.
+  /// Before macOS 15 a scene cannot be told to wait: the window is there.
   func waits(_ isWaiting: Bool) -> some Scene {
     if #available(macOS 15, *) {
       return defaultLaunchBehavior(isWaiting ? .suppressed : .automatic)
@@ -84,6 +88,9 @@ private struct MenuBarLabel: View {
         }
         delegate.reopened = { openWindow(id: MenuBarView.windowID) }
         if Lesson.isNew { Lesson.shared.open(model) }
+        // Begun with no window, nobody else asks: the folders went unwatched
+        // and the names unheard until the window was opened.
+        Task { await model.bootstrap() }
       }
   }
 }
