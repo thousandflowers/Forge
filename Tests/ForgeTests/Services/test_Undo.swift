@@ -61,6 +61,18 @@ final class UndoTests: BaseTestCase {
     XCTAssertTrue(model.wroteThis(source))
   }
 
+  /// #87: once it has landed, the same name given again is somebody asking.
+  @MainActor
+  func test_whatWasPutBackIsForgottenOnceItHasLanded() async throws {
+    let source = try Fixture.image(at: path("a_2MB.png"))
+    let model = AppModel(persistence: store)
+    model.putBackLands = 200_000_000
+    model.undo(try await convert(source, .overwrite)) { try FileManager.default.removeItem(at: $0) }
+    XCTAssertTrue(model.wroteThis(source), "while it lands")
+    try await Task.sleep(nanoseconds: 600_000_000)
+    XCTAssertFalse(model.wroteThis(source), "the same name typed again would not be heard")
+  }
+
   /// With no backup there is nothing to put back, and the only copy left is
   /// not thrown away.
   func test_withoutABackupItIsNotOffered() async throws {
