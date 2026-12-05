@@ -203,8 +203,8 @@ final class SimpleDocProcessor: FileProcessor, @unchecked Sendable {
     }
     try? FileManager.default.removeItem(at: output)
     throw ProcessingError.tooBig(
-      reason: "\(input.lastPathComponent) cannot be made to fit in \(Int64(ceiling ?? 0).formatted(.byteCount(style: .file))): "
-        + "the smallest it came out was \(smallest.formatted(.byteCount(style: .file)))."
+      reason: "\(input.lastPathComponent) cannot be made to fit in \(Int64(ceiling ?? 0).sizeText): "
+        + "the smallest it came out was \(smallest.sizeText)."
     )
   }
 
