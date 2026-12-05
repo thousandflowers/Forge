@@ -6,6 +6,8 @@ struct ForgeApp: App {
   @StateObject private var model = AppModel()
   /// Here rather than in the window, so a closed window keeps its files.
   @StateObject private var batch = BatchViewModel()
+  /// What the text or editor in front can undo, for the Edit menu to say.
+  @StateObject private var responder = ResponderUndo()
   /// Asked once: the lesson says it has been seen as soon as it opens.
   private let isFirst = Lesson.isNew
   /// Taken out of the Dock, Forge is wanted in the menu bar and quiet: it
@@ -16,10 +18,12 @@ struct ForgeApp: App {
     Window("Forge", id: MenuBarView.windowID) {
       ContentView(batch: batch)
         .environmentObject(model)
-        // The editor, with a column of blocks and the library beside it.
-        .frame(minWidth: 960, minHeight: 650)
+        // Small enough for a 13" display at its larger text setting; the
+        // default size is where every column of the Convert list is whole.
+        .frame(minWidth: 820, minHeight: 540)
         .onAppear { delegate.inbox.deliver = { model.open($0) } }
     }
+    .defaultSize(width: 1100, height: 720)
     // Files opened from outside come through the delegate, to the window there
     // is. Left to itself SwiftUI opens the scene again for each: the window
     // faded out and came back.
@@ -27,7 +31,7 @@ struct ForgeApp: App {
     .waits(isFirst || beginsInTheMenuBar)
     .commands {
       SidebarCommands()
-      ForgeCommands(model: model, batch: batch)
+      ForgeCommands(model: model, batch: batch, results: model.results, responder: responder)
     }
 
     Settings {
@@ -166,23 +170,30 @@ final class OpenedFiles {
 struct ForgeCommands: Commands {
   @ObservedObject var model: AppModel
   @ObservedObject var batch: BatchViewModel
+  /// Watched for what ⌘Z would put back.
+  @ObservedObject var results: ResultCenter
+  @ObservedObject var responder: ResponderUndo
 
   var body: some Commands {
     CommandGroup(replacing: .newItem) {
-      Button("New Preset") { model.presetEditor = PresetEditorRequest(preset: nil) }
+      Button("New Preset…") { model.presetEditor = PresetEditorRequest(preset: nil) }
         .keyboardShortcut("n")
         .disabled(model.presetEditor != nil)
       Button("Add Files…") { addFiles() }
         .keyboardShortcut("o")
       Menu("Start Next Conversion") { StartChoices(batch: batch) }
-      Button("Cut…") { cut() }
-        .keyboardShortcut("t")
+      Divider()
+      // Not ⌘T, which is Show Fonts, and not "Cut", which is Edit ▸ Cut.
+      Button("Trim Video…") { trim() }
+        .keyboardShortcut("t", modifiers: [.command, .option])
     }
     CommandGroup(replacing: .undoRedo) {
-      Button("Undo") { undo() }
+      Button(undoTitle) { undo() }
         .keyboardShortcut("z")
-      Button("Redo") { NSApp.sendAction(Selector(("redo:")), to: nil, from: nil) }
+        .disabled(undoTarget == nil)
+      Button(responder.state.redo ?? "Redo") { NSApp.sendAction(Selector(("redo:")), to: nil, from: nil) }
         .keyboardShortcut("z", modifiers: [.command, .shift])
+        .disabled(!isRespondersTurn || responder.state.redo == nil)
     }
     // The default item put up "Help isn't available for Forge."
     CommandGroup(replacing: .help) {
@@ -204,31 +215,109 @@ struct ForgeCommands: Commands {
   /// A field being typed in has the field editor in front of it, which is text.
   static func isWritingText(_ responder: NSResponder?) -> Bool { responder is NSText }
 
-  /// ⌘Z is the text's while text is being written, and the last conversion's
-  /// otherwise.
+  /// What ⌘Z would do now.
+  private enum UndoTarget {
+    /// The text, or the preset editor: its own words ("Undo Typing").
+    case responder(String)
+    /// The last thing Forge did without being asked, named where it can be.
+    case conversion(String?)
+  }
+
+  /// ⌘Z is the text's while text is being written, the editor's while it is
+  /// open and has something to undo, and the last conversion's otherwise.
+  private var isRespondersTurn: Bool { responder.state.isWriting || model.presetEditor != nil }
+
+  private var undoTarget: UndoTarget? {
+    if responder.state.isWriting { return responder.state.undo.map(UndoTarget.responder) }
+    if model.presetEditor != nil, let title = responder.state.undo { return .responder(title) }
+    if let entry = model.nextUndo {
+      return .conversion(model.history.first { $0.id == entry }.map { "“\($0.fileURL.lastPathComponent)”" })
+    }
+    // Something without a row in History, a copied picture made lighter.
+    if let card = results.nextCard {
+      return .conversion(results.cards.first { $0.id == card }.map { "“\($0.file.lastPathComponent)”" })
+    }
+    return nil
+  }
+
+  private var undoTitle: String {
+    switch undoTarget {
+    case .responder(let title): return title
+    case .conversion(let name): return name.map { "Undo \($0)" } ?? "Undo"
+    case nil: return "Undo"
+    }
+  }
+
   private func undo() {
-    if Self.isWritingText(NSApp.keyWindow?.firstResponder) {
-      NSApp.sendAction(Selector(("undo:")), to: nil, from: nil)
-    } else {
-      model.undoLast()
+    switch undoTarget {
+    case .responder: NSApp.sendAction(Selector(("undo:")), to: nil, from: nil)
+    case .conversion: model.undoLast()
+    case nil: break
     }
   }
 
   static let helpURL = URL(string: "https://github.com/thousandflowers/Forge#readme")!
 
-  private func cut() {
+  private func trim() {
     let panel = NSOpenPanel()
     panel.allowedContentTypes = [.image, .movie, .audio]
-    panel.message = "Choose a video, a recording or a picture to cut."
+    panel.message = "Choose a video, a recording or a picture to trim."
     guard panel.runModal() == .OK, let url = panel.url, let file = try? ProcessableFile(url: url) else { return }
     model.cut(file)
   }
 
   /// Files picked here arrive the way files dropped on the Dock icon do.
   private func addFiles() {
+    guard let urls = Self.chooseFiles() else { return }
+    model.open(urls)
+  }
+
+  /// The one panel for adding files, here and on the Convert screen. A folder
+  /// is converted whole, as its name and its folders' names say.
+  static func chooseFiles() -> [URL]? {
     let panel = NSOpenPanel()
     panel.allowsMultipleSelection = true
-    panel.canChooseDirectories = false
-    if panel.runModal() == .OK { model.open(panel.urls) }
+    panel.canChooseDirectories = true
+    panel.canChooseFiles = true
+    panel.prompt = "Add"
+    return panel.runModal() == .OK ? panel.urls : nil
+  }
+}
+
+/// What the text in front, or the preset editor, could undo and redo, kept up
+/// to date: a menu item cannot ask at the moment it is shown, so it is told.
+/// Looked at after every event the window handles, and published only when it
+/// changes.
+@MainActor
+final class ResponderUndo: ObservableObject {
+  struct State: Equatable {
+    var isWriting = false
+    /// "Undo Typing", where there is something.
+    var undo: String?
+    var redo: String?
+  }
+
+  @Published private(set) var state = State()
+  private var watch: NSObjectProtocol?
+
+  init() {
+    watch = NotificationCenter.default.addObserver(forName: NSWindow.didUpdateNotification, object: nil, queue: .main) { [weak self] _ in
+      MainActor.assumeIsolated { self?.look() }
+    }
+  }
+
+  deinit {
+    if let watch { NotificationCenter.default.removeObserver(watch) }
+  }
+
+  func look() {
+    let front = NSApp.keyWindow?.firstResponder
+    let manager = front?.undoManager
+    let now = State(
+      isWriting: ForgeCommands.isWritingText(front),
+      undo: manager?.canUndo == true ? manager?.undoMenuItemTitle : nil,
+      redo: manager?.canRedo == true ? manager?.redoMenuItemTitle : nil
+    )
+    if now != state { state = now }
   }
 }
