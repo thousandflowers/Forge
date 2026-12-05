@@ -118,6 +118,19 @@ the commits; this is what somebody using it would notice.
 
 ### Fixed
 
+- **A hidden Forge came back when a watched folder converted.** Hidden with
+  ⌘H, Forge's window returned over the Finder as soon as the sign in the
+  notch or the card after a conversion came up. Those now come up on their
+  own and Forge stays hidden. (#63)
+- **Why a file failed is read whole.** In the Convert list the reason was
+  cut to a few letters in the Status column; it is now a second line under
+  the file's name. (#65)
+- **An audio preset takes a film.** "Audio → M4A" refused a video; an audio
+  preset now makes a film's sound, and is offered when a video is dropped.
+  A watched folder set to an audio preset takes films too. (#66)
+- **Two Capabilities cards promised too much.** The office card no longer
+  names Kindle formats, which only calibre makes, and the Documents card
+  says Markdown is read, not written. (#62)
 - **A WebP lost its colour profile.** A Display P3 photo from an iPhone made
   into WebP came out with no profile and was shown as sRGB, flatter than the
   original. The profile now goes into the WebP, as it already did into JPEG,
