@@ -37,8 +37,8 @@ hdiutil create -volname "$VOLUME" -srcfolder "$STAGE" -fs HFS+ -format UDRW -ov 
 hdiutil attach "$WORK/layout.dmg" -noautoopen >/dev/null
 
 echo "==> Asking the Finder to arrange it"
-# The numbers are the ones in dmg_background.swift: 640 by 400, Forge on the
-# left of the arrow, Applications on its right.
+# The numbers are the ones in dmg_background.swift: 480 by 600, Forge above
+# Applications in one track, the note below them.
 osascript <<APPLESCRIPT
 with timeout of 30 seconds
   tell application "Finder"
@@ -47,14 +47,14 @@ with timeout of 30 seconds
       set current view of container window to icon view
       set toolbar visible of container window to false
       set statusbar visible of container window to false
-      set the bounds of container window to {200, 140, 840, 568}
+      set the bounds of container window to {200, 100, 680, 728}
       set arrangement of icon view options of container window to not arranged
       set icon size of icon view options of container window to 80
       set text size of icon view options of container window to 12
       set background picture of icon view options of container window to file ".background:background.tiff"
-      set position of item "Forge.app" of container window to {170, 160}
-      set position of item "Applications" of container window to {470, 160}
-      set position of item "Open Me First.txt" of container window to {320, 290}
+      set position of item "Forge.app" of container window to {120, 150}
+      set position of item "Applications" of container window to {120, 360}
+      set position of item "Open Me First.txt" of container window to {120, 510}
       close
       open
       update without registering applications
