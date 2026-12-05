@@ -120,6 +120,9 @@ extension NSPanel {
   func hang() {
     level = .popUpMenu
     hidesOnDeactivate = false
+    // Brought up while Forge is hidden, a window that hides with it unhides
+    // Forge and its main window with it (#63).
+    canHide = false
     isReleasedWhenClosed = false
     hasShadow = false
     isMovableByWindowBackground = false
