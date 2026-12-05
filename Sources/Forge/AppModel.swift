@@ -111,7 +111,7 @@ final class AppModel: ObservableObject {
     Task { await running.listen(to: coordinator) }
     self.help.presets = { [weak self] in self?.presets ?? [] }
     self.help.choose = { [weak self] entry, file in self?.choose(entry, for: [file].compactMap { $0 }) ?? .copied }
-    self.results.open = { [weak self] in self?.showHistory() }
+    self.results.open = { [weak self] entry in self?.showHistory(at: entry) }
     self.results.$next.assign(to: &$nextUndo)
   }
 
@@ -612,8 +612,13 @@ final class AppModel: ObservableObject {
   @discardableResult
   func undoLast() -> Bool { results.undoLast() }
 
-  /// From a card that was clicked.
-  func showHistory() {
+  /// The row of History a card that was clicked is about, for History to
+  /// show and select. Nil where the card had none.
+  @Published var historyFocus: UUID?
+
+  /// From a card that was clicked: at its row, where it has one.
+  func showHistory(at entry: UUID? = nil) {
+    historyFocus = entry
     // The editor covers the window, and is not left without being asked.
     if presetEditor == nil { section = .history }
     NSApp?.activate(ignoringOtherApps: true)
@@ -632,7 +637,11 @@ final class AppModel: ObservableObject {
       isPossible: { Undo.isPossible(for: entry) },
       undo: { [weak self] in
         guard let self else { return false }
-        return self.undo(entry, discard: self.discard)
+        // Gone wrong, it is said on its card; with no card up, in the window.
+        return self.undo(entry, discard: self.discard) { [weak self] error in
+          guard let self, !self.results.undoFailed(entry: entry.id, reason: error.localizedDescription) else { return }
+          self.report(error, doing: "undoing “\(entry.fileURL.lastPathComponent)”")
+        }
       }
     )
   }
@@ -640,6 +649,11 @@ final class AppModel: ObservableObject {
   /// Put a past conversion back the way it was before it.
   @discardableResult
   func undo(_ entry: ProcessingHistory, discard: (URL) throws -> Void = Undo.trash) -> Bool {
+    undo(entry, discard: discard) { [weak self] error in self?.report(error, doing: "undoing “\(entry.fileURL.lastPathComponent)”") }
+  }
+
+  /// - Parameter failed: told what went wrong, where something did.
+  private func undo(_ entry: ProcessingHistory, discard: (URL) throws -> Void, failed: (Error) -> Void) -> Bool {
     // Before it lands: to a watched folder an original put back is a file
     // arriving, whose name still asks for what was just undone. Only while it
     // lands: kept for good, the same name typed again was never heard (#87).
@@ -647,7 +661,7 @@ final class AppModel: ObservableObject {
     do {
       if let restored = try Undo.run(entry, discard: discard) { rememberWhileItLands(restored) }
     } catch {
-      report(error, doing: "undoing “\(entry.fileURL.lastPathComponent)”")
+      failed(error)
       return false
     }
     results.wasUndone(entry: entry.id)
@@ -758,12 +772,16 @@ final class AppModel: ObservableObject {
   /// the Finder's again as soon as it is not. Anywhere else it is never taken:
   /// there it is somebody's typing.
   private func followUndoKey(front: String? = NSWorkspace.shared.frontmostApplication?.bundleIdentifier) {
-    undoKey.hold(UndoKey.isWanted(cardUp: results.hasCardToUndo, front: front))
+    undoKey.follow(cardUp: results.hasCardToUndo, front: front)
+    // The card says ⌘Z only while ⌘Z is Forge's.
+    if results.isKeyHeld != undoKey.isHeld { results.isKeyHeld = undoKey.isHeld }
   }
 
   private func startUndoKey() {
     guard keyWatch.isEmpty else { return }
-    undoKey.pressed = { [weak self] in self?.undoLast() }
+    // From the Finder: the card it says it undoes, never one closed or never shown.
+    undoKey.pressed = { [weak self] in self?.results.undoShown() }
+    undoKey.changed = { [weak self] in self?.followUndoKey() }
     // Told before it changes: looked at once it has.
     results.objectWillChange.sink { [weak self] _ in Task { @MainActor in self?.followUndoKey() } }.store(in: &keyWatch)
     NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)
@@ -845,8 +863,7 @@ final class AppModel: ObservableObject {
     } catch is CancellationError {
       await refreshHistory()
     } catch {
-      report(error, doing: "converting “\(url.lastPathComponent)”")
-      await refreshHistory()
+      await failedOutOfSight(url, error)
     }
   }
 
@@ -866,12 +883,12 @@ final class AppModel: ObservableObject {
       remember(file)
       NSSound.beep()
       results.show(ResultCard(
-        title: "Kept as \(file.lastPathComponent).", file: file, before: 0, after: 0, note: job.whyNot,
+        title: "Kept as \(file.lastPathComponent)", file: file, before: 0, after: 0, note: job.whyNot,
         isPossible: { FileManager.default.fileExists(atPath: file.path) && !FileManager.default.fileExists(atPath: url.path) },
         undo: { (try? FileManager.default.moveItem(at: file, to: url)) != nil }
       ))
     } catch {
-      report(error, doing: "converting “\(url.lastPathComponent)”")
+      Task { await failedOutOfSight(url, error) }
     }
   }
 
@@ -963,8 +980,7 @@ final class AppModel: ObservableObject {
     } catch is CancellationError {
       await refreshHistory()
     } catch {
-      report(error, doing: "converting “\(url.lastPathComponent)”")
-      await refreshHistory()
+      await failedOutOfSight(url, error)
     }
   }
 
@@ -1167,7 +1183,7 @@ final class AppModel: ObservableObject {
       // cannot convert are recorded in history; interrupting the user for each
       // one is not useful.
     } catch {
-      report(error, doing: "converting “\(url.lastPathComponent)”")
+      await failedOutOfSight(url, error)
     }
 
     await refreshHistory()
@@ -1184,6 +1200,22 @@ final class AppModel: ObservableObject {
     }
     return nil
   }
+
+  /// A conversion nobody was watching went wrong: said in the corner, where
+  /// the eye is, and not in the main window, which is usually closed. It is
+  /// in History too, where the card leads, at its row where there is one.
+  private func failedOutOfSight(_ url: URL, _ error: Error, couldNot: String = "Couldn't convert") async {
+    await refreshHistory()
+    let path = url.standardizedFileURL.path, recently = Date().addingTimeInterval(-Self.failureWindow)
+    let row = history.first { $0.status == .failed && $0.timestamp > recently && $0.fileURL.standardizedFileURL.path == path }
+    results.show(ResultCard(
+      title: url.lastPathComponent, file: url, before: 0, after: 0, note: couldNot, failure: error.localizedDescription,
+      entry: row?.id, hasUndo: false, undo: { false }
+    ))
+  }
+
+  /// How far back the row of a failure just heard of is looked for.
+  private static let failureWindow: TimeInterval = 60
 
   /// A card about a file nothing was done to: what it says, and no Undo.
   private func unanswered(_ url: URL, lines: [String], choices: [ResultCard.Choice] = []) -> ResultCard {
@@ -1226,7 +1258,7 @@ final class AppModel: ObservableObject {
       guard !FileManager.default.fileExists(atPath: place.path) else { throw CocoaError(.fileWriteFileExists) }
       try FileManager.default.moveItem(at: url, to: place)
     } catch {
-      return report(error, doing: "renaming “\(url.lastPathComponent)”")
+      return await failedOutOfSight(url, error, couldNot: "Couldn't rename")
     }
     // Called that by Forge: the watcher is not to take it for a file that
     // came, or for one somebody renamed.
@@ -1264,7 +1296,7 @@ final class AppModel: ObservableObject {
       _ = await convert(plan, presetId: preset?.id, shouldContinue: { true }, onFinished: {})
       memories[folder.id]?.know(plan.output)
     } catch {
-      report(error, doing: "converting “\(url.lastPathComponent)”")
+      await failedOutOfSight(url, error)
     }
   }
 
@@ -1276,7 +1308,7 @@ final class AppModel: ObservableObject {
     } catch is CancellationError {
       // nothing to say
     } catch {
-      report(error, doing: "converting “\(url.lastPathComponent)”")
+      await failedOutOfSight(url, error)
     }
     await refreshHistory()
   }

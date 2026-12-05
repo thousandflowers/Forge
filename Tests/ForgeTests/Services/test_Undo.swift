@@ -397,12 +397,12 @@ final class CommandZTests: BaseTestCase {
     var shown = 0
     model.showWindow = { shown += 1 }
     model.section = .process
-    model.results.open()
+    model.results.open(nil)
     XCTAssertEqual(model.section, .history)
     XCTAssertEqual(shown, 1)
     model.section = .presets
     model.presetEditor = PresetEditorRequest(preset: nil)
-    model.results.open()
+    model.results.open(nil)
     XCTAssertEqual(model.section, .presets, "the editor covers the window, and is not left without being asked")
   }
 }
