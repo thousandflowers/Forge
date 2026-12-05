@@ -128,6 +128,11 @@ the commits; this is what somebody using it would notice.
 - **An audio preset takes a film.** "Audio → M4A" refused a video; an audio
   preset now makes a film's sound, and is offered when a video is dropped.
   A watched folder set to an audio preset takes films too. (#66)
+- **A name undone and typed again was not heard.** After ⌘Z, giving the
+  original the same name again converted nothing until Forge was reopened.
+  (#87)
+- **The Words list said "do it" for a word it would only copy.** Where the
+  Finder may not be asked, every row now shows the sign for copying. (#88)
 - **Two Capabilities cards promised too much.** The office card no longer
   names Kindle formats, which only calibre makes, and the Documents card
   says Markdown is read, not written. (#62)
