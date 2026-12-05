@@ -183,9 +183,16 @@ struct BatchProcessingView: View {
     .contentShape(Rectangle())
   }
 
+  /// The sentence for a file that failed or was left alone, if there is one.
+  private func failureReason(_ f: ProcessableFile) -> String? {
+    guard let status = vm.statusMap[f.id], status == .failed || status == .skipped else { return nil }
+    return vm.failures[f.id]
+  }
+
   private var fileTable: some View {
     Table(vm.files.sorted(using: sortOrder), sortOrder: $sortOrder) {
       TableColumn("File", value: \.fileName) { f in
+        VStack(alignment: .leading, spacing: 2) {
         HStack(spacing: 8) {
           PreviewImage(url: f.url, maxPixels: 64)
             .frame(width: 24, height: 24)
@@ -197,7 +204,18 @@ struct BatchProcessingView: View {
             .lineLimit(1)
             .truncationMode(.middle)
         }
-          .frame(height: 30)
+          // Why it failed, whole, under the file it is about (#65): cut off in
+          // the Status column it was the part of the sentence nobody saw.
+          if let reason = failureReason(f) {
+            Text(reason)
+              .font(.caption)
+              .foregroundStyle(.secondary)
+              .fixedSize(horizontal: false, vertical: true)
+              .textSelection(.enabled)
+              .padding(.leading, 32)
+          }
+        }
+          .frame(minHeight: 30)
           .contextMenu {
             // Images only: Vision reads pictures, and offering this for a CSV
             // would be a menu item that finds nothing every time.
@@ -227,12 +245,6 @@ struct BatchProcessingView: View {
         HStack(spacing: 6) {
           if status == .processing, let fraction = vm.fileProgress[f.id] {
             ProgressView(value: fraction).progressViewStyle(.linear).frame(maxWidth: 120)
-          } else if let status, status == .failed || status == .skipped, let reason = vm.failures[f.id] {
-            HStack(spacing: 6) {
-              status.label
-              Text(reason).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
-            }
-            .help(reason)
           } else if let status {
             status.label
           }
