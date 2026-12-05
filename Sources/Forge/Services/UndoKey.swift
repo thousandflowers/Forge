@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import Carbon.HIToolbox
 
 /// ⌘Z, taken from the Finder while a card that can be put back is up.
@@ -7,12 +8,20 @@ import Carbon.HIToolbox
 /// is where the hands still are when the card comes up. A key registered this
 /// way needs no permission, and it is taken whole: for as long as Forge holds
 /// it the Finder does not hear it. So it is held only while there is a card
-/// to put back, only while the Finder is in front, and let go at once.
+/// to put back, only while the Finder is in front, and let go at once. While
+/// a name is being typed in the Finder the key is the name's: that is known
+/// where Accessibility is allowed, and there it is never taken.
 @MainActor
 final class UndoKey {
   var pressed: @MainActor () -> Void = {}
+  /// The Finder began or stopped typing a name: whether to hold the key is
+  /// to be asked again.
+  var changed: @MainActor () -> Void = {} {
+    didSet { focus.changed = changed }
+  }
   private var key: EventHotKeyRef?
   private var handler: EventHandlerRef?
+  private let focus = FinderFocus()
 
   var isHeld: Bool { key != nil }
 
@@ -22,12 +31,23 @@ final class UndoKey {
     if let handler { RemoveEventHandler(handler) }
   }
 
-  private nonisolated static let finder = "com.apple.finder"
+  nonisolated static let finder = "com.apple.finder"
   /// "FrgZ", so that the system can tell whose it is.
   private nonisolated static let signature: OSType = 0x4672_675A
 
-  /// Anywhere but the Finder ⌘Z is somebody's typing, and is never taken.
-  nonisolated static func isWanted(cardUp: Bool, front: String?) -> Bool { cardUp && front == finder }
+  /// Anywhere but the Finder ⌘Z is somebody's typing, and is never taken;
+  /// in the Finder too while a name is being typed there.
+  nonisolated static func isWanted(cardUp: Bool, front: String?, isEditingName: Bool = false) -> Bool {
+    cardUp && front == finder && !isEditingName
+  }
+
+  /// Held where it is wanted: the Finder's typing is watched only while the
+  /// key could be.
+  func follow(cardUp: Bool, front: String?) {
+    let couldBe = Self.isWanted(cardUp: cardUp, front: front)
+    focus.watch(couldBe)
+    hold(couldBe && !focus.isEditingName)
+  }
 
   func hold(_ isWanted: Bool) {
     guard isWanted != isHeld else { return }
@@ -41,7 +61,12 @@ final class UndoKey {
         guard let context else { return noErr }
         let key = Unmanaged<UndoKey>.fromOpaque(context).takeUnretainedValue()
         // Let go since it was pressed: the press was the Finder's after all.
-        Task { @MainActor in if key.isHeld { key.pressed() } }
+        Task { @MainActor in
+          guard key.isHeld else { return }
+          // Typing a name, and the change of focus not yet heard: the press
+          // is the name's.
+          key.focus.isEditingName ? key.giveBack() : key.pressed()
+        }
         return noErr
       }, 1, &pressed, Unmanaged.passUnretained(self).toOpaque(), &handler)
     }
@@ -53,6 +78,19 @@ final class UndoKey {
     // so is ⌘Z in Forge's own window.
     NSLog("Forge: ⌘Z could not be taken from the Finder (%d)", status)
     letGo()
+  }
+
+  /// The press goes to the Finder, where it was meant: the key is let go and
+  /// pressed again for it.
+  private func giveBack() {
+    letGo()
+    let code = CGKeyCode(Self.keyCode(typing: "z") ?? UInt32(kVK_ANSI_Z))
+    for isDown in [true, false] {
+      let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: isDown)
+      event?.flags = .maskCommand
+      event?.post(tap: .cghidEventTap)
+    }
+    changed()
   }
 
   private func letGo() {
@@ -82,5 +120,72 @@ final class UndoKey {
       }
       return nil
     }
+  }
+}
+
+/// What has the keyboard in the Finder. Asked of Accessibility, and only where
+/// it is allowed: without it nothing is known, and nothing is assumed.
+@MainActor
+final class FinderFocus {
+  var changed: @MainActor () -> Void = {}
+  private var observer: AXObserver?
+  private var pid: pid_t = 0
+  /// An answer from a Finder that is busy is not waited for.
+  private static let patience: Float = 0.25
+
+  /// Nothing is left calling back into what is no longer there.
+  deinit {
+    if let observer { CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode) }
+  }
+
+  /// Whether a name, or anything else, is being typed in the Finder.
+  var isEditingName: Bool {
+    guard AXIsProcessTrusted(), let finder = Self.finder else { return false }
+    let app = AXUIElementCreateApplication(finder.processIdentifier)
+    AXUIElementSetMessagingTimeout(app, Self.patience)
+    var focused: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
+          let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() else { return false }
+    var role: CFTypeRef?
+    // swiftlint:disable:next force_cast
+    guard AXUIElementCopyAttributeValue(focused as! AXUIElement, kAXRoleAttribute as CFString, &role) == .success else { return false }
+    return Self.isTyping(role: role as? String)
+  }
+
+  /// A name being edited is a text field; a comment, a text area.
+  nonisolated static func isTyping(role: String?) -> Bool {
+    guard let role else { return false }
+    return [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole].contains(role)
+  }
+
+  /// Told when what has the keyboard in the Finder changes, for as long as
+  /// it matters.
+  func watch(_ isWanted: Bool) {
+    guard isWanted, AXIsProcessTrusted(), let finder = Self.finder else { return stop() }
+    guard observer == nil || pid != finder.processIdentifier else { return }
+    stop()
+    var made: AXObserver?
+    let heard: AXObserverCallback = { _, _, _, context in
+      guard let context else { return }
+      let focus = Unmanaged<FinderFocus>.fromOpaque(context).takeUnretainedValue()
+      Task { @MainActor in focus.changed() }
+    }
+    guard AXObserverCreate(finder.processIdentifier, heard, &made) == .success, let made else { return }
+    let app = AXUIElementCreateApplication(finder.processIdentifier)
+    guard AXObserverAddNotification(made, app, kAXFocusedUIElementChangedNotification as CFString, Unmanaged.passUnretained(self).toOpaque()) == .success
+    else { return }
+    CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(made), .defaultMode)
+    observer = made
+    pid = finder.processIdentifier
+  }
+
+  private func stop() {
+    if let observer { CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode) }
+    observer = nil
+    pid = 0
+  }
+
+  private static var finder: NSRunningApplication? {
+    NSRunningApplication.runningApplications(withBundleIdentifier: UndoKey.finder).first
   }
 }
