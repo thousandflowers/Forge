@@ -129,7 +129,7 @@ enum Capabilities {
       Capability(
         id: "documents",
         title: "Documents",
-        summary: "Word, ODT, RTF, HTML, EPUB, Markdown and text, to each other and to PDF.",
+        summary: "Word, ODT, RTF, HTML, EPUB and text, to each other and to PDF. Markdown is read.",
         symbol: "doc.richtext",
         status: .available(detail: names(OutputFormat.documents))
       ),
@@ -250,7 +250,7 @@ enum Capabilities {
       Capability(
         id: "office",
         title: "Spreadsheets, slides and ebooks",
-        summary: "XLSX, PPTX, EPUB and Kindle formats.",
+        summary: "XLSX, PPTX and EPUB.",
         symbol: "tablecells",
         status: .needsPack(.init(
           name: "Office and ebook formats",
