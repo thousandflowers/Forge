@@ -1481,6 +1481,18 @@ final class CapabilityWiringTests: XCTestCase {
       XCTAssertTrue(pack.isWired, capability.id)
     }
   }
+
+  /// #62: a card says what its own tool does, and nothing it does not.
+  func test_aCardPromisesNoFormatItsToolCannotMake() throws {
+    let cards = Dictionary(uniqueKeysWithValues: Capabilities.all.map { ($0.id, $0.summary) })
+    let office = try XCTUnwrap(cards["office"])
+    XCTAssertFalse(office.contains("Kindle"), "Kindle formats go to calibre, not to this card's pandoc")
+    XCTAssertTrue(ExternalBridge.books.contains("mobi"))
+    let documents = try XCTUnwrap(cards["documents"])
+    let markdown = try XCTUnwrap(UTType(filenameExtension: "md"))
+    XCTAssertFalse(DocumentText.canWrite(markdown))
+    XCTAssertTrue(documents.contains("Markdown is read"), "Markdown is not written without pandoc")
+  }
 }
 
 final class EmptyConditionTests: XCTestCase {
