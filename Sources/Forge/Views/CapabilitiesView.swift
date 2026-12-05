@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// What this Mac can do, and what it cannot.
 ///
@@ -7,19 +8,22 @@ import SwiftUI
 /// computed from the frameworks at run time, so it describes the machine it is
 /// running on rather than a claim written months ago.
 struct CapabilitiesView: View {
-  private let columns = [GridItem(.adaptive(minimum: 250), spacing: 16)]
-
-  @State private var search = ""
-  @State private var kind: Capability.Status.Kind?
-  /// How many files of each extension this Mac holds, once it has been asked.
-  @State private var census: [String: Int] = [:]
-  @State private var scanning = false
-  @State private var hasScanned = false
+  @Binding var shelf: StoreView.Shelf
+  @EnvironmentObject private var model: AppModel
   @ObservedObject private var installer = ToolInstaller.shared
+  /// Search, filter, scan and where each card sits: kept for the session.
+  @ObservedObject private var state = StoreState.shared
+  /// The tool waiting on a yes before its download is deleted.
+  @State private var removing: ExternalTool?
 
   var body: some View {
     VStack(spacing: 0) {
-      filterBar
+      LibraryHeader(
+        prompt: "Search tools", search: $state.toolSearch, count: countLabel,
+        takesCommandF: model.presetEditor == nil,
+        leading: { ShelfPicker(shelf: $shelf) },
+        filters: { filters }
+      )
       // Where the cards go under.
       Divider()
       if visible.isEmpty {
@@ -27,26 +31,40 @@ struct CapabilitiesView: View {
           icon: "magnifyingglass",
           title: "Nothing matches",
           message: "No tool fits what you are looking for.",
-          actionTitle: "Clear Filters",
-          action: clearFilters
+          actionTitle: state.toolSearch.isEmpty ? nil : "Clear search",
+          action: { state.toolSearch = "" },
+          secondaryTitle: state.kind == nil ? nil : "Clear filters",
+          secondaryAction: { state.kind = nil }
         )
       } else {
         list
       }
     }
-    // What comes from somewhere else is said once, with where from and how much,
-    // before it is fetched. Everything after that happens in here.
-    .confirmsToolInstalls(with: installer)
+    .onAppear { state.place(Capabilities.all) }
+    // Tens of megabytes, fetched on purpose: not deleted on one click.
+    .confirmationDialog(
+      removing.map { "Remove \($0.name)?" } ?? "",
+      isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })
+    ) {
+      if let tool = removing {
+        Button("Remove", role: .destructive) { installer.remove(tool); removing = nil }
+        Button("Cancel", role: .cancel) { removing = nil }
+      }
+    } message: {
+      if let tool = removing {
+        Text("Forge deletes the copy of \(tool.name) it downloaded\(tool.weight.isEmpty ? "" : " (\(tool.weight))"). You can download it again from here.")
+      }
+    }
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
         Button {
           ExternalTools.forgetWhatWasFound()
           Task { await scan() }
         } label: {
-          Label(hasScanned ? "Look Again" : "Suggest from My Files", systemImage: "sparkle.magnifyingglass")
+          Label(state.hasScanned ? "Look again" : "Suggest from my files", systemImage: "sparkle.magnifyingglass")
             .labelStyle(.titleAndIcon)
         }
-        .disabled(scanning)
+        .disabled(state.scanning)
         .help("Look at the kinds of file you have, and put what would help first")
       }
     }
@@ -55,14 +73,14 @@ struct CapabilitiesView: View {
   private var list: some View {
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 22) {
-        if scanning {
+        if state.scanning {
           HStack(spacing: 8) {
             ProgressView().controlSize(.small)
             Text("Looking at what you have…").foregroundStyle(.secondary)
           }
         } else if !suggested.isEmpty {
           section("Suggested for your files", suggested, showEvidence: true)
-        } else if hasScanned {
+        } else if state.hasScanned {
           Text("Nothing on this Mac needs a tool Forge is missing.")
             .font(.callout)
             .foregroundStyle(.secondary)
@@ -70,21 +88,20 @@ struct CapabilitiesView: View {
 
         ForEach(Capability.Status.Kind.allCases, id: \.self) { kind in
           let matching = visible.filter { capability in
-            capability.status.kind == kind && !suggested.contains(capability)
+            state.shelf(of: capability) == kind && !suggested.contains(capability)
           }
           if !matching.isEmpty {
             section(kind.title, matching, showEvidence: false)
           }
         }
       }
-      .padding(20)
+      .padding(Metrics.inset)
     }
   }
 
-  private var filterBar: some View {
+  private var filters: some View {
     HStack(spacing: 10) {
-      SearchField(prompt: "Search tools", text: $search).frame(maxWidth: 260)
-      Picker("Status", selection: $kind) {
+      Picker("Status", selection: $state.kind) {
         Text("Any status").tag(Capability.Status.Kind?.none)
         ForEach(Capability.Status.Kind.allCases, id: \.self) { kind in
           Text(kind.title).tag(Optional(kind))
@@ -92,41 +109,22 @@ struct CapabilitiesView: View {
       }
       .labelsHidden().pickerStyle(.menu).fixedSize()
 
-      if isFiltered {
-        Button("Clear", action: clearFilters)
+      if state.kind != nil {
+        Button("Clear filters") { state.kind = nil }
       }
-
-      Spacer()
-
-      Text(countLabel)
-        .font(.callout)
-        .foregroundStyle(.secondary)
-        .monospacedDigit()
     }
-    .padding(.horizontal, 20)
-    .padding(.top, 14)
-    .padding(.bottom, 12)
-  }
-
-  private var isFiltered: Bool { kind != nil || !search.isEmpty }
-
-  private func clearFilters() {
-    kind = nil
-    search = ""
   }
 
   private var countLabel: String {
-    isFiltered
-      ? "\(visible.count) of \(Capabilities.all.count)"
-      : "\(Capabilities.all.count) in all"
+    LibraryGrid.count(visible.count, of: Capabilities.all.count, "tool", isNarrowed: state.kind != nil || !state.toolSearch.isEmpty)
   }
 
   // MARK: - What to show
 
   private var visible: [Capability] {
     Capabilities.all.filter { capability in
-      if let kind, capability.status.kind != kind { return false }
-      return matches(capability, search)
+      if let kind = state.kind, state.shelf(of: capability) != kind { return false }
+      return matches(capability, state.toolSearch)
     }
   }
 
@@ -134,7 +132,7 @@ struct CapabilitiesView: View {
   /// Empty until the scan is asked for: looking through somebody's folders
   /// uninvited is not a thing to do quietly.
   private var suggested: [Capability] {
-    guard !census.isEmpty else { return [] }
+    guard !state.census.isEmpty else { return [] }
     return visible
       .map { ($0, evidenceCount(for: $0)) }
       .filter { $0.1 > 0 }
@@ -143,14 +141,11 @@ struct CapabilitiesView: View {
   }
 
   private func evidenceCount(for capability: Capability) -> Int {
-    capability.evidence.reduce(0) { $0 + (census[$1.lowercased()] ?? 0) }
+    capability.evidence.reduce(0) { $0 + (state.census[$1.lowercased()] ?? 0) }
   }
 
   private func matches(_ capability: Capability, _ query: String) -> Bool {
-    let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
-    guard !needle.isEmpty else { return true }
-
-    var haystack = [capability.title, capability.summary, capability.status.kind.title]
+    var haystack = [capability.title, capability.summary, state.shelf(of: capability).title]
     haystack.append(contentsOf: capability.evidence)
     switch capability.status {
     case .available(let detail):
@@ -165,28 +160,28 @@ struct CapabilitiesView: View {
     case .planned:
       break
     }
-
-    return haystack.contains { $0.lowercased().contains(needle) }
+    return LibraryGrid.matches(haystack, query)
   }
 
   private func scan() async {
-    scanning = true
+    state.scanning = true
     let wanted = Set(Capabilities.all.flatMap(\.evidence))
-    census = await FileCensus.counts(of: wanted)
-    scanning = false
-    hasScanned = true
+    state.census = await FileCensus.counts(of: wanted)
+    state.scanning = false
+    state.hasScanned = true
   }
 
   @ViewBuilder
   private func section(_ title: String, _ capabilities: [Capability], showEvidence: Bool) -> some View {
     VStack(alignment: .leading, spacing: 10) {
       Text(title).font(.headline)
-      LazyVGrid(columns: columns, spacing: 16) {
+      LazyVGrid(columns: LibraryGrid.columns, spacing: Metrics.gridSpacing) {
         ForEach(capabilities) { capability in
           CapabilityCard(
             capability: capability,
             evidence: showEvidence ? evidenceCount(for: capability) : 0,
-            installer: installer
+            installer: installer,
+            remove: { removing = $0 }
           )
         }
       }
@@ -194,162 +189,138 @@ struct CapabilitiesView: View {
   }
 }
 
+/// One tool on the shared card. Installed or not it has the same shape: what
+/// state it is in on the left, at most one button on the right.
 private struct CapabilityCard: View {
   let capability: Capability
   /// How many files on this Mac argue for it. Zero means do not mention it.
   var evidence: Int = 0
   @ObservedObject var installer: ToolInstaller
+  /// Asks before a downloaded tool is deleted.
+  let remove: (ExternalTool) -> Void
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      HStack(spacing: 8) {
-        BlockIcon(symbol: capability.symbol, tint: tint, size: 30)
-        Text(capability.title)
-          .font(.headline)
-          .lineLimit(1)
-        Spacer(minLength: 4)
-        if saysMore { badge }
-      }
-
-      Text(capability.summary)
-        .font(.callout)
-        .foregroundStyle(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-
+    ItemCard(icon: capability.symbol, tint: capability.tint, title: capability.title, detail: capability.summary) {
       if evidence > 0 {
-        Text("\(evidence) file\(evidence == 1 ? "" : "s") on this Mac")
+        Text("\(evidence) file\(evidence == 1 ? "" : "s")")
           .font(.caption.weight(.medium))
           .foregroundStyle(Color.accentColor)
+          .lineLimit(1)
+          .fixedSize()
+          .help("\(evidence) file\(evidence == 1 ? "" : "s") on this Mac")
       }
-
-      Spacer(minLength: 6)
-
-      detail
+    } footer: {
+      if let tool = downloading, case .running(let share) = installer.state(of: tool.binary) {
+        ToolProgress(tool: tool, share: share)
+      } else {
+        row(footing)
+      }
     }
-    .padding(14)
-    // A minimum, not a fixed height: a fixed one left a hole under every short
-    // summary and clipped the long ones.
-    .frame(minHeight: 132, maxHeight: .infinity, alignment: .top)
-    .forgeCard()
   }
 
-  @ViewBuilder
-  private var detail: some View {
+  private func row(_ footing: Footing) -> some View {
+    HStack(spacing: 8) {
+      StatusTag(text: footing.status, color: footing.color)
+        .help(footing.help ?? footing.status)
+      Spacer(minLength: 4)
+      if let action = footing.action {
+        Button(action.title, action: action.run)
+          .buttonStyle(.bordered)
+          .controlSize(.small)
+          .fixedSize()
+          .help(action.help)
+          .accessibilityLabel(Text(action.name))
+      }
+    }
+  }
+
+  /// The tool this card downloads, if it is one Forge fetches.
+  private var downloading: ExternalTool? {
+    if case .needsPack(let pack) = capability.status { return pack.tool }
+    return nil
+  }
+
+  private var footing: Footing {
     switch capability.status {
     case .available(let detail):
-      caption(detail)
-
+      return Footing(status: "Ready · \(detail)", color: .lighter, help: detail)
     case .installable(let install):
-      VStack(alignment: .leading, spacing: 8) {
-        caption(install.adds)
-        Button(install.action) { NSWorkspace.shared.open(install.settings) }
-          .controlSize(.small)
-      }
-
+      return Footing(status: install.adds, help: install.adds, action: .init(
+        title: install.action, help: "Opens System Settings", name: install.action,
+        run: { NSWorkspace.shared.open(install.settings) }
+      ))
     case .planned:
-      EmptyView()
-
-    case .needsPack(let pack):
-      packDetail(pack)
-
+      return Footing(status: "Coming soon")
     case .unavailable(let reason):
-      caption(reason)
-    }
-  }
-
-  /// A pack is a tool Forge does not ship. What is said here is exactly what is
-  /// true: whether this Mac has the tool, whose copy it is, and whether Forge
-  /// calls it. Those are three different facts, and running them together
-  /// would promise a conversion that does not happen.
-  @ViewBuilder
-  private func packDetail(_ pack: Capability.Pack) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
-      if let tool = pack.tool {
-        toolDetail(tool, wired: pack.isWired)
-      } else {
-        caption("\(pack.name): needs \(pack.requires), about \(pack.approximateSize).")
+      return Footing(status: reason, help: reason)
+    case .needsPack(let pack):
+      guard let tool = pack.tool else {
+        let text = "\(pack.name): needs \(pack.requires), about \(pack.approximateSize)."
+        return Footing(status: text, help: text)
       }
+      return footing(for: tool, wired: pack.isWired)
     }
   }
 
-  @ViewBuilder
-  private func toolDetail(_ tool: ExternalTool, wired: Bool) -> some View {
-    switch installer.state(of: tool.binary) {
-    case .running(let line):
-      ToolProgress(tool: tool, share: line)
-
-    case .failed(let reason):
-      VStack(alignment: .leading, spacing: 6) {
-        Text(reason)
-          .font(.caption)
-          .foregroundStyle(.red)
-          .fixedSize(horizontal: false, vertical: true)
-        retry(tool)
-      }
-
-    case .idle, .installed:
-      settled(tool, wired: wired)
+  /// What is true of the tool: whether this Mac has it, whose copy it is, and
+  /// whether Forge calls it. Three different facts, never run together.
+  private func footing(for tool: ExternalTool, wired: Bool) -> Footing {
+    if case .failed(let reason) = installer.state(of: tool.binary) {
+      return Footing(status: reason, color: .failure, help: reason, action: .init(
+        title: "Try again", help: "Download \(tool.name) again", name: "Try again, \(tool.name)",
+        run: { installer.ask(tool) }
+      ))
     }
-  }
-
-  /// The card when nothing is happening to the tool.
-  @ViewBuilder
-  private func settled(_ tool: ExternalTool, wired: Bool) -> some View {
-    if tool.isInstalled {
-      caption(wired
-        ? "\(tool.name) is here, and Forge uses it for \(tool.adds)."
-        : "\(tool.name) is here. Forge does not call it yet.")
-      if Toolbox.shared.has(tool.name) {
-        Button("Remove") { installer.remove(tool) }
-          .controlSize(.small)
-          .help("Delete the copy Forge downloaded")
-      }
-    } else {
-      HStack(spacing: 8) {
-        Tag(text: tool.name)
-        Spacer(minLength: 4)
-        Button("Download, \(tool.weight)…") { installer.ask(tool) }
-          .controlSize(.small)
-          .help("\(tool.name) adds \(tool.adds).")
-      }
+    guard tool.isInstalled else {
+      let status = ["\(tool.name) not installed", tool.weight].filter { !$0.isEmpty }.joined(separator: " · ")
+      return Footing(status: status, help: "\(tool.name) adds \(tool.adds).", action: .init(
+        title: "Download…", help: "\(tool.name) adds \(tool.adds).", name: "Download \(tool.name)",
+        run: { installer.ask(tool) }
+      ))
     }
+    let sentence = wired
+      ? "\(tool.name) is here, and Forge uses it for \(tool.adds)."
+      : "\(tool.name) is here. Forge does not call it yet."
+    let removal = Toolbox.shared.has(tool.name)
+      ? Footing.Action(title: "Remove…", help: "Delete the copy Forge downloaded", name: "Remove \(tool.name)", run: { remove(tool) })
+      : nil
+    return Footing(status: wired ? "Ready" : "Not used yet", color: wired ? .lighter : .secondary, help: sentence, action: removal)
+  }
+}
+
+/// The bottom line of a tool's card, as data: one status, at most one button.
+private struct Footing {
+  struct Action {
+    let title: String
+    let help: String
+    /// What VoiceOver says: the title with the tool's name.
+    let name: String
+    let run: () -> Void
   }
 
-  private func retry(_ tool: ExternalTool) -> some View {
-    Button("Try Again") { installer.ask(tool) }
-      .controlSize(.small)
-  }
+  let status: String
+  var color: Color = .secondary
+  var help: String? = nil
+  var action: Action? = nil
+}
 
-  private func caption(_ text: String) -> some View {
-    Text(text)
-      .font(.caption)
-      .foregroundStyle(.secondary)
-      .fixedSize(horizontal: false, vertical: true)
-      .frame(maxWidth: .infinity, alignment: .leading)
-  }
-
-  /// The heading over the cards says what they all are; a badge is for the one
-  /// that is something else.
-  private var saysMore: Bool {
-    switch capability.status {
-    case .needsPack(let pack): return pack.tool?.isInstalled == true && !pack.isWired
-    default: return false
+extension Capability {
+  /// The kind of file it is about, read from what it says of itself: the files
+  /// its tool serves, the files that argue for it, or its own name.
+  var fileKind: ConvertKind? {
+    if case .needsPack(let pack) = status, let serves = pack.tool?.serves,
+       let kind = ConvertKind.allCases.first(where: serves.contains) {
+      return kind
     }
-  }
-
-  private var badge: some View {
-    label("Installed", .orange)
-  }
-
-  private func label(_ text: String, _ color: Color) -> some View { Tag(text: text, tint: color) }
-
-  private var tint: Color {
-    switch capability.status {
-    case .unavailable, .planned: return .gray
-    default: return capability.status.kind == .ready ? .green : .accentColor
+    if let kind = evidence.lazy.compactMap({ UTType(filenameExtension: $0) }).compactMap(ConvertKind.init(fileType:)).first {
+      return kind
     }
+    return ConvertKind.allCases.first { id.hasPrefix($0.rawValue) }
   }
+
+  /// Coloured by the kind of file, like every other card; what state it is in
+  /// is said in words underneath.
+  var tint: Color { (fileKind?.presetCategory ?? .custom).tint }
 }
 
 extension Capability.Status {
@@ -366,7 +337,7 @@ extension Capability.Status {
       case .ready: return "Ready on this Mac"
       case .addFromMacOS: return "Add from macOS"
       case .needsTool: return "Can be added"
-      case .coming: return "Coming"
+      case .coming: return "Coming soon"
       case .notPossible: return "Not possible on macOS"
       }
     }
@@ -382,5 +353,3 @@ extension Capability.Status {
     }
   }
 }
-
-
