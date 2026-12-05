@@ -10,8 +10,8 @@ extension Tool {
     case crop, turn, removeBackground
     case pages, dropPages
     case lighter
-    case sync, adjust, border, mark, digest, wave
-    case enhance, upscale, scan, gray, blurBackground, round, tile, layers
+    case sync, adjust, border, mark, digest, without, roughGPS, wave
+    case enhance, upscale, scale, density, scan, gray, srgb, blurBackground, round, tile, layers
     case slowMotion, still, rate, lines
     case voice, mono, fade, pitch, noSilence
     case lock, unlock, numbers, sheet, dpi, pictures, tables
@@ -38,11 +38,16 @@ extension Tool {
       case .border: return "Border"
       case .mark: return "Watermark"
       case .digest: return "Fingerprint"
+      case .without: return "Leave out"
+      case .roughGPS: return "Rough position"
       case .wave: return "Draw the sound"
       case .enhance: return "Enhance"
       case .upscale: return "Enlarge"
+      case .scale: return "Scale"
+      case .density: return "Screen density"
       case .scan: return "Scan"
       case .gray: return "Black and white"
+      case .srgb: return "Convert to sRGB"
       case .blurBackground: return "Blur the background"
       case .round: return "Round the corners"
       case .tile: return "Cut into tiles"
@@ -88,11 +93,16 @@ extension Tool {
       case .border: return "square.dashed"
       case .mark: return "signature"
       case .digest: return "number"
+      case .without: return "eye.slash"
+      case .roughGPS: return "location.circle"
       case .wave: return "waveform"
       case .enhance: return "wand.and.stars"
       case .upscale: return "arrow.up.left.and.arrow.down.right"
+      case .scale: return "arrow.down.right.and.arrow.up.left"
+      case .density: return "rectangle.on.rectangle"
       case .scan: return "doc.viewfinder"
       case .gray: return "circle.lefthalf.filled"
+      case .srgb: return "paintpalette"
       case .blurBackground: return "person.and.background.dotted"
       case .round: return "app"
       case .tile: return "square.grid.3x3"
@@ -138,11 +148,16 @@ extension Tool {
       case .border: return "A frame round it, in white or black"
       case .mark: return "Words in the corner"
       case .digest: return "SHA-256 or Base64, as text"
+      case .without: return "The GPS position, the serial numbers, the camera’s name, the date or the author"
+      case .roughGPS: return "The GPS position to within so many kilometers"
       case .wave: return "A video of its waveform, to post where only videos go"
       case .enhance: return "Better light and colors, chosen by macOS"
       case .upscale: return "Two, three or four times as large"
+      case .scale: return "A share of its size: half, a quarter, any percentage"
+      case .density: return "A Retina screenshot at 1x or 2x, read from its DPI"
       case .scan: return "The sheet in the photo, straightened and lit"
       case .gray: return "Without its colors"
+      case .srgb: return "The colors every browser and phone shows the same"
       case .blurBackground: return "The subject stays sharp"
       case .round: return "Transparent corners"
       case .tile: return "So many across and so many down"
@@ -189,11 +204,16 @@ extension Tool {
       case .border: return .border(40)
       case .mark: return .mark("©")
       case .digest: return .digest(.sha256)
+      case .without: return .without(.gps)
+      case .roughGPS: return .roughGPS(Tool.roughly)
       case .wave: return .wave
       case .enhance: return .enhance
       case .upscale: return .upscale(2)
+      case .scale: return .scale(50)
+      case .density: return .density(1)
       case .scan: return .scan
       case .gray: return .gray
+      case .srgb: return .srgb
       case .blurBackground: return .blurBackground
       case .round: return .round(40)
       case .tile: return .tile(3, 3)
@@ -231,11 +251,16 @@ extension Tool {
       case .sync: return [.video]
       case .adjust, .border, .mark: return [.image]
       case .digest: return Set(ConvertKind.allCases)
+      case .without: return [.image]
+      case .roughGPS: return [.image]
       case .wave: return [.audio]
       case .enhance: return [.image]
       case .upscale: return [.image]
+      case .scale: return [.image, .video]
+      case .density: return [.image]
       case .scan: return [.image]
       case .gray: return [.image, .video]
+      case .srgb: return [.image]
       case .blurBackground: return [.image]
       case .round: return [.image]
       case .tile: return [.image]
@@ -282,11 +307,16 @@ extension Tool {
     case .border: return .border
     case .mark: return .mark
     case .digest: return .digest
+    case .without: return .without
+    case .roughGPS: return .roughGPS
     case .wave: return .wave
     case .enhance: return .enhance
     case .upscale: return .upscale
+    case .scale: return .scale
+    case .density: return .density
     case .scan: return .scan
     case .gray: return .gray
+    case .srgb: return .srgb
     case .blurBackground: return .blurBackground
     case .round: return .round
     case .tile: return .tile
@@ -349,8 +379,15 @@ extension Tool {
     if case .turn(let turn) = self, turn == .mirror || turn == .flip { return turn.rawValue }
     // And brighter is not instead of more contrast.
     if case .adjust(let what, _) = self { return what.rawValue }
+    // And without its place is not instead of without its date.
+    if case .without(let part) = self { return part.rawValue }
+    // One size at a time, however it is said.
+    if case .density = self { return Kind.scale.rawValue }
     return kind.rawValue
   }
+
+  /// A share or a density: a size, said another way than a width.
+  var saysASize: Bool { slot == Kind.scale.rawValue }
 
   func suits(_ type: UTType) -> Bool {
     if case .divide(let division) = self {
@@ -388,7 +425,11 @@ extension Tool {
     case .border(let width, let isBlack): return "\(isBlack ? "Black" : "White") border, \(width) px"
     case .mark(let text): return "Watermark “\(text)”"
     case .digest(let digest): return digest == .sha256 ? "SHA-256" : "Base64"
+    case .without(let part): return part.title
+    case .roughGPS(let kilometres): return "GPS position to within \(kilometres) km"
     case .upscale(let times): return "Enlarge \(times)×"
+    case .scale(let share): return share == 50 ? "Half its size" : "\(share)% of its size"
+    case .density(let times): return "At \(times)×"
     case .round(let radius): return "Round the corners, \(radius) px"
     case .tile(let across, let down): return "Cut into \(across) × \(down)"
     case .slowMotion(let times): return "Slow motion \(times)×"
@@ -400,7 +441,7 @@ extension Tool {
     case .sheet(let count): return "\(count) pages a sheet"
     case .dpi(let dots): return "\(dots) dpi"
     case .tidy(let tidying): return tidying == .min ? "Minified" : "Pretty-printed"
-    case .mute, .normalize, .reverse, .removeBackground, .lighter, .wave, .enhance, .scan, .gray, .blurBackground, .layers,
+    case .mute, .normalize, .reverse, .removeBackground, .lighter, .wave, .enhance, .scan, .gray, .srgb, .blurBackground, .layers,
          .voice, .mono, .noSilence, .lock, .unlock, .numbers, .pictures, .tables:
       return kind.title
     }
@@ -413,6 +454,18 @@ extension Tool {
     let minutes = whole / 60 % 60, left = whole % 60
     let clock = whole >= 3600 ? String(format: "%d:%02d:%02d", whole / 3600, minutes, left) : String(format: "%d:%02d", minutes, left)
     return clock + tail
+  }
+}
+
+extension Tool.Without {
+  var title: String {
+    switch self {
+    case .gps: return "Without the GPS position"
+    case .serial: return "Without the serial numbers"
+    case .camera: return "Without the camera’s name"
+    case .date: return "Without the date"
+    case .author: return "Without the author"
+    }
   }
 }
 

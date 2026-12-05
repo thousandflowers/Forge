@@ -10,18 +10,20 @@ enum ReadyWords {
       actions: formats.compactMap { UTType(filenameExtension: $0) }.map { .convertFormat(to: $0) } + actions
     )
     preset.nameTrigger = word
-    return PresetGallery.Entry(author: "Forge", summary: "With _\(word) in a file\u{2019}s name: \(summary)", preset: preset, tags: ["word"])
+    return PresetGallery.Entry(author: "Forge", summary: "With \(WordMark.word(word)) in a file\u{2019}s name: \(summary)", preset: preset, tags: ["word"])
   }
 
   private typealias Ready = (word: String, name: String, summary: String, category: PresetCategory, formats: [String], actions: [Operation])
 
   private static let all: [Ready] = [
-    ("igpost", "Instagram post", "JPEG, 1080 × 1350, filled and cropped.", .image, ["jpg"],
-     [.resize(width: 1080, height: 1350, fitMode: .cropCenter), .quality(level: 85)]),
-    ("story", "Story", "JPEG, 1080 × 1920, filled and cropped.", .image, ["jpg"],
-     [.resize(width: 1080, height: 1920, fitMode: .cropCenter), .quality(level: 85)]),
-    ("email", "Email picture", "JPEG, 1600 px, under 1 MB, without metadata.", .image, ["jpg"],
-     [.resize(width: 1600, height: 1600, fitMode: .proportional), .quality(level: 75), .limitSize(bytes: 1_000_000), .stripMetadata(policy: .stripAll)]),
+    // What goes on the web goes in sRGB: a wide-gamut photo read as sRGB,
+    // as it is where the profile is thrown away, comes out dull.
+    ("igpost", "Instagram post", "JPEG, 1080 × 1350, filled and cropped, in sRGB.", .image, ["jpg"],
+     [.resize(width: 1080, height: 1350, fitMode: .cropCenter), .quality(level: 85), .tool(.srgb)]),
+    ("story", "Story", "JPEG, 1080 × 1920, filled and cropped, in sRGB.", .image, ["jpg"],
+     [.resize(width: 1080, height: 1920, fitMode: .cropCenter), .quality(level: 85), .tool(.srgb)]),
+    ("email", "Email picture", "JPEG, 1600 px, under 1 MB, in sRGB, without metadata.", .image, ["jpg"],
+     [.resize(width: 1600, height: 1600, fitMode: .proportional), .quality(level: 75), .limitSize(bytes: 1_000_000), .tool(.srgb), .stripMetadata(policy: .stripAll)]),
     ("sticker", "Sticker", "PNG without its background, 512 px.", .image, ["png"],
      [.tool(.removeBackground), .resize(width: 512, height: 512, fitMode: .proportional)]),
     ("icon", "Mac icon", "ICNS, every size in it.", .image, ["icns"], [.tool(.crop(.shape(1, 1)))]),

@@ -1018,8 +1018,8 @@ final class AppModelTests: BaseTestCase {
     let watched = try folder("watched")
     let out = try folder("out")
 
-    model.addFolder(url: watched, presetID: preset.id, mode: .copyTo, destination: out, includeSubfolders: false)
-    model.addFolder(url: watched, presetID: preset.id, mode: .copyTo, destination: out, includeSubfolders: false)
+    model.addFolder(url: watched, presetID: preset.id, mode: .copyTo, destination: out, subfolders: .none)
+    model.addFolder(url: watched, presetID: preset.id, mode: .copyTo, destination: out, subfolders: .none)
 
     XCTAssertEqual(model.folders.count, 1, "the same folder is being watched twice")
     XCTAssertEqual(model.lastError?.contains("already being watched"), true, model.lastError ?? "")
@@ -1036,8 +1036,8 @@ final class AppModelTests: BaseTestCase {
     try FileManager.default.createDirectory(at: child, withIntermediateDirectories: true)
     let out = try folder("out")
 
-    model.addFolder(url: parent, presetID: preset.id, mode: .copyTo, destination: out, includeSubfolders: true)
-    model.addFolder(url: child, presetID: preset.id, mode: .copyTo, destination: out, includeSubfolders: false)
+    model.addFolder(url: parent, presetID: preset.id, mode: .copyTo, destination: out, subfolders: .all)
+    model.addFolder(url: child, presetID: preset.id, mode: .copyTo, destination: out, subfolders: .none)
 
     XCTAssertEqual(model.folders.count, 1)
     XCTAssertEqual(model.lastError?.contains("twice"), true, model.lastError ?? "")
@@ -1053,7 +1053,7 @@ final class AppModelTests: BaseTestCase {
     let watched = try folder("watched")
     model.addFolder(
       url: watched, presetID: preset.id, mode: .copyTo,
-      destination: try folder("out"), includeSubfolders: false
+      destination: try folder("out"), subfolders: .none
     )
     XCTAssertEqual(model.folders.first?.isActive, true)
 
@@ -1315,7 +1315,7 @@ final class FolderSentenceTests: XCTestCase {
     )
     XCTAssertEqual(folder.detail(presetName: "Web JPEG"), "Web JPEG · copies into ~/Desktop · subfolders ignored")
     folder.destinationMode = .overwrite
-    folder.includeSubfolders = true
+    folder.subfolders = .all
     XCTAssertEqual(folder.detail(presetName: "Web JPEG"), "Web JPEG · replaces the originals · subfolders too")
   }
 }

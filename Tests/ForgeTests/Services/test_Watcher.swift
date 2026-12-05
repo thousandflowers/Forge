@@ -152,7 +152,7 @@ final class MonitoredFolderWatcherTests: BaseTestCase {
     let seen = Collector()
     let watcher = MonitoredFolderWatcher()
     try await watcher.startWatching(
-      folder: MonitoredFolder(url: watched, ruleId: UUID(), destinationMode: .copyTo, includeSubfolders: subfolders),
+      folder: MonitoredFolder(url: watched, ruleId: UUID(), destinationMode: .copyTo, subfolders: subfolders ? .all : .none),
       onGone: gone
     ) { url in await seen.add(url) }
     return (watcher, seen)

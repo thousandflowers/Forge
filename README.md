@@ -41,15 +41,33 @@ Choose a folder to watch, and rename a file in it:
 | --- | --- |
 | `Letter.md` → `Letter.pdf` | A PDF |
 | `clip.mov` → `clip.gif` | An animated GIF |
-| `holiday.jpg` → `holiday_2MB.jpg` | The same photo, under 2 MB |
+| `holiday.jpg` → `holiday_max2MB.jpg` | The same photo, under 2 MB, at the best quality that fits; only where quality is not enough does it get fewer pixels. `_max500KB` works too, and so does `_2MB` without the `max`, in capitals or not |
 | `holiday.jpg` → `holiday_800px_privacy.jpg` | 800 pixels wide, without the place, the date, the camera's name and serial numbers, or yours. [What it takes out and what it leaves](#what-leaves-with-your-files) |
 | `sheet.jpg` → `sheet_scan.jpg` | The sheet in the photo, straightened and lit |
+| `shot.png` → `shot_1x.png` | A Retina screenshot at half its pixels: 2400 wide becomes 1200, marked 72 DPI |
+| `shot.png` → `shot_srgb.png` | The same picture in sRGB, the colors every browser and phone shows the same |
+| `photo.jpg` → `photo_half.jpg` | Half as wide and half as tall. `_25pct`, or any other percentage, works the same way, on videos too |
 | `talk.m4a` → `talk.txt` | What is said in it |
 | `anything_ask.jpg` | A small menu beside the pointer asks what you want |
+| `anything_help.jpg` | The words there are for that kind of file, beside the pointer. The file gets its name back |
 
-Turn on **Only when renamed** and every other file in the folder is left alone, so a whole Desktop can be watched. Your own presets can have a word too: give one the word `web`, and `photo_web.jpg` runs it.
+`_1x` and `_2x` read the picture's DPI, so they are for screenshots: 144 DPI is a 2x picture, 216 a 3x one. A picture for print (300 DPI), or one that does not say its DPI, is left as it is, and the card says to use `_50pct` instead. Whenever a screenshot is made smaller, by a word or by a width, it comes out marked 72 DPI, or 144 after `_2x`, so it opens at the size it has. A picture for print keeps its DPI.
 
-`_ask` asks in any watched folder, and so do the words that ask one thing: `_asksize`, `_askwidth`, `_askquality` and `_askformat`. Several files of one kind that ask together are asked about once.
+`_srgb` converts the colors, pixel by pixel, and writes the sRGB profile into the file: it does not put a new label on the old numbers. It is for a wide-gamut picture (Display P3, as an iPhone photo or a Mac screenshot is) on its way to a place that throws the profile away or never reads it, where it would come out dull. Colors sRGB cannot show become the nearest it can. Sixteen bits a channel stay sixteen, and a picture that is sRGB already keeps the numbers it had. It adds up with the other words (`screenshot_srgb_privacy.png`) and is for pictures: on a video or a PDF the card says so and the other words are still done. Without it a picture keeps the color space it came in. The Store's `_igpost`, `_story` and `_email` now end in sRGB; one you installed before stays as you have it until you install it again.
+
+Under the folder's **Converts**, tick **Renamed files** and every other file in the folder is left alone, so a whole Desktop can be watched. Your own presets can have a word too: give one the word `web`, and `photo_web.jpg` runs it.
+
+What you add to a file's name in a rename is read word by word, and the card says what became of each (a file given another name altogether is read from the end, as one that arrives is): `holiday_800px_1080p_foo.jpg` is made 800 pixels wide, and the card has a row for each word: `_800px` ticked, `_1080p` only for videos, `_foo` not a word Forge knows. If none of what you typed is a word, nothing is converted, and the card says why. A word one letter from a real one is asked about on the card (`_gary` is not a word Forge knows. Did you mean `_gray`?) and nothing is done until you answer; a long one that could only be one thing, like `_privcy`, is put right in the name and said. History keeps the same lines.
+
+Words begin with an underscore. If you would rather another sign, choose it in Settings, under Automatic: with `@`, the name is `photo@800px.jpg`, and an underscore is part of the name like any other character. One sign at a time, and not a letter, a number, a space, a dot, a slash or a colon.
+
+A card in the corner of the screen says what was made, and has an Undo button. While the card is up, ⌘Z does the same, in the Finder too: what was made goes to the Trash and the original is as it was. Press it again for the conversion before that one. In Forge's own window ⌘Z works after the card has gone, for everything converted on its own since Forge was opened. Click the card to see it in History.
+
+`_ask` asks in any watched folder, and so do the words that ask one thing: `_asksize`, `_askwidth`, `_askquality` and `_askformat`. Several files of one kind that ask together are asked about once. Hold the pointer over an answer in the menu and it says what that answer is called in a name, for the next time.
+
+`_help` shows the words for that kind of file, and gives the file the name it had. Click a word in the list and it is done to that file, with the same card and the same Undo. A word with a number in it, like `_800px`, is copied instead, to be typed with your own number. The same list is in the menu bar, under Words, for every kind of file. There a click does the word to the file selected in the Finder. The first time, macOS asks whether Forge may ask the Finder which file that is. Say no, or select nothing, and the word is copied.
+
+A file kept in iCloud that is not on this Mac yet is asked for and left as it is, name and all, until it is here. With a connection that is a few seconds. If it takes longer, a card says Forge is waiting for iCloud, or what iCloud said went wrong, and the file is converted when it has come. From the command line `forge convert` waits a minute and then says it could not download the file; `forge watch` waits as the app does.
 
 A folder's name works the same way, for every file inside it. Drop `delivery_800px_privacy` on the window, the Dock icon or a preset, and Forge first says what it will do (`32 images → _800px + _privacy · 3 data files copied unchanged`), then writes everything into `delivery (Forge)` beside it, laid out the same, with the words taken out of the folder names. The original is never touched.
 
@@ -59,6 +77,28 @@ A folder's name works the same way, for every file inside it. Drop `delivery_800
 - Hidden files and links are left out, and an app or a photo library is copied whole.
 
 It does not have to be dropped. In a watched folder, rename a folder inside it to `delivery_800px_privacy` and the same happens on its own, as it does for a file renamed there.
+
+**Which subfolders a watched folder hears.** None, to begin with: only what lands in the folder itself. Under Folders, each folder's menu has Subfolders, and it can be changed while the folder is watched, for the Desktop and Downloads like any other; what arrives from then on is heard the new way:
+
+- **None.** Only the folder itself.
+- **Named only.** Also a subfolder whose name says what it wants. A picture dropped into `Desktop/Trip_800px` is made 800 pixels wide; one dropped into `Desktop/Trip` is left alone. It is the subfolder directly inside the watched folder that has to be named, and what is deeper inside it comes with it.
+- **All.** Every subfolder.
+
+**When a watched folder converts a file.** The same menu has Converts. **Everything** converts whatever lands in the folder. Or the folder waits to be asked, and two things can ask, each with a tick of its own:
+
+- **Renamed files.** A file whose name says what it wants.
+- **Files put in a named subfolder.** A file put into a subfolder like `Trip_800px` is converted as it lands, the folder's name being the asking.
+
+Both ticked is where the Desktop and Downloads begin. With only the first, a rename is wanted everywhere, in `Trip_800px` too. With only the second, a name starts nothing: a file renamed is left alone, a folder given words is not converted whole, and only what is put into a named subfolder is done (there, what the file's own name says is still added). It needs a subfolder to be watched: ticked alone where Subfolders is None, it puts Subfolders on Named only, and Subfolders put back on None ticks Renamed files too. The last tick taken off leaves Everything.
+
+**One subfolder can say it for itself.** Two words are for a folder's name, in a watched folder, and win over the menu for that folder:
+
+- **`_always`**: whatever lands in it is converted. `Trip_800px_always` goes on making pictures 800 pixels wide where the menu says Renamed files only.
+- **`_once`**: what is in it when it is given its name is converted, and what lands in it afterwards is left alone until it is renamed. `Trip_800px_once` does that where the menu says a named subfolder asks.
+
+In a file's name they are not words, and a folder dropped on Forge is converted once whatever the folders inside it are called.
+
+On the Desktop and in Downloads the file is replaced where it is and the original kept in Backups, as for a file renamed there. A folder set up before keeps doing what it did: one that included its subfolders says All, and if it was only for renames it has Renamed files ticked, and Files put in a named subfolder too unless it watched all its subfolders.
 
 From the command line, `forge convert delivery_800px_privacy --dry-run` says what would happen without writing anything.
 
@@ -71,6 +111,8 @@ From the command line, `forge convert delivery_800px_privacy --dry-run` says wha
 - **Call it** from Shortcuts, from the command line, or from an assistant.
 
 Dragging, dropping on the notch and the conversions nobody asks for are off until you turn them on in Settings. One thing is on from the start: on a Mac with a notch, a conversion shows its progress there. Settings moves that to the menu bar, or turns it off.
+
+**Forge can live in the menu bar alone.** Settings › General › Hide the Dock icon takes it out of the Dock and out of ⌘Tab at once, without quitting, and puts it back the same way. The hammer in the menu bar still opens the window, History and Settings. Started with the icon hidden, Forge opens no window: it is in the menu bar, watching its folders and hearing renames as always, and the window comes when the hammer is asked for it (on macOS 13 and 14 the window still opens at launch). With the icon hidden there is nothing in the Dock to drop on, and Forge has no menus at the top of the screen. If the hammer is out of reach behind the notch of a full menu bar, open Forge again from the Finder or Spotlight: its window comes, and the icon stays hidden. macOS shows the icon for an instant while Forge starts.
 
 ## The window
 
@@ -85,11 +127,11 @@ Drop some files, and Forge asks what they should become: a photo is asked about 
 
 ## What it does to a file
 
-Forty-five things, each one a block in a preset, a word in a name, and `--do` on the command line.
+Fifty things, each one a block in a preset, a word in a name, and `--do` on the command line.
 
 | | |
 | --- | --- |
-| **Pictures** | `_nobg` `_scan` `_enhance` `_upscale2x` `_crop1x1` `_rotate90` `_brightness+10` `_blurbg` `_gray` `_round40` `_border40` `_mark(©)` `_grid3x3` `_layers` |
+| **Pictures** | `_nobg` `_scan` `_enhance` `_upscale2x` `_half` `_1x` `_crop1x1` `_rotate90` `_brightness+10` `_blurbg` `_gray` `_srgb` `_round40` `_border40` `_mark(©)` `_grid3x3` `_layers` `_nogps` `_gps10km` `_roughgps` `_noserial` `_nocamera` `_nodate` `_noauthor` |
 | **Videos** | `_trim10-45` `_crop16x9` `_speed2x` `_slowmo2x` `_mute` `_reverse` `_loop3` `_1080p` `_fps30` `_frames5s` `_at12s` `_splitchapters` `_sync+200ms` |
 | **Sound** | `_voice` `_normalize` `_nosilence` `_fade3s` `_pitch+2` `_mono` `_wave` |
 | **PDF** | `_lighter` `_pages2-5` `_nopages1` `_splitpages` `_2up` `_numbers` `_tables` `_images` `_dpi300` `_askpassword` `_unlock` |
@@ -146,6 +188,19 @@ Ready-made presets, one for each thing Forge does, and a shelf of starter preset
 
 A photograph carries where it was taken, and a PDF carries who wrote it. Forge can keep everything, remove the place, or remove whatever identifies a person, a device or a moment: in Settings, in a preset, for one batch, or with `_privacy` in a name.
 
+`_privacy` is all of it at once. Five words take one thing each from a picture, and leave the rest:
+
+- `_nogps`: the GPS position, with its altitude and its clock. The name of the city, where one is written, stays.
+- `_gps10km`: the GPS position to within 10 kilometers, so that it says the town and not the door. Any number from 1 to 1000 works, and `_roughgps` is `_gps10km` for whoever does not want to choose one. The position is moved to the nearest corner of a grid, the same corner for every photo taken there, and the altitude and the direction are taken out. No map is looked up, so nothing goes over the network.
+- `_noserial`: the serial numbers of the camera and of the lens.
+- `_nocamera`: what the camera and the lens are called: the make, the model, the lens's name, the name a phone writes as its computer, and the notes the maker keeps under its own name. The serial numbers stay, and so does how the picture was exposed: the aperture, the focal length, the software's version.
+- `_nodate`: the date and time it was taken, digitized and last changed, as EXIF, TIFF, GPS, IPTC and a PNG's own text write them. The clock's distance from UTC stays, as it does with `_privacy`.
+- `_noauthor`: author, owner, credit, source and copyright.
+
+Like `_privacy`, each takes the tags on its list, and a camera maker's own notes can say the same thing under a name no list has. A serial number, an owner and a camera's model are found by what the tag is called, wherever it is.
+
+They add up: `holiday_800px_nogps_noserial.jpg` is 800 pixels wide, with no place and no serial numbers, and still has its date, so Photos puts it where it belongs.
+
 `_privacy` takes out of a picture:
 
 - **The place:** the GPS coordinates, altitude and GPS time, and the city, region and country written beside them.
@@ -175,6 +230,8 @@ Two things, and neither is a file of yours:
 
 That is all. There is no account, no analytics, no crash reporting and no update check.
 
+A file of yours kept in iCloud and not on this Mac yet is downloaded by macOS, from your own iCloud, when you ask Forge to convert it. It is the download the Finder does when you open the file, and Forge sends nothing.
+
 A recording is turned into text only in a language whose model is on your Mac. A language that would have to go to Apple's servers is refused, and Forge says where to add it: System Settings, Keyboard, Dictation. The tools Forge runs (ffmpeg, pandoc, LibreOffice and the rest) are run with no access to the network, so a document that names a picture on somebody's server is converted without asking that server for it.
 
 ## Install
@@ -200,13 +257,16 @@ ln -s /Applications/Forge.app/Contents/MacOS/Forge /usr/local/bin/forge
 ```bash
 forge convert *.png --to jpeg --quality 80 --out ./web
 forge convert clip.mov --do trim10-45 --do mute --out ./out
+forge convert shot.png --do 1x --out ./out
+forge convert *.jpg --resize 50% --out ./small
 forge convert photo.heic --preset "Web JPEG" --out ~/Desktop
 forge join one.pdf two.pdf --out ./out
 forge watch ~/Desktop --preset "Web JPEG" --out ~/Desktop --only-renamed
+forge watch ~/Pictures/in --to jpeg --out ~/Pictures/web --subfolders named
 forge formats
 ```
 
-Without `--out`, what `forge convert` and `forge join` make lands beside the original, under a name that is free. `forge watch` has to be told: `--out`, or `--overwrite` to convert in place. `forge` uses the presets you made in the app, writes to the same History, and exits non-zero if a file failed. Converted paths go to stdout, problems to stderr.
+Without `--out`, what `forge convert` and `forge join` make lands beside the original, under a name that is free. `forge watch` has to be told: `--out`, or `--overwrite` to convert in place. `--subfolders none`, `named` or `all` says which subfolders it hears, as in the app; `--recursive` is `all`. With `--only-renamed`, a file put into a named subfolder is converted as it lands under `--subfolders named`, and has to be renamed under `all`, as it always had. `forge` uses the presets you made in the app, writes to the same History, and exits non-zero if a file failed. Converted paths go to stdout, problems to stderr.
 
 `forge mcp` lets an assistant convert, over the Model Context Protocol. It works on copies: an original is never replaced from there.
 

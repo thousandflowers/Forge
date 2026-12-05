@@ -56,6 +56,13 @@ struct AppSettings: Codable, Sendable, Equatable {
   /// In the notch, or in the menu bar of a Mac without one.
   var workSign: WorkSign = .notch
 
+  /// The sign that joins a word to a file's name. Kept as it was typed.
+  var wordMark: String = String(WordMark.usual)
+  /// The sign in force: what was chosen, where a name can hold it.
+  var mark: Character { WordMark.from(wordMark) ?? WordMark.usual }
+  /// Names are read with it from here on.
+  func takeEffect() { WordMark.current = mark }
+
   enum WorkSign: String, Codable, CaseIterable, Sendable {
     case notch, menuBar, both, nowhere
 
@@ -118,6 +125,9 @@ struct AppSettings: Codable, Sendable, Equatable {
   /// panels are translucent either way.
   var appearance: Appearance = .system
 
+  /// Forge in the menu bar only: no icon in the Dock, and no place in ⌘Tab.
+  var hidesDockIcon: Bool = false
+
   /// The chain a preset asked for, with the general preferences filled in
   /// wherever it did not say. A preference is only a preference if something
   /// actually reads it when nobody overrides it.
@@ -157,25 +167,25 @@ struct AppSettings: Codable, Sendable, Equatable {
   private static let settingsKey = "ForgeSettings"
 
   static func load() -> AppSettings {
-    guard let data = UserDefaults.standard.data(forKey: settingsKey),
-          let settings = try? JSONDecoder().decode(AppSettings.self, from: data) else {
-      return AppSettings()
-    }
+    let stored = UserDefaults.standard.data(forKey: settingsKey).flatMap { try? JSONDecoder().decode(AppSettings.self, from: $0) }
+    let settings = stored ?? AppSettings()
+    settings.takeEffect()
     return settings
   }
 
   func save() throws {
     let data = try JSONEncoder().encode(self)
     UserDefaults.standard.set(data, forKey: Self.settingsKey)
+    takeEffect()
   }
 }
 
 extension AppSettings {
   private enum CodingKeys: String, CodingKey {
     case maxConcurrentNative, createBackupBeforeOverwrite, notifyWhenFinished, whenFinished
-    case defaultFitMode, defaultQuality, privacy, nameTemplate, appearance
+    case defaultFitMode, defaultQuality, privacy, nameTemplate, appearance, hidesDockIcon
     case lighterClipboard, lighterRecordings, friendlyDownloads, convertsRenames
-    case dragMenu, dragMenuKeys, dragMenuIgnored, menuPresets, spokenLanguage, notchZone, workSign
+    case dragMenu, dragMenuKeys, dragMenuIgnored, menuPresets, spokenLanguage, notchZone, workSign, wordMark
   }
 
   /// Every key is optional on the way in. A setting added in a later version
@@ -193,6 +203,7 @@ extension AppSettings {
     privacy = try c.decodeIfPresent(PrivacyPolicy.self, forKey: .privacy) ?? fresh.privacy
     nameTemplate = try c.decodeIfPresent(String.self, forKey: .nameTemplate) ?? fresh.nameTemplate
     appearance = try c.decodeIfPresent(Appearance.self, forKey: .appearance) ?? fresh.appearance
+    hidesDockIcon = try c.decodeIfPresent(Bool.self, forKey: .hidesDockIcon) ?? fresh.hidesDockIcon
     lighterClipboard = try c.decodeIfPresent(Bool.self, forKey: .lighterClipboard) ?? fresh.lighterClipboard
     lighterRecordings = try c.decodeIfPresent(Bool.self, forKey: .lighterRecordings) ?? fresh.lighterRecordings
     friendlyDownloads = try c.decodeIfPresent(Bool.self, forKey: .friendlyDownloads) ?? fresh.friendlyDownloads
@@ -202,6 +213,7 @@ extension AppSettings {
     dragMenuIgnored = try c.decodeIfPresent([String].self, forKey: .dragMenuIgnored) ?? fresh.dragMenuIgnored
     notchZone = try c.decodeIfPresent(Bool.self, forKey: .notchZone) ?? fresh.notchZone
     workSign = try c.decodeIfPresent(WorkSign.self, forKey: .workSign) ?? fresh.workSign
+    wordMark = try c.decodeIfPresent(String.self, forKey: .wordMark) ?? fresh.wordMark
     menuPresets = try c.decodeIfPresent([UUID].self, forKey: .menuPresets) ?? fresh.menuPresets
     spokenLanguage = try c.decodeIfPresent(String.self, forKey: .spokenLanguage) ?? fresh.spokenLanguage
   }

@@ -65,7 +65,8 @@ private struct FolderRow: View {
       .help(folder.isActive ? "Stop watching" : "Watch again")
       Menu {
         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([folder.url]) }
-        onlyWhenRenamed
+        converts
+        subfolders
         Divider()
         Button("Remove…", role: .destructive) { confirmingRemoval = true }
       } label: { Image(systemName: "ellipsis.circle") }
@@ -75,7 +76,8 @@ private struct FolderRow: View {
     .padding(.vertical, 6)
     .contextMenu {
       Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([folder.url]) }
-      onlyWhenRenamed
+      converts
+      subfolders
       Button("Remove…", role: .destructive) { confirmingRemoval = true }
     }
     // Deleting a preset asks; so does clearing the history. This went at once.
@@ -87,11 +89,31 @@ private struct FolderRow: View {
     }
   }
 
-  private var onlyWhenRenamed: some View {
-    Toggle("Only when renamed", isOn: Binding(
-      get: { folder.onlyWhenRenamed },
-      set: { model.setOnlyWhenRenamed(folder, $0) }
-    ))
+  /// Whatever arrives, or only what asks: each of the two things that can
+  /// ask has a tick of its own.
+  private var converts: some View {
+    Menu("Converts") {
+      Toggle(MonitoredFolder.Converts.everything.title, isOn: Binding(
+        get: { folder.converts.isEmpty },
+        set: { model.setConverts(folder, folder.converts.settingEverything($0)) }
+      ))
+      ForEach(MonitoredFolder.Converts.choices, id: \.self) { choice in
+        Toggle(choice.title, isOn: Binding(
+          get: { folder.converts.contains(choice) },
+          set: { _ in model.setConverts(folder, folder.converts.toggled(choice)) }
+        ))
+      }
+    }
+  }
+
+  /// For any folder, the Desktop and Downloads among them, while it is watched.
+  private var subfolders: some View {
+    Picker("Subfolders", selection: Binding(
+      get: { folder.subfolders },
+      set: { model.setSubfolders(folder, $0) }
+    )) {
+      ForEach(MonitoredFolder.Subfolders.allCases, id: \.self) { Text($0.title).tag($0) }
+    }
   }
 
   private func remove() {
@@ -107,8 +129,8 @@ private struct AddFolderSheet: View {
   @State private var presetID: UUID?
   @State private var mode: DestinationMode = .copyTo
   @State private var destinationURL: URL?
-  @State private var includeSubfolders = false
-  @State private var onlyWhenRenamed = false
+  @State private var subfolders: MonitoredFolder.Subfolders = .none
+  @State private var converts: MonitoredFolder.Converts = .everything
 
   private var canAdd: Bool {
     folderURL != nil && presetID != nil && (mode == .overwrite || destinationURL != nil)
@@ -121,11 +143,28 @@ private struct AddFolderSheet: View {
           Button { pick(source: true) } label: {
             Label(folderURL?.path ?? "Choose folder…", systemImage: "folder").lineLimit(1)
           }
-          Toggle("Include subfolders", isOn: $includeSubfolders)
-          Toggle(isOn: $onlyWhenRenamed) {
-            Text("Only when renamed")
-            Text("Leaves every file alone until its name says what it wants: photo_2MB, photo_privacy, photo_ask, or a preset’s own word.")
+          Picker(selection: $subfolders) {
+            ForEach(MonitoredFolder.Subfolders.allCases, id: \.self) { Text($0.title).tag($0) }
+          } label: {
+            Text("Subfolders")
+            Text(subfolders.explanation)
           }
+        }
+        Section {
+          Toggle(MonitoredFolder.Converts.everything.title, isOn: Binding(
+            get: { converts.isEmpty },
+            set: { converts = converts.settingEverything($0) }
+          ))
+          ForEach(MonitoredFolder.Converts.choices, id: \.self) { choice in
+            Toggle(choice.title, isOn: Binding(
+              get: { converts.contains(choice) },
+              set: { _ in converts = converts.toggled(choice) }
+            ))
+          }
+        } header: {
+          Text("Converts")
+        } footer: {
+          Text(converts.explanation)
         }
         Section("Apply") {
           Picker("Preset", selection: $presetID) {
@@ -143,6 +182,9 @@ private struct AddFolderSheet: View {
         }
       }
       .formStyle(.grouped)
+      // Each brings the other with it, as it does for a folder already watched.
+      .onChange(of: converts) { subfolders = $0.subfolders(from: subfolders) }
+      .onChange(of: subfolders) { converts = $0.converts(from: converts) }
       // One ground, with the buttons under it.
       .scrollContentBackground(.hidden)
       Divider()
@@ -156,8 +198,8 @@ private struct AddFolderSheet: View {
               presetID: presetID,
               mode: mode,
               destination: destinationURL,
-              includeSubfolders: includeSubfolders,
-              onlyWhenRenamed: onlyWhenRenamed
+              subfolders: subfolders,
+              converts: converts
             )
           }
           dismiss()

@@ -53,7 +53,7 @@ final class FolderArrivalTests: BaseTestCase {
   private func watch(_ watched: URL, subfolders: Bool = false) async throws -> (MonitoredFolderWatcher, Seen) {
     let seen = Seen(), watcher = MonitoredFolderWatcher()
     try await watcher.startWatching(
-      folder: MonitoredFolder(url: watched, ruleId: UUID(), destinationMode: .copyTo, includeSubfolders: subfolders),
+      folder: MonitoredFolder(url: watched, ruleId: UUID(), destinationMode: .copyTo, subfolders: subfolders ? .all : .none),
       takesWhole: Arrival.wholeFolders(presets: [], memory: nil)
     ) { url in await seen.add(url) }
     return (watcher, seen)

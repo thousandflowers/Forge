@@ -129,7 +129,47 @@ final class PathWordsTests: XCTestCase {
 
   func testWordsAreWrittenAsTheyAreTyped() {
     XCTAssertEqual(Read(ceiling: 10_000_000, privacy: .stripAll, width: 800, quality: 80, tools: [.mute]).words,
-                   ["_10MB", "_800px", "_q80", "_privacy", "_mute"])
-    XCTAssertEqual(SizeInName.word(for: 1_500_000_000), "1.5GB")
+                   ["_max10MB", "_800px", "_q80", "_privacy", "_mute"])
+    XCTAssertEqual(SizeInName.word(for: 1_500_000_000), "max1.5GB")
+  }
+
+  // MARK: - `_max500kb`
+
+  /// `_max500kb` is `_500KB` said the way people say it: the same ceiling,
+  /// however the unit is cased.
+  func test_maxBeforeASize_isTheSameSize() {
+    let written: [(String, Int)] = [
+      ("max500kb", 500_000), ("max500KB", 500_000), ("MAX500Kb", 500_000), ("max2mb", 2_000_000),
+      ("max2MB", 2_000_000), ("max1.5GB", 1_500_000_000), ("max1,5mb", 1_500_000),
+    ]
+    for (word, bytes) in written {
+      XCTAssertEqual(SizeInName.bytes(in: word), bytes, word)
+      XCTAssertEqual(NameTokens.read("holiday_\(word).jpg").ceiling, bytes, word)
+    }
+    XCTAssertEqual(NameTokens.read("holiday_max500kb.jpg"), NameTokens.read("holiday_500KB.jpg"))
+    XCTAssertEqual(NameTokens.read("holiday_max2mb_privacy.jpg"), NameTokens.read("holiday_2MB_privacy.jpg"))
+    XCTAssertEqual(NameTokens.read("shot_1x_max500kb.png"), NameTokens.read("shot_1x_500KB.png"))
+    XCTAssertEqual(PathWords.plain("delivery_max10MB_privacy"), "delivery")
+  }
+
+  /// The old spelling is read as it always was.
+  func test_aSizeWithoutMax_isStillRead() {
+    XCTAssertEqual(SizeInName.bytes(in: "500KB"), 500_000)
+    XCTAssertEqual(SizeInName.bytes(in: "2mb"), 2_000_000)
+    XCTAssertEqual(NameTokens.read("holiday_2024_5MB.jpg").ceiling, 5_000_000)
+  }
+
+  func test_maxWithoutASize_isNoWord() {
+    for word in ["max", "max500", "maxkb", "maximum2mb", "max4k", "max0mb", "maxmax2mb", "2mbmax"] {
+      XCTAssertNil(SizeInName.bytes(in: word), word)
+    }
+    XCTAssertNil(NameTokens.read("wallpaper_max.png").ceiling)
+  }
+
+  /// Said back, a ceiling is written the way it is now shown.
+  func test_aSizeIsWrittenWithMax() {
+    XCTAssertEqual(SizeInName.word(for: 500_000), "max500KB")
+    XCTAssertEqual(SizeInName.word(for: 2_000_000), "max2MB")
+    XCTAssertEqual(SizeInName.bytes(in: SizeInName.word(for: 1_500_000_000)), 1_500_000_000)
   }
 }

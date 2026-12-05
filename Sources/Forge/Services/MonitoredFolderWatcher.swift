@@ -22,8 +22,11 @@ final class MonitoredFolderWatcher {
 
   /// Everything below is `queue`-only.
   private var stream: FSEventStreamRef?
-  private var root: URL?
-  private var includeSubfolders = false
+  /// The folder watched, as it was when watching began: where it is, and
+  /// which of its subfolders count.
+  private var watched: MonitoredFolder?
+  /// Whether a folder's name says what it wants. Nobody to ask, and none does.
+  private var says: @Sendable (String) -> Bool = { _ in false }
   private var handler: FileAddedHandler?
   /// Whether a folder that turns up is handed over whole, once it stops
   /// changing, instead of being looked inside.
@@ -61,10 +64,13 @@ final class MonitoredFolderWatcher {
   ///   wrong if it could not be watched.
   /// - Parameter takesWhole: asked of each folder that turns up. Yes, and the
   ///   folder itself is handed over once it stops changing.
+  /// - Parameter says: whether a subfolder's name says what it wants, for a
+  ///   folder that watches only those.
   func start(
     folder: MonitoredFolder,
     onGone: (@Sendable () -> Void)? = nil,
     takesWhole: (@Sendable (URL) -> Bool)? = nil,
+    says: (@Sendable (String) -> Bool)? = nil,
     begun: @escaping @Sendable (Error?) -> Void,
     handler: @escaping FileAddedHandler
   ) {
@@ -72,6 +78,7 @@ final class MonitoredFolderWatcher {
       do {
         try open(folder, onGone: onGone, handler: handler)
         self.takesWhole = takesWhole
+        if let says { self.says = says }
         begun(nil)
       } catch {
         begun(error)
@@ -84,10 +91,11 @@ final class MonitoredFolderWatcher {
     folder: MonitoredFolder,
     onGone: (@Sendable () -> Void)? = nil,
     takesWhole: (@Sendable (URL) -> Bool)? = nil,
+    says: (@Sendable (String) -> Bool)? = nil,
     handler: @escaping FileAddedHandler
   ) async throws {
     try await withCheckedThrowingContinuation { (waiting: CheckedContinuation<Void, Error>) in
-      start(folder: folder, onGone: onGone, takesWhole: takesWhole, begun: { error in
+      start(folder: folder, onGone: onGone, takesWhole: takesWhole, says: says, begun: { error in
         if let error { waiting.resume(throwing: error) } else { waiting.resume() }
       }, handler: handler)
     }
@@ -147,8 +155,7 @@ final class MonitoredFolderWatcher {
     }
 
     self.stream = stream
-    self.root = folder.url
-    self.includeSubfolders = folder.includeSubfolders
+    self.watched = folder
     self.handler = handler
     self.onGone = onGone
   }
@@ -166,7 +173,8 @@ final class MonitoredFolderWatcher {
     pending.removeAll()
     pendingWhole.removeAll()
     handedOver.removeAll()
-    root = nil
+    watched = nil
+    says = { _ in false }
     handler = nil
     takesWhole = nil
     onGone = nil
@@ -176,7 +184,7 @@ final class MonitoredFolderWatcher {
     dispatchPrecondition(condition: .onQueue(queue))
     if Int(flags) & kFSEventStreamEventFlagRootChanged != 0 {
       // The folder itself: still where it was, or gone.
-      if let root, !FileManager.default.fileExists(atPath: root.path) {
+      if let root = watched?.url, !FileManager.default.fileExists(atPath: root.path) {
         let tell = onGone
         onGone = nil
         tell?()
@@ -184,7 +192,7 @@ final class MonitoredFolderWatcher {
       return
     }
     let url = URL(fileURLWithPath: path)
-    guard let root, Self.isWithin(url, root: root, includeSubfolders: includeSubfolders) else { return }
+    guard let watched, watched.covers(url, says: says) else { return }
 
     // A folder dragged in is one event, for the folder: what is in it has to
     // be looked for.
@@ -196,9 +204,12 @@ final class MonitoredFolderWatcher {
         startTimerIfNeeded()
         return
       }
-      guard includeSubfolders else { return }
+      guard watched.subfolders != .none else { return }
       let inside = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.isRegularFileKey])
       while let file = inside?.nextObject() as? URL {
+        // Only what it watches: a folder that says nothing, dragged into one
+        // that hears the named ones, is not looked through.
+        guard watched.covers(file, says: says) else { continue }
         if (try? file.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true { consider(file) }
       }
       return
@@ -245,14 +256,6 @@ final class MonitoredFolderWatcher {
     guard flags & kFSEventStreamEventFlagItemRemoved == 0 else { return false }
     return flags & kFSEventStreamEventFlagItemCreated != 0
       || flags & kFSEventStreamEventFlagItemRenamed != 0
-  }
-
-  private static func isWithin(_ url: URL, root: URL, includeSubfolders: Bool) -> Bool {
-    let rootPath = root.standardizedFileURL.path
-    let path = url.standardizedFileURL.path
-    guard path.hasPrefix(rootPath + "/") else { return false }
-    if includeSubfolders { return true }
-    return url.deletingLastPathComponent().standardizedFileURL.path == rootPath
   }
 
   /// What is in a folder, as one number that changes while it is still being
