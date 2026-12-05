@@ -78,9 +78,18 @@ struct ToolRow: View {
       }
       .labelsHidden().frame(maxWidth: 120, alignment: .leading)
       .accessibilityLabel(Text("Fingerprint"))
+    case .without(let part):
+      Picker("", selection: Binding(get: { part }, set: { tool = .without($0) })) {
+        ForEach(Tool.Without.allCases, id: \.self) { Text(Tool.without($0).title).tag($0) }
+      }
+      .labelsHidden().frame(maxWidth: 220, alignment: .leading)
+      .accessibilityLabel(Text("Leave out"))
     case .upscale(let times): picked("Times", times, [2, 3, 4], { "\($0)×" }) { tool = .upscale($0) }
+    case .scale(let share): typed(share, in: Tool.shares, "% of its size") { tool = .scale($0) }
+    case .density(let times): picked("Density", times, Array(Tool.densities), { "\($0)×" }) { tool = .density($0) }
     case .slowMotion(let times): picked("Times", times, [2, 4, 8], { "\($0)×" }) { tool = .slowMotion($0) }
     case .round(let radius): typed(radius, in: 10...9999, "px") { tool = .round($0) }
+    case .roughGPS(let kilometres): typed(kilometres, in: 1...1000, "km") { tool = .roughGPS($0) }
     case .rate(let frames): typed(frames, in: 1...240, "frames a second") { tool = .rate($0) }
     case .lines(let lines): picked("Resolution", lines, [480, 720, 1080, 1440, 2160], { $0 == 2160 ? "4K" : "\($0)p" }) { tool = .lines($0) }
     case .dpi(let dots): typed(dots, in: 36...1200, "dpi") { tool = .dpi($0) }
@@ -108,7 +117,7 @@ struct ToolRow: View {
       }
       .labelsHidden().frame(maxWidth: 160, alignment: .leading)
       .accessibilityLabel(Text("Tidy the code"))
-    case .mute, .normalize, .reverse, .removeBackground, .lighter, .wave, .enhance, .scan, .gray, .blurBackground, .layers,
+    case .mute, .normalize, .reverse, .removeBackground, .lighter, .wave, .enhance, .scan, .gray, .srgb, .blurBackground, .layers,
          .voice, .mono, .noSilence, .lock, .unlock, .numbers, .pictures, .tables:
       Text(tool.kind.summary).font(.callout).foregroundStyle(.secondary)
     }

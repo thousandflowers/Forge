@@ -65,6 +65,13 @@ struct SettingsView: View {
       } footer: {
         note("The hammer strikes while Forge works. A check says what was done; a cross says that it was not.")
       }
+      Section {
+        Toggle("Hide the Dock icon", isOn: $model.settings.hidesDockIcon)
+      } header: {
+        Text("Dock")
+      } footer: {
+        note("Forge stays in the menu bar: its window, History and these Settings open from the hammer there. Without the icon there is nothing in the Dock to drop files on, and Forge is not in ⌘Tab.")
+      }
       Section("When the Mac starts") {
         Toggle("Open Forge at login", isOn: Binding(get: { opensAtLogin }, set: { on in
           do { try LoginItem.set(on) } catch { model.report(error, doing: "changing what opens at login") }
@@ -173,6 +180,19 @@ struct SettingsView: View {
         note(model.settings.createBackupBeforeOverwrite
           ? "A card in the corner says what was done and undoes it. Originals are kept in Backups; a result that would not be lighter is not used."
           : "A card in the corner says what was done and undoes it. Backups are off, so nothing is replaced: the lighter copy is put beside it.")
+      }
+      Section {
+        LabeledContent("Words in a file\u{2019}s name begin with") {
+          // One sign: what is typed takes the place of what was there.
+          TextField("", text: Binding(get: { model.settings.wordMark }, set: { model.settings.wordMark = String($0.suffix(1)) }))
+            .labelsHidden().multilineTextAlignment(.center).frame(width: 40)
+            .accessibilityLabel(Text("Sign that begins a word"))
+        }
+      } footer: {
+        let mark = model.settings.mark
+        note(WordMark.from(model.settings.wordMark) == nil
+          ? "A sign that is not a letter, a number, a space, a dot, a slash or a colon. Until there is one, an underscore is used: photo_800px.jpg."
+          : "photo\(mark)800px.jpg is made 800 pixels wide, photo\(mark)privacy.jpg loses its author details. Only this sign begins a word.")
       }
       Section {
         Toggle("Convert files I rename to another extension", isOn: $model.settings.convertsRenames)

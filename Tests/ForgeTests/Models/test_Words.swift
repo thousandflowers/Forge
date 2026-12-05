@@ -476,7 +476,7 @@ final class MonitoredFolderStorageTests: XCTestCase {
     let json = #"{"id":"7144E204-662E-4E7A-A990-3DCEF7916560","url":"file:///tmp/in","ruleId":"7144E204-662E-4E7A-A990-3DCEF7916561","destinationMode":"copy_to","isActive":true,"includeSubfolders":true}"#
     let folder = try JSONDecoder().decode(MonitoredFolder.self, from: Data(json.utf8))
     XCTAssertFalse(folder.onlyWhenRenamed)
-    XCTAssertTrue(folder.includeSubfolders)
+    XCTAssertEqual(folder.subfolders, .all)
   }
 
   func test_itIsKept() throws {

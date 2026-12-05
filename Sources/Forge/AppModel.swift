@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import os
 import UniformTypeIdentifiers
@@ -6,7 +7,9 @@ import UniformTypeIdentifiers
 /// settings, and the processing coordinator. Injected via `.environmentObject`.
 @MainActor
 final class AppModel: ObservableObject {
-  @Published var presets: [RulePreset] = []
+  @Published var presets: [RulePreset] = [] {
+    didSet { hearNames(since: oldValue) }
+  }
   @Published var folders: [MonitoredFolder] = []
   @Published var history: [ProcessingHistory] = []
   @Published var settings: AppSettings
@@ -14,7 +17,9 @@ final class AppModel: ObservableObject {
   /// The questions files ask by their names, one at a time.
   let asks = AskCenter()
   /// What was done without being asked.
-  let results = ResultCenter()
+  let results: ResultCenter
+  /// The list of words, for a file whose name asked for it.
+  let help: HelpCenter
   private lazy var clipboard = ClipboardLighter(coordinator: coordinator)
   private let dragMenu = DragMenu()
   private let cuts = CutCenter()
@@ -24,6 +29,17 @@ final class AppModel: ObservableObject {
   private lazy var notchSign = NotchSign(signs)
   private let notchZone = NotchZone()
   private var inHand: Set<String> = []
+  /// Files kept in iCloud that are not here yet.
+  private let cloud: Cloud
+  /// What a file that is waited for is wanted for. A rename is heard and a
+  /// file that came is seen by different parts, and each has its turn.
+  private enum Wanted: Int, CaseIterable { case renamed, arrived, automatic }
+  /// What is to be done with each file waited for, when it has come.
+  private var awaited: [String: [Wanted: @MainActor () async -> Void]] = [:]
+  /// The waiting itself, one for each file, to be stopped with its folder.
+  private var waits: [String: Task<Void, Never>] = [:]
+  /// When a card last said a file was waited for: a folder of them is one card.
+  private var saidWaiting: ContinuousClock.Instant?
   private var watchedPlaces: [Automatic.Place: URL] = [:]
   private var automatic: [Automatic.Place: MonitoredFolderWatcher] = [:]
 
@@ -57,6 +73,8 @@ final class AppModel: ObservableObject {
   private var memories: [UUID: RenameMemory] = [:]
   private let turns = Turns()
   private let handRenames = HandRenames()
+  private let undoKey = UndoKey()
+  private var keyWatch: Set<AnyCancellable> = []
   /// What was put back, and from what: done again, it is meant.
   private var putBack: [UInt64: String] = [:]
 
@@ -73,11 +91,16 @@ final class AppModel: ObservableObject {
   /// - Parameter persistence: where presets, folders and history live. Tests
   ///   pass a scratch store; anything else writing to the real one is a bug
   ///   that shows up as junk presets in somebody's app.
-  init(persistence: PersistenceManager = .shared) {
+  /// - Parameter results: where the cards come up. Tests keep them off the
+  ///   screen of whoever is running them.
+  init(persistence: PersistenceManager = .shared, results: ResultCenter? = nil, help: HelpCenter? = nil, cloud: Cloud = .real) {
+    self.cloud = cloud
+    self.results = results ?? ResultCenter()
+    self.help = help ?? HelpCenter()
     let loaded = AppSettings.load()
     self.settings = loaded
     self.persistence = persistence
-    let coordinator = ProcessingCoordinator(settings: loaded, persistence: persistence)
+    let coordinator = ProcessingCoordinator(settings: loaded, persistence: persistence, cloud: cloud)
     self.coordinator = coordinator
     asks.preview = { file, preset, folder in try await coordinator.preview(file, with: preset, into: folder) }
     dragMenu.preview = asks.preview
@@ -86,13 +109,18 @@ final class AppModel: ObservableObject {
     running.heard = { [weak self] in self?.signs.hear($0) }
     let running = running
     Task { await running.listen(to: coordinator) }
+    self.help.presets = { [weak self] in self?.presets ?? [] }
+    self.help.choose = { [weak self] entry, file in self?.choose(entry, for: [file].compactMap { $0 }) ?? .copied }
+    self.results.open = { [weak self] in self?.showHistory() }
+    self.results.$next.assign(to: &$nextUndo)
   }
 
   /// Load persisted state on launch; seed default presets on first run.
   private var readying: Task<Void, Never>?
 
-  /// Asked for by the window and, with no window yet, by the lesson. Twice at
-  /// once, the presets it begins with were written twice.
+  /// Asked for by the window and, with no window yet, by the lesson and by
+  /// the menu bar's icon. Twice at once, the presets it begins with were
+  /// written twice.
   func bootstrap() async {
     if let readying { return await readying.value }
     let task = Task { await getReady() }
@@ -247,7 +275,7 @@ final class AppModel: ObservableObject {
 
   func addFolder(
     url: URL, presetID: UUID, mode: DestinationMode, destination: URL?,
-    includeSubfolders: Bool, onlyWhenRenamed: Bool = false
+    subfolders: MonitoredFolder.Subfolders, converts: MonitoredFolder.Converts = .everything
   ) {
     // Two watchers on one folder convert everything twice, and the second copy
     // arrives named "photo 2.jpeg" with nothing to say where it came from.
@@ -256,23 +284,24 @@ final class AppModel: ObservableObject {
       lastError = "“\(url.lastPathComponent)” is already being watched."
       return
     }
-    if let covering = folders.first(where: {
-      $0.includeSubfolders && path.hasPrefix($0.url.standardizedFileURL.path + "/")
-    }) {
+    let says = saysSomething
+    if let covering = folders.first(where: { $0.hears(in: url, says: says) }) {
       lastError = "“\(url.lastPathComponent)” is already inside “\(covering.displayName)”, "
         + "which watches its subfolders - everything in it would be converted twice."
       return
     }
 
-    let folder = MonitoredFolder(
+    var folder = MonitoredFolder(
       url: url,
       ruleId: presetID,
       destinationMode: mode,
       destinationURL: destination,
       isActive: true,
-      includeSubfolders: includeSubfolders,
-      onlyWhenRenamed: onlyWhenRenamed
+      subfolders: subfolders
     )
+    folder.converts = converts
+    // And the other way round: one that is watched already, inside this one.
+    guard !takesInAnother(folder) else { return }
     folders.append(folder)
     persistFolders()
     startWatcher(folder)
@@ -293,7 +322,7 @@ final class AppModel: ObservableObject {
             !folders.contains(where: { $0.url.standardizedFileURL.path == url.standardizedFileURL.path }) else { continue }
       addFolder(
         url: url, presetID: Self.noPreset, mode: Automatic.mode(for: settings),
-        destination: settings.createBackupBeforeOverwrite ? nil : url, includeSubfolders: false, onlyWhenRenamed: true
+        destination: settings.createBackupBeforeOverwrite ? nil : url, subfolders: .none, converts: .renamedOrPlaced
       )
     }
   }
@@ -308,10 +337,60 @@ final class AppModel: ObservableObject {
   /// A folder that does what names say and nothing of its own.
   nonisolated static let noPreset = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
 
-  func setOnlyWhenRenamed(_ folder: MonitoredFolder, _ on: Bool) {
+  /// Whether a folder's name says what it wants, by the presets there are now.
+  private var saysSomething: @Sendable (String) -> Bool {
+    let presets = presets
+    return { Arrival.says(folderNamed: $0, presets: presets) }
+  }
+
+  /// Another watched folder in what this one would take in: two watchers on
+  /// the same files, and everything converted twice. Said, where it is so.
+  private func takesInAnother(_ folder: MonitoredFolder) -> Bool {
+    let says = saysSomething
+    guard let inside = folders.first(where: { $0.id != folder.id && folder.hears(in: $0.url, says: says) }) else { return false }
+    lastError = "“\(inside.displayName)” is watched too, and is inside “\(folder.displayName)”: "
+      + "with those subfolders watched, everything in it would be converted twice."
+    return true
+  }
+
+  /// A watcher is told which names say something when it begins. A preset's
+  /// word made, changed or taken away since: the folders are watched again,
+  /// or `Trip_web` would go unheard until Forge was opened the next time.
+  private func hearNames(since before: [RulePreset]) {
+    guard Set(before.compactMap(\.triggerWord)) != Set(presets.compactMap(\.triggerWord)) else { return }
+    for folder in folders where folder.isActive && watchers[folder.id] != nil {
+      stopWatcher(folder)
+      startWatcher(folder)
+    }
+  }
+
+  /// Which subfolders are watched with it, changed while it is watched: for
+  /// any folder, the Desktop and Downloads among them.
+  func setSubfolders(_ folder: MonitoredFolder, _ mode: MonitoredFolder.Subfolders) {
+    change(folder) { $0.subfolders = mode }
+  }
+
+  /// When its files are converted. Asked of the folder as each file arrives,
+  /// so the next one goes by it: nothing has to begin again.
+  func setConverts(_ folder: MonitoredFolder, _ converts: MonitoredFolder.Converts) {
+    change(folder) { $0.converts = converts }
+  }
+
+  /// Either of the two, which can each bring the other with it: only what is
+  /// put into a named subfolder has the named ones watched.
+  private func change(_ folder: MonitoredFolder, _ edit: (inout MonitoredFolder) -> Void) {
     guard let index = folders.firstIndex(where: { $0.id == folder.id }) else { return }
-    folders[index].onlyWhenRenamed = on
+    var changed = folders[index]
+    edit(&changed)
+    guard changed != folders[index] else { return }
+    let watchesOthers = changed.subfolders != folders[index].subfolders
+    guard !watchesOthers || !takesInAnother(changed) else { return }
+    folders[index] = changed
     persistFolders()
+    // The watcher was told which subfolders when it began: begun again.
+    guard watchesOthers, changed.isActive else { return }
+    stopWatcher(changed)
+    startWatcher(changed)
   }
 
   func deleteFolders(at offsets: IndexSet) {
@@ -522,6 +601,42 @@ final class AppModel: ObservableObject {
 
   // MARK: - History
 
+  /// Where what an undo takes away goes. The Trash, but for tests: theirs is
+  /// somebody's.
+  var discard: (URL) throws -> Void = Undo.trash
+  /// The row that ⌘Z would put back next, for History and the menu bar to say.
+  @Published private(set) var nextUndo: UUID?
+
+  /// ⌘Z: the last thing done without being asked is put back, and at the next
+  /// press the one before it. Only what was done since Forge was opened.
+  @discardableResult
+  func undoLast() -> Bool { results.undoLast() }
+
+  /// From a card that was clicked.
+  func showHistory() {
+    // The editor covers the window, and is not left without being asked.
+    if presetEditor == nil { section = .history }
+    NSApp?.activate(ignoringOtherApps: true)
+    showWindow?()
+  }
+
+  /// The card for something done without being asked. Its button and ⌘Z put
+  /// it back the same way.
+  private func card(for entry: ProcessingHistory, before: Int64) -> ResultCard? {
+    guard let output = entry.outputURL else { return nil }
+    return ResultCard(
+      title: output.lastPathComponent, file: output, before: before, after: Self.size(of: output),
+      isSomethingElse: entry.isSomethingElse == true, entry: entry.id,
+      // Asked first: what is no longer there to put back is passed over by
+      // the key, and not complained about.
+      isPossible: { Undo.isPossible(for: entry) },
+      undo: { [weak self] in
+        guard let self else { return false }
+        return self.undo(entry, discard: self.discard)
+      }
+    )
+  }
+
   /// Put a past conversion back the way it was before it.
   @discardableResult
   func undo(_ entry: ProcessingHistory, discard: (URL) throws -> Void = Undo.trash) -> Bool {
@@ -534,6 +649,7 @@ final class AppModel: ObservableObject {
       report(error, doing: "undoing “\(entry.fileURL.lastPathComponent)”")
       return false
     }
+    results.wasUndone(entry: entry.id)
     Task { [weak self] in
       do { try await self?.persistence.markUndone(entry.id) } catch { self?.report(error, doing: "updating history") }
       await self?.refreshHistory()
@@ -565,6 +681,7 @@ final class AppModel: ObservableObject {
     // The coordinator holds its own copy, so it has to be told.
     let snapshot = settings
     Task { await coordinator.update(settings: snapshot) }
+    DockIcon.show(hidden: settings.hidesDockIcon)
     startAutomatic()
     startDragMenu()
   }
@@ -636,12 +753,34 @@ final class AppModel: ObservableObject {
 
   // MARK: - Without being asked
 
+  /// ⌘Z in the Finder is Forge's while a card that can be put back is up, and
+  /// the Finder's again as soon as it is not. Anywhere else it is never taken:
+  /// there it is somebody's typing.
+  private func followUndoKey(front: String? = NSWorkspace.shared.frontmostApplication?.bundleIdentifier) {
+    undoKey.hold(UndoKey.isWanted(cardUp: results.hasCardToUndo, front: front))
+  }
+
+  private func startUndoKey() {
+    guard keyWatch.isEmpty else { return }
+    undoKey.pressed = { [weak self] in self?.undoLast() }
+    // Told before it changes: looked at once it has.
+    results.objectWillChange.sink { [weak self] _ in Task { @MainActor in self?.followUndoKey() } }.store(in: &keyWatch)
+    NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)
+      .sink { [weak self] note in
+        // The one named in the notice: asked of the system, it can still be the app before.
+        let front = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
+        Task { @MainActor in self?.followUndoKey(front: front) }
+      }.store(in: &keyWatch)
+  }
+
   /// Start what is allowed and stop what is not.
   func startAutomatic() {
+    startUndoKey()
     if settings.lighterClipboard {
       clipboard.start { [weak self] made in
         self?.results.show(ResultCard(
           title: "Copied picture", file: made.file, before: made.before, after: made.after,
+          isPossible: { self?.clipboard.canUndo(made) ?? false },
           undo: { self?.clipboard.undo(made) ?? false },
           gone: { self?.clipboard.discard(made) }
         ))
@@ -682,11 +821,12 @@ final class AppModel: ObservableObject {
   /// Given another extension in the Finder. In a watched folder that is the
   /// folder's to hear.
   func renamedByHand(_ url: URL, before: String) async {
-    let isWatched = folders.contains { folder in
-      guard folder.isActive else { return false }
-      let parent = url.deletingLastPathComponent().standardizedFileURL.path, root = folder.url.standardizedFileURL.path
-      return parent == root || folder.includeSubfolders && parent.hasPrefix(root + "/")
-    }
+    let says = saysSomething
+    let isWatched = folders.contains { $0.isActive && $0.covers(url, says: says) }
+    // Given that name by Forge a moment ago: no rename by hand to be heard.
+    guard !wroteThis(url) else { return }
+    guard isHere(url, for: .renamed, again: { [weak self] in await self?.renamedByHand(url, before: before) }) else { return }
+    if !isWatched, NameTokens.asksHelp(url.lastPathComponent, before: before) { return showHelp(for: url, before: before) }
     guard let meaning = await Task.detached(operation: { Retype.meant(by: url, before: before) }).value else { return }
     let job: Retype
     switch meaning {
@@ -699,10 +839,8 @@ final class AppModel: ObservableObject {
     do {
       let entry = try await turns.take(of: settings.maxConcurrentNative) { [weak self] in try await self?.becomes(url, job) }
       await refreshHistory()
-      guard let entry, let output = entry.outputURL else { return }
-      results.show(ResultCard(title: output.lastPathComponent, file: output, before: before, after: Self.size(of: output), isSomethingElse: entry.isSomethingElse == true, undo: { [weak self] in
-        self?.undo(entry) ?? false
-      }))
+      guard let entry, let card = card(for: entry, before: before) else { return }
+      results.show(card)
     } catch is CancellationError {
       await refreshHistory()
     } catch {
@@ -728,6 +866,7 @@ final class AppModel: ObservableObject {
       NSSound.beep()
       results.show(ResultCard(
         title: "Kept as \(file.lastPathComponent).", file: file, before: 0, after: 0, note: job.whyNot,
+        isPossible: { FileManager.default.fileExists(atPath: file.path) && !FileManager.default.fileExists(atPath: url.path) },
         undo: { (try? FileManager.default.moveItem(at: file, to: url)) != nil }
       ))
     } catch {
@@ -752,12 +891,60 @@ final class AppModel: ObservableObject {
     return entry
   }
 
+  /// Whether a file is on this Mac. One kept in iCloud that is not is asked
+  /// for and left exactly as it is, name and all; a card says it is waited
+  /// for, and it is taken up again when it has come.
+  private func isHere(_ url: URL, for wanted: Wanted, again: @escaping @MainActor () async -> Void) -> Bool {
+    guard cloud.isAway(url) else { return true }
+    let path = url.standardizedFileURL.path
+    // Each thing it is wanted for once, however often it is told of.
+    awaited[path, default: [:]][wanted] = again
+    guard waits[path] == nil else { return false }
+    // ponytail: a look a second for each file waited for. One look for all
+    // of them if a folder of thousands is ever felt.
+    waits[path] = Task { [cloud] in
+      let came = await cloud.whenHere(url) { [weak self] line in await self?.sayWaitedFor(url, line) }
+      let turns = awaited.removeValue(forKey: path) ?? [:]
+      waits[path] = nil
+      guard came else { return }
+      for wanted in Wanted.allCases { await turns[wanted]?() }
+    }
+    return false
+  }
+
+  /// A folder of files that are away is one card, with how many more there
+  /// are: said again only after as long as a file is asked for again.
+  private func sayWaitedFor(_ url: URL, _ line: String) {
+    let now = ContinuousClock.now
+    if let saidWaiting, now - saidWaiting < cloud.retry { return }
+    saidWaiting = now
+    let others = waits.count - 1
+    results.show(unanswered(url, lines: others > 0 ? [line, Cloud.more(others)] : [line]))
+  }
+
+  /// A folder that is no longer watched no longer waits for what is in it.
+  private func stopWaiting(under root: URL) {
+    let root = root.standardizedFileURL.path + "/"
+    for (path, wait) in waits where path.hasPrefix(root) {
+      wait.cancel()
+      waits[path] = nil
+      awaited[path] = nil
+    }
+  }
+
   private func takeAutomatically(_ url: URL, in place: Automatic.Place) async {
+    guard isHere(url, for: .automatic, again: { [weak self] in await self?.takeAutomatically(url, in: place) }) else { return }
     let path = url.standardizedFileURL.path
     guard inHand.insert(path).inserted else { return }
     defer { inHand.remove(path) }
     guard !wroteThis(url), !isSpokenFor(url), let file = try? ProcessableFile(url: url),
           let preset = await Automatic.preset(for: file, in: place, settings: settings) else { return }
+    await convertWhereItIs(file, with: preset)
+  }
+
+  /// Where it is, with a card that puts it back.
+  private func convertWhereItIs(_ file: ProcessableFile, with preset: RulePreset) async {
+    let url = file.url
     // The same answer about backups here and there, or an original could be
     // replaced by somebody who thinks it is kept.
     let snapshot = settings
@@ -768,11 +955,8 @@ final class AppModel: ObservableObject {
       ) { _ in }
       entry.outputs.forEach(remember)
       await refreshHistory()
-      guard let output = entry.outputURL else { return }
-      let after = ((try? FileManager.default.attributesOfItem(atPath: output.path))?[.size] as? Int64) ?? 0
-      results.show(ResultCard(title: output.lastPathComponent, file: output, before: file.fileSize, after: after, isSomethingElse: entry.isSomethingElse == true, undo: { [weak self] in
-        self?.undo(entry) ?? false
-      }))
+      guard let card = card(for: entry, before: file.fileSize) else { return }
+      results.show(card)
     } catch ProcessingError.leftAlone {
       await refreshHistory()
     } catch is CancellationError {
@@ -784,14 +968,13 @@ final class AppModel: ObservableObject {
   }
 
   /// A folder somebody set up, or a word in the name, says what happens to it.
-  private func isSpokenFor(_ url: URL) -> Bool {
-    let parent = url.deletingLastPathComponent().standardizedFileURL.path
+  func isSpokenFor(_ url: URL) -> Bool {
+    let says = saysSomething
     return folders.contains { folder in
-      let path = folder.url.standardizedFileURL.path
-      guard folder.isActive, path == parent || (folder.includeSubfolders && parent.hasPrefix(path == "/" ? path : path + "/")) else { return false }
+      guard folder.isActive, folder.covers(url, says: says) else { return false }
       return Arrival.of(
         url, folderPreset: presets.first { $0.id == folder.ruleId }, presets: presets, onlyWhenRenamed: folder.onlyWhenRenamed,
-        in: PathWords(file: url, root: folder.url)
+        namesAsk: folder.namesAsk, namedSubfoldersAsk: folder.namedSubfoldersAsk, in: PathWords(file: url, root: folder.url)
       ) != .leave
     }
   }
@@ -804,12 +987,16 @@ final class AppModel: ObservableObject {
     let memory = RenameMemory()
     watchers[folder.id] = watcher
     memories[folder.id] = memory
+    // The names that say something are the ones there are presets for now:
+    // when a preset's word changes, watching begins again (`hearNames`).
+    let says = saysSomething
     watcher.start(
       folder: folder,
       onGone: { [weak self] in Task { @MainActor in self?.stoppedWatching(folder) } },
       takesWhole: Arrival.wholeFolders(presets: presets, memory: memory),
+      says: says,
       begun: { [weak self] error in
-        guard let error else { return memory.remember(folder.url, subfolders: folder.includeSubfolders) }
+        guard let error else { return memory.remember(folder, says: says) }
         Task { @MainActor in
           guard let self, self.watchers[folder.id] === watcher else { return }
           self.couldNotWatch(folder, error)
@@ -844,17 +1031,84 @@ final class AppModel: ObservableObject {
     watchers[folder.id]?.stop()
     watchers[folder.id] = nil
     memories[folder.id] = nil
+    stopWaiting(under: folder.url)
   }
 
   private func processIncoming(_ url: URL, folder: MonitoredFolder) async {
     if FolderPlan.isFolder(url) { return await processIncomingFolder(url, folder: folder) }
+    // Before anything is read of it or remembered about it: what it was
+    // called before is asked once, and is for the time it is here.
+    guard isHere(url, for: .arrived, again: { [weak self] in await self?.processIncoming(url, folder: folder) }) else { return }
     // Known from now on even where Forge wrote it: it may be renamed next.
     let before = memories[folder.id]?.nameBefore(url)
+    if let before, NameTokens.asksHelp(url.lastPathComponent, before: before) { return showHelp(for: url, before: before, in: folder) }
     if let before, let job = await Task.detached(operation: { Retype.wanted(of: url, before: before) }).value {
       return await retype(url, job, in: folder)
     }
-    let renamed = before != nil
     guard !wroteThis(url) else { return }
+    await arrive(url, said: before == nil ? nil : await said(by: url.lastPathComponent, before: before), before: before, in: folder)
+  }
+
+  /// `_help` typed onto a name: the file has the name it had, and the words
+  /// for that kind of file are shown. Nothing is done to it.
+  private func showHelp(for url: URL, before: String, in folder: MonitoredFolder? = nil) {
+    let place = url.deletingLastPathComponent().appendingPathComponent(before)
+    // Never over a file that is called that already: then it keeps the name
+    // it was given, and is helped all the same.
+    guard !FileManager.default.fileExists(atPath: place.path), (try? FileManager.default.moveItem(at: url, to: place)) != nil else {
+      return help.show(for: url)
+    }
+    // Called that by Forge: not a file that came, nor one somebody renamed.
+    remember(place)
+    if let folder { memories[folder.id]?.know(place) }
+    help.show(for: place)
+  }
+
+  /// Where a word goes when it is copied. Tests keep it off the clipboard of
+  /// whoever is running them.
+  var copyWord: (WordEntry) -> Void = { _ = WordList.copy($0) }
+
+  /// A click on a word in the list: done to those of the files it can be
+  /// done to, and copied where there is none.
+  func choose(_ entry: WordEntry, for files: [URL]) -> WordList.Outcome {
+    let able = files.filter { url in
+      // The Finder selects folders and disks too.
+      (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+        && Vocabulary.preset(doing: entry, to: UTType(filenameExtension: url.pathExtension), presets: presets) != nil
+    }
+    guard !able.isEmpty else {
+      copyWord(entry)
+      return .copied
+    }
+    Task { for url in able { await apply(entry, to: url) } }
+    return .done
+  }
+
+  /// A word from the list, done to a file where it is: what typing it onto
+  /// the name would have done.
+  func apply(_ entry: WordEntry, to url: URL) async {
+    // One thing at a time to one file: clicked twice in a hurry it is done
+    // once, and what watches the place it is in leaves it alone meanwhile.
+    let path = url.standardizedFileURL.path
+    guard inHand.insert(path).inserted else { return }
+    defer { inHand.remove(path) }
+    guard let file = try? ProcessableFile(url: url),
+          let preset = Vocabulary.preset(doing: entry, to: file.fileType, presets: presets) else { return }
+    remember(url)
+    await convertWhereItIs(file, with: preset)
+  }
+
+  /// What a name just typed says, word by word. Off the main thread: finding
+  /// the word a slip was meant to be is done by trying hundreds.
+  private func said(by name: String, before: String?) async -> NameReport {
+    let presets = presets
+    return await Task.detached { NameReport(name, before: before, presets: presets) }.value
+  }
+
+  /// What is done about a file that has turned up in a watched folder, or
+  /// been renamed there.
+  /// - Parameter said: what was typed, where it has just been renamed.
+  private func arrive(_ url: URL, said: NameReport?, before: String?, in folder: MonitoredFolder) async {
     // Asked of the folder as it is now: the watcher was handed a copy, and the
     // settings may have changed since.
     guard let folder = folders.first(where: { $0.id == folder.id }), folder.isActive else { return }
@@ -863,17 +1117,32 @@ final class AppModel: ObservableObject {
       folderPreset: presets.first { $0.id == folder.ruleId },
       presets: presets,
       onlyWhenRenamed: folder.onlyWhenRenamed,
-      renamed: renamed,
+      renamed: before != nil,
+      said: said,
+      namesAsk: folder.namesAsk,
+      namedSubfoldersAsk: folder.namedSubfoldersAsk,
       // The watched folder and the ones inside it say what a dropped one would.
       in: PathWords(file: url, root: folder.url)
     )
+    switch arrival {
+    case .meant(let said): return await ask(about: url, said, before: before, in: folder)
+    case .notUnderstood(let said):
+      var card = unanswered(url, lines: said.lines)
+      card.words = said.notes
+      return results.show(card)
+    case .run(let preset):
+      // A density its DPI cannot give: left as it is, and it is said what
+      // to write instead.
+      if let why = await Self.densityRefused(url, by: preset) { return results.show(unanswered(url, lines: [why])) }
+    case .leave, .ask: break
+    }
     guard arrival != .leave, let file = try? ProcessableFile(url: url) else {
       return // nothing asked for, or not something Forge converts
     }
 
     let preset: RulePreset
     switch arrival {
-    case .leave: return
+    case .leave, .meant, .notUnderstood: return
     case .run(let chosen): preset = chosen
     case .ask(let request):
       asks.ask(request, from: folder.id, about: file) { [weak self] file, preset in
@@ -903,12 +1172,87 @@ final class AppModel: ObservableObject {
     await refreshHistory()
   }
 
+  /// Why the density a name or a preset asks for is not one this picture
+  /// can be brought to. Nil where it can, or where none is asked.
+  nonisolated static func densityRefused(_ url: URL, by preset: RulePreset) async -> String? {
+    // Asked of pictures: for a film in a folder that says `_1x` the word is
+    // passed over, as any word for another kind of file is.
+    guard UTType(filenameExtension: url.pathExtension).map(Tool.density(1).suits) ?? false else { return nil }
+    for case .density(let times) in preset.inherited.tools + preset.actions.tools {
+      do { _ = try Density.factor(dpi: ImageProcessor.dpi(of: url), to: times) } catch { return error.localizedDescription }
+    }
+    return nil
+  }
+
+  /// A card about a file nothing was done to: what it says, and no Undo.
+  private func unanswered(_ url: URL, lines: [String], choices: [ResultCard.Choice] = []) -> ResultCard {
+    ResultCard(title: url.lastPathComponent, file: url, before: 0, after: 0, lines: lines, choices: choices, hasUndo: false, undo: { false })
+  }
+
+  /// A word typed with a slip in it. A long one that could only be one thing
+  /// is put right and said; anything else is asked about, and nothing is done
+  /// until it is answered.
+  private func ask(about url: URL, _ said: NameReport, before: String?, in folder: MonitoredFolder) async {
+    guard let question = said.question else { return }
+    // The question waits, and the file may not: it is answered about this
+    // one, and not about whatever is called that by then.
+    let file = Self.number(of: url)
+    if said.corrected != nil, let meant = question.meant.first {
+      return await reword(url, file, question.word, as: meant, said, before: before, in: folder)
+    }
+    let uses = question.meant.map { meant in
+      ResultCard.Choice(title: "Use \(WordMark.word(meant))") { [weak self] in
+        Task { await self?.reword(url, file, question.word, as: meant, said, before: before, in: folder) }
+      }
+    }
+    let leaves = ResultCard.Choice(title: "Leave it") { [weak self] in
+      // Meant as it was written. What else the name says is done; that
+      // nobody knows the word has been said, and twice is once too many.
+      let left = said.leavingSlips
+      guard !left.saysNothing, let self, isStill(url, file, in: folder) else { return }
+      Task { await self.arrive(url, said: left, before: before, in: folder) }
+    }
+    results.show(unanswered(url, lines: [question.line], choices: uses + [leaves]))
+  }
+
+  /// The file is given the name with the word put right, and what that name
+  /// says is done.
+  private func reword(_ url: URL, _ file: UInt64?, _ word: String, as meant: String, _ said: NameReport, before: String?, in folder: MonitoredFolder) async {
+    guard isStill(url, file, in: folder) else { return }
+    let place = url.deletingLastPathComponent().appendingPathComponent(said.name(putting: meant, for: word))
+    do {
+      // Never over a file that is called that already.
+      guard !FileManager.default.fileExists(atPath: place.path) else { throw CocoaError(.fileWriteFileExists) }
+      try FileManager.default.moveItem(at: url, to: place)
+    } catch {
+      return report(error, doing: "renaming “\(url.lastPathComponent)”")
+    }
+    // Called that by Forge: the watcher is not to take it for a file that
+    // came, or for one somebody renamed.
+    remember(place)
+    memories[folder.id]?.know(place)
+    let now = await self.said(by: place.lastPathComponent, before: before).reading(word, as: meant)
+    await arrive(place, said: now, before: before, in: folder)
+  }
+
+  /// Whether the file that was asked about is still there under that name,
+  /// in a folder that is still watched.
+  private func isStill(_ url: URL, _ file: UInt64?, in folder: MonitoredFolder) -> Bool {
+    guard folders.contains(where: { $0.id == folder.id && $0.isActive }), let file else { return false }
+    return Self.number(of: url) == file
+  }
+
+  /// What a file is on its disk, whatever it is called.
+  private static func number(of url: URL) -> UInt64? {
+    ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.systemFileNumber] as? NSNumber)?.uint64Value
+  }
+
   /// A folder given words in a watched folder: converted whole, the way one
   /// dropped on Forge is, without asking, the way a file renamed there is.
   private func processIncomingFolder(_ url: URL, folder: MonitoredFolder) async {
     let renamed = memories[folder.id]?.nameBefore(url) != nil
     guard !wroteThis(url), let folder = folders.first(where: { $0.id == folder.id }), folder.isActive,
-          Arrival.takesWhole(url, presets: presets, onlyWhenRenamed: folder.onlyWhenRenamed, renamed: renamed) else { return }
+          Arrival.takesWhole(url, presets: presets, onlyWhenRenamed: folder.onlyWhenRenamed, renamed: renamed, namesAsk: folder.namesAsk) else { return }
     let preset = presets.first { $0.id == folder.ruleId }
     // Into the folder's destination, or beside it where the folder has none.
     let into = preset == nil || folder.destinationMode == .overwrite ? nil : folder.destinationURL
@@ -961,6 +1305,16 @@ final class AppModel: ObservableObject {
     // Known by its name at once: renamed in the second the watcher takes to
     // come by, it was a file nobody had seen, and its word meant nothing.
     memories[folder.id].map { memory in entry.outputs.forEach(memory.know) }
+    if var card = card(for: entry, before: file.fileSize) {
+      // Asked for by its name, it is answered where the eye is. A folder that
+      // converts whatever arrives says nothing for each file, and a question
+      // has its own panel: both are put back by the key all the same.
+      let said = preset.said ?? NameReport(file.fileName)
+      let wasNamed = !preset.isAnswered && (preset.isTriggered(by: file.url) || !said.notes.isEmpty)
+      card.lines = said.lines
+      card.words = said.notes
+      wasNamed ? results.show(card) : results.remember(card)
+    }
     Task { await refreshHistory() }
     return entry.outputs
   }

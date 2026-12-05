@@ -8,6 +8,9 @@ struct ForgeApp: App {
   @StateObject private var batch = BatchViewModel()
   /// Asked once: the lesson says it has been seen as soon as it opens.
   private let isFirst = Lesson.isNew
+  /// Taken out of the Dock, Forge is wanted in the menu bar and quiet: it
+  /// begins with no window, and the hammer opens one. Asked once, at launch.
+  private let beginsInTheMenuBar = AppSettings.load().hidesDockIcon
 
   var body: some Scene {
     Window("Forge", id: MenuBarView.windowID) {
@@ -21,7 +24,7 @@ struct ForgeApp: App {
     // is. Left to itself SwiftUI opens the scene again for each: the window
     // faded out and came back.
     .handlesExternalEvents(matching: [])
-    .waits(isFirst)
+    .waits(isFirst || beginsInTheMenuBar)
     .commands {
       SidebarCommands()
       ForgeCommands(model: model, batch: batch)
@@ -47,7 +50,8 @@ struct ForgeApp: App {
 
 private extension Scene {
   /// The first time there is one small thing to look at, and the window comes
-  /// after it. Before macOS 15 a scene cannot be told to wait: both are there.
+  /// after it; and with the Dock icon hidden it comes when it is asked for.
+  /// Before macOS 15 a scene cannot be told to wait: the window is there.
   func waits(_ isWaiting: Bool) -> some Scene {
     if #available(macOS 15, *) {
       return defaultLaunchBehavior(isWaiting ? .suppressed : .automatic)
@@ -75,7 +79,18 @@ private struct MenuBarLabel: View {
         delegate.inbox.deliver = { model.open($0) }
         delegate.service.cut = { model.cut($0) }
         delegate.becameActive = { model.startAutomatic() }
+        delegate.dockAgain = {
+          guard model.settings.hidesDockIcon else { return }
+          DockIcon.show(hidden: true)
+          // Asked at once, macOS does not hear it while the icon is still
+          // going, and the window came up behind whatever was in front.
+          DispatchQueue.main.asyncAfter(deadline: .now() + DockIcon.settles) { NSApp.activate(ignoringOtherApps: true) }
+        }
+        delegate.reopened = { openWindow(id: MenuBarView.windowID) }
         if Lesson.isNew { Lesson.shared.open(model) }
+        // Begun with no window, nobody else asks: the folders went unwatched
+        // and the names unheard until the window was opened.
+        Task { await model.bootstrap() }
       }
   }
 }
@@ -91,12 +106,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   func applicationWillTerminate(_ notification: Notification) { ClipboardLighter.leaveNothing() }
 
   func applicationWillFinishLaunching(_ notification: Notification) {
+    // Before there is a window, so that an icon that is hidden is not seen
+    // to go. macOS still shows it for the moment the launch takes.
+    DockIcon.show(hidden: AppSettings.load().hidesDockIcon)
     // What pandoc writes is asked once, by running it. Asked here, in the
     // background, it is known before any window wants it.
     ExternalBridge.warmUp()
     PDFLock.ask = { await PasswordPrompt.ask($0) }
     service.convert = { [inbox] in inbox.receive($0) }
     NSApplication.shared.servicesProvider = service
+  }
+
+  /// Opened again while it runs, from the Finder, Spotlight or the Dock, with
+  /// no window up. Nothing came of it. With the Dock icon hidden, and the
+  /// hammer behind the notch of a full menu bar, it is the one way left in.
+  var reopened: () -> Void = {}
+  /// Opened again, macOS makes an app without a Dock icon one with it, and
+  /// the icon was back with the setting still on. What was chosen is said
+  /// again, before the window comes.
+  var dockAgain: () -> Void = {}
+  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+    dockAgain()
+    if !hasVisibleWindows { reopened() }
+    return true
   }
 
   var becameActive: () -> Void = {}
@@ -146,6 +178,12 @@ struct ForgeCommands: Commands {
       Button("Cut…") { cut() }
         .keyboardShortcut("t")
     }
+    CommandGroup(replacing: .undoRedo) {
+      Button("Undo") { undo() }
+        .keyboardShortcut("z")
+      Button("Redo") { NSApp.sendAction(Selector(("redo:")), to: nil, from: nil) }
+        .keyboardShortcut("z", modifiers: [.command, .shift])
+    }
     // The default item put up "Help isn't available for Forge."
     CommandGroup(replacing: .help) {
       Button("Try Forge") { Lesson.shared.open(model) }
@@ -160,6 +198,19 @@ struct ForgeCommands: Commands {
           // files it was opened with away.
           .disabled(model.presetEditor != nil)
       }
+    }
+  }
+
+  /// A field being typed in has the field editor in front of it, which is text.
+  static func isWritingText(_ responder: NSResponder?) -> Bool { responder is NSText }
+
+  /// ⌘Z is the text's while text is being written, and the last conversion's
+  /// otherwise.
+  private func undo() {
+    if Self.isWritingText(NSApp.keyWindow?.firstResponder) {
+      NSApp.sendAction(Selector(("undo:")), to: nil, from: nil)
+    } else {
+      model.undoLast()
     }
   }
 

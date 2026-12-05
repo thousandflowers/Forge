@@ -29,9 +29,15 @@ struct FolderPlan: Sendable {
     let kind: Noun
     /// What is done to it, as it is written: `web`, `_privacy`.
     let words: [String]
+
+    /// The size it was asked to come out under, where it was asked one.
+    var ceiling: Int?
   }
 
   static let copied = "copied unchanged"
+  /// A size was asked for, the file could not be given it, and what is in
+  /// the folder is the file as it was: heavier than the folder's name says.
+  static let overSize = "over the size asked for, copied unchanged"
 
   let root: URL
   /// `name (Forge)`, beside the folder dropped.
@@ -89,9 +95,12 @@ struct FolderPlan: Sendable {
     guard let file, case .run(let preset) = arrival else { return Item(source: url, folder: folder, action: .copy, kind: kind, words: []) }
     var own = NameTokens.read(file.fileName)
     if !preset.readsTools { own.tools = [] }
-    let said = NameTokens.Read.resolving([preset.inherited, own]).words
+    let read = NameTokens.Read.resolving([preset.inherited, own])
+    let said = read.words
     let named = preset.name == Arrival.fromItsName ? [] : [preset.triggerWord ?? preset.name]
-    return Item(source: url, folder: folder, action: .convert(preset), kind: kind, words: named + said)
+    // Asked by a word along the way, or by the preset itself.
+    let ceiling = read.ceiling ?? ImageProcessor.sizeCeiling(from: preset.actions)
+    return Item(source: url, folder: folder, action: .convert(preset), kind: kind, words: named + said, ceiling: ceiling)
   }
 
   /// "47 files: 32 images → _800px + _privacy · 12 videos → _privacy · 3 documents copied unchanged"
@@ -128,8 +137,25 @@ struct FolderPlan: Sendable {
   struct Outcome: Sendable {
     var lines: [(item: Item, outcome: String?)] = []
     var converted: Int { lines.filter { $0.outcome == nil }.count }
-    var failed: Int { lines.filter { $0.outcome == "failed" || $0.outcome == "could not be copied" }.count }
+    var failed: Int { lines.filter { $0.outcome == "failed" || $0.outcome == "could not be copied" || $0.outcome == FolderPlan.overSize }.count }
     var summary: String { FolderPlan.summary(of: lines) }
+    /// Why, for each file a size was asked of and not kept.
+    var reasons: [String] = []
+    /// The summary, and under it the reasons.
+    var said: String { ([summary] + reasons).joined(separator: "\n") }
+
+    /// What the sheet says when it is done: what is missing, what is there
+    /// and heavier than was asked, and where the rest is.
+    func done(into folder: String) -> String {
+      let over = lines.filter { $0.outcome == FolderPlan.overSize }.count
+      let missing = failed - over
+      return [
+        missing > 0 ? "\(missing) could not be written." : nil,
+        over == 1 ? "1 file is over the size asked for and was copied as it is." : nil,
+        over > 1 ? "\(over) files are over the size asked for and were copied as they are." : nil,
+        missing > 0 ? "The rest is in \(folder)." : "Everything is in \(folder), beside the original.",
+      ].compactMap { $0 }.joined(separator: " ")
+    }
   }
 
   /// Convert and copy everything planned.
@@ -150,25 +176,40 @@ struct FolderPlan: Sendable {
     }
     let finished = Finished()
     _ = await Batch.run(jobs, mode: .copyTo, limit: limit, coordinator: coordinator, shouldContinue: shouldContinue) { event in
-      if case .finished(let id, let status, _, _, _) = event { finished.add(id, status) }
+      if case .finished(let id, let status, _, _, let error) = event { finished.add(id, status, error) }
       onEvent(event)
     }
 
     let results = finished.all
     var outcome = Outcome()
     for (index, item) in items.enumerated() {
-      guard let id = jobOf[index], let status = results[id] else {
+      guard let id = jobOf[index], let (status, error) = results[id] else {
         outcome.lines.append((item, copy(item) ? Self.copied : "could not be copied"))
         continue
       }
       switch status {
       case .completed: outcome.lines.append((item, nil))
       case .cancelled, .pending, .processing: outcome.lines.append((item, "stopped"))
-      case .failed, .skipped: outcome.lines.append((item, copy(item) ? Self.copied : "failed"))
+      case .failed, .skipped:
+        guard copy(item) else {
+          outcome.lines.append((item, "failed"))
+          continue
+        }
+        // A size is a promise about what comes out, whatever stood in the
+        // way of it: the copy is weighed, and one over the size is said.
+        // One left alone was not asked to be that small: only to be lighter.
+        if status == .failed, let ceiling = item.ceiling, Self.bytes(of: item.source) > ceiling {
+          outcome.lines.append((item, Self.overSize))
+          if let error { outcome.reasons.append(error) }
+        } else {
+          outcome.lines.append((item, Self.copied))
+        }
       }
     }
     return outcome
   }
+
+  private static func bytes(of url: URL) -> Int { (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0 }
 
   /// Copied beside what was made, never over anything: a name taken is `name 2`.
   private func copy(_ item: Item) -> Bool {
@@ -185,9 +226,9 @@ struct FolderPlan: Sendable {
   /// What the conversions said, gathered from wherever they finish.
   private final class Finished: @unchecked Sendable {
     private let lock = NSLock()
-    private var results: [UUID: ProcessingStatus] = [:]
-    func add(_ id: UUID, _ status: ProcessingStatus) { lock.withLock { results[id] = status } }
-    var all: [UUID: ProcessingStatus] { lock.withLock { results } }
+    private var results: [UUID: (ProcessingStatus, String?)] = [:]
+    func add(_ id: UUID, _ status: ProcessingStatus, _ error: String?) { lock.withLock { results[id] = (status, error) } }
+    var all: [UUID: (ProcessingStatus, String?)] { lock.withLock { results } }
   }
 }
 

@@ -19,12 +19,12 @@ struct Convert: AsyncParsableCommand {
           forge convert thesis.pdf --do pages2-5 --out ./out
           forge convert scan.pdf --to txt --ocr-language it-IT --out ./text
           forge convert *.png --to jpeg --overwrite
-          forge convert delivery_10MB_privacy --dry-run
+          forge convert delivery_max10MB_privacy --dry-run
           forge convert shoot --preset "Web JPEG" --out ~/Desktop
 
         A folder is converted whole, into "name (Forge)" beside it (or under
         --out), laid out the same. The words in the names of the folders
-        inside it are read like a file's own: delivery_10MB_privacy makes
+        inside it are read like a file's own: delivery_max10MB_privacy makes
         every picture in it lighter than ten megabytes and takes the
         metadata out of every file that has any. Files nothing is asked of
         are copied as they are. A folder is never converted in place.
@@ -72,7 +72,10 @@ struct Convert: AsyncParsableCommand {
     }
 
     /// Each folder whole, through the plan the app uses.
-    func convert(folders: [String], saved: [RulePreset]) async throws -> Int {
+    /// - Parameter persistence: where what was done is written down. Said, and
+    ///   not assumed: a test of this wrote a line into the History of whoever
+    ///   ran the tests, every time.
+    func convert(folders: [String], saved: [RulePreset], persistence: PersistenceManager = .shared) async throws -> Int {
       guard !destination.overwrite, !destination.move else {
         throw ValidationError("A folder is never converted in place: what comes out goes into “name (Forge)” beside it, or under --out. Leave out --overwrite and --move.")
       }
@@ -92,11 +95,11 @@ struct Convert: AsyncParsableCommand {
           continue
         }
         if let into { try FileManager.default.createDirectory(at: into, withIntermediateDirectories: true) }
-        let outcome = await plan.run(coordinator: ProcessingCoordinator(settings: settings), limit: settings.maxConcurrentNative,
+        let outcome = await plan.run(coordinator: ProcessingCoordinator(settings: settings, persistence: persistence), limit: settings.maxConcurrentNative,
                                      presetId: recipe.preset == nil ? nil : base?.id)
         // stdout is what was made, as it is for files.
         print(plan.output.path)
-        if !quiet { Self.complain(outcome.summary) }
+        if !quiet { Self.complain(outcome.said) }
         failed += outcome.failed
       }
       return failed
@@ -353,6 +356,8 @@ extension ForgeCommand {
 
 // MARK: - watch
 
+extension MonitoredFolder.Subfolders: ExpressibleByArgument {}
+
 extension ForgeCommand {
   @available(macOS 13, *)
 struct Watch: AsyncParsableCommand {
@@ -373,11 +378,26 @@ struct Watch: AsyncParsableCommand {
     @OptionGroup var recipe: RecipeOptions
     @OptionGroup var destination: DestinationOptions
 
-    @Flag(help: "Also watch subfolders.")
+    @Option(help: "Which subfolders are watched too: none, named (the ones whose names say what they want, like Trip_800px), or all.")
+    var subfolders: MonitoredFolder.Subfolders?
+
+    @Flag(help: "Also watch subfolders: the same as --subfolders all.")
     var recursive = false
 
-    @Flag(help: "Leave every file alone but the ones whose names say what they want: photo_2MB.heic, photo_privacy.heic, or a preset's own word.")
+    @Flag(help: "Leave every file alone but the ones whose names say what they want: photo_max2MB.heic, photo_privacy.heic, or a preset's own word.")
     var onlyRenamed = false
+
+    var subfolderMode: MonitoredFolder.Subfolders { subfolders ?? (recursive ? .all : .none) }
+
+    /// With `--only-renamed`: every subfolder watched wanted a rename
+    /// everywhere, and still does; with the named ones, their names ask.
+    var namedSubfoldersAsk: Bool { subfolderMode.namesAskedBefore }
+
+    func validate() throws {
+      if recursive, let subfolders, subfolders != .all {
+        throw ValidationError("--recursive watches every subfolder and --subfolders \(subfolders.rawValue) does not: say one of them.")
+      }
+    }
 
     func run() async throws {
       let watched = URL(fileURLWithPath: folder)
@@ -407,7 +427,8 @@ struct Watch: AsyncParsableCommand {
         destination: outputURL,
         settings: destination.settings,
         others: saved,
-        onlyWhenRenamed: onlyRenamed
+        onlyWhenRenamed: onlyRenamed,
+        namedSubfoldersAsk: namedSubfoldersAsk
       )
       try await runner.run(
         folder: MonitoredFolder(
@@ -415,7 +436,7 @@ struct Watch: AsyncParsableCommand {
           ruleId: preset.id,
           destinationMode: mode,
           destinationURL: outputURL,
-          includeSubfolders: recursive
+          subfolders: subfolderMode
         )
       )
     }

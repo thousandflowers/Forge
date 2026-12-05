@@ -116,6 +116,10 @@ enum PrivacyFilter {
     kCGImagePropertyTIFFDocumentName as String,
   ]
 
+  /// How the block a maker keeps its own notes in is called: `{MakerApple}`,
+  /// `{MakerCanon}`. The maker is in the name.
+  private static let makersOwn = "{Maker"
+
   /// The properties to write, given the ones that were read.
   static func filter(
     _ properties: [CFString: Any],
@@ -139,7 +143,7 @@ enum PrivacyFilter {
       // A maker note is whatever the camera felt like writing, under a key
       // named after the camera. Listing the cameras would be a list nobody can
       // finish; the shape of the key is the rule.
-      if name.hasPrefix("{Maker") { continue }
+      if name.hasPrefix(makersOwn) { continue }
 
       if name == kCGImagePropertyExifDictionary as String {
         kept[key] = strip(identifyingExif, from: value)
@@ -151,6 +155,170 @@ enum PrivacyFilter {
         kept[key] = value
       }
     }
+    // And whatever one of the words takes, all of it takes: a serial
+    // number in a block no list here names, as a DNG's is.
+    // Of all of it, that is: asked only about the place, only the place goes.
+    return policy == .stripAll ? filter(kept, without: Set(Tool.Without.allCases)) : kept
+  }
+
+  // MARK: - One thing at a time
+
+  /// What each word takes, block by block: `_nodate` the dates and nothing
+  /// else, wherever a date is written.
+  ///
+  /// The place has no line here because it is a block of its own, and the
+  /// serial numbers have a rule beside their list: see `filter(_:without:)`.
+  private static let taken: [Tool.Without: [String: Set<String>]] = [
+    // What the camera is called. Its serial numbers are another word's, and
+    // how long and how fast its lens is are numbers, and no name.
+    .camera: [
+      kCGImagePropertyTIFFDictionary as String: [
+        kCGImagePropertyTIFFMake as String,
+        kCGImagePropertyTIFFModel as String,
+        // Where a phone says what it is a second time: "iPhone 15 Pro".
+        kCGImagePropertyTIFFHostComputer as String,
+      ],
+      kCGImagePropertyExifDictionary as String: [kCGImagePropertyExifMakerNote as String],
+      kCGImagePropertyExifAuxDictionary as String: [kCGImagePropertyExifAuxLensID as String],
+    ],
+    .date: [
+      kCGImagePropertyExifDictionary as String: [
+        kCGImagePropertyExifDateTimeOriginal as String,
+        kCGImagePropertyExifDateTimeDigitized as String,
+        kCGImagePropertyExifSubsecTime as String,
+        kCGImagePropertyExifSubsecTimeOriginal as String,
+        kCGImagePropertyExifSubsecTimeDigitized as String,
+      ],
+      kCGImagePropertyTIFFDictionary as String: [kCGImagePropertyTIFFDateTime as String],
+      // The satellites' clock: the day and the second the position was read.
+      kCGImagePropertyGPSDictionary as String: [
+        kCGImagePropertyGPSDateStamp as String,
+        kCGImagePropertyGPSTimeStamp as String,
+      ],
+      kCGImagePropertyIPTCDictionary as String: [
+        kCGImagePropertyIPTCDateCreated as String,
+        kCGImagePropertyIPTCTimeCreated as String,
+        kCGImagePropertyIPTCDigitalCreationDate as String,
+        kCGImagePropertyIPTCDigitalCreationTime as String,
+        kCGImagePropertyIPTCReleaseDate as String,
+        kCGImagePropertyIPTCReleaseTime as String,
+        kCGImagePropertyIPTCExpirationDate as String,
+        kCGImagePropertyIPTCExpirationTime as String,
+      ],
+      kCGImagePropertyPNGDictionary as String: [
+        kCGImagePropertyPNGCreationTime as String,
+        kCGImagePropertyPNGModificationTime as String,
+      ],
+    ],
+    .author: [
+      kCGImagePropertyExifDictionary as String: [kCGImagePropertyExifCameraOwnerName as String],
+      kCGImagePropertyTIFFDictionary as String: [
+        kCGImagePropertyTIFFArtist as String,
+        kCGImagePropertyTIFFCopyright as String,
+      ],
+      kCGImagePropertyIPTCDictionary as String: [
+        kCGImagePropertyIPTCByline as String,
+        kCGImagePropertyIPTCBylineTitle as String,
+        kCGImagePropertyIPTCCredit as String,
+        kCGImagePropertyIPTCCopyrightNotice as String,
+        kCGImagePropertyIPTCContact as String,
+        kCGImagePropertyIPTCWriterEditor as String,
+        kCGImagePropertyIPTCCreatorContactInfo as String,
+        kCGImagePropertyIPTCSource as String,
+      ],
+      kCGImagePropertyPNGDictionary as String: [
+        kCGImagePropertyPNGAuthor as String,
+        kCGImagePropertyPNGCopyright as String,
+      ],
+    ],
+  ]
+
+  /// What a tag's name says, where it is not on a list: `CameraSerialNumber`,
+  /// `LensSerialNo`, `OwnerName`, `UniqueCameraModel`, `LensModel`.
+  private static let said: [Tool.Without: [String]] = [
+    .serial: ["serial"], .author: ["ownername"], .camera: ["cameramodel", "lensmodel", "lensmake"],
+  ]
+
+  /// The words in a chain that each take one thing.
+  static func parts(in operations: [Operation]) -> Set<Tool.Without> {
+    Set(operations.compactMap { if case .tool(.without(let part)) = $0 { return part } else { return nil } })
+  }
+
+  /// The properties to write without those things, and with everything else.
+  static func filter(_ properties: [CFString: Any], without parts: Set<Tool.Without>) -> [CFString: Any] {
+    guard !parts.isEmpty else { return properties }
+    var kept: [CFString: Any] = [:]
+    for (key, value) in properties {
+      let name = key as String
+      // The position: the whole block but its clock, which is a date.
+      if parts.contains(.gps), locationBlocks.contains(name) { continue }
+      // The maker's notes, filed under the maker's name.
+      if parts.contains(.camera), name.hasPrefix(makersOwn) { continue }
+      guard let block = value as? [CFString: Any] else {
+        kept[key] = value
+        continue
+      }
+      let listed = parts.reduce(into: Set<String>()) { $0.formUnion(taken[$1]?[name] ?? []) }
+      // A serial number and an owner are written under names of the maker's
+      // choosing, in the maker's own block: what the name says is the rule,
+      // as it is for the maker notes above. In any capitals, and read the
+      // same way whatever language the Mac is in.
+      let named = said.filter { parts.contains($0.key) }.flatMap(\.value)
+      let isNamed: (String) -> Bool = { tag in named.contains { tag.lowercased().contains($0) } }
+      kept[key] = block.filter { !listed.contains($0.key as String) && !isNamed($0.key as String) }
+    }
+    return kept
+  }
+
+  // MARK: - The position, less exactly
+
+  /// How rough the chain asks the position to be: the roughest said.
+  static func roughness(in operations: [Operation]) -> Int? {
+    operations.compactMap { if case .tool(.roughGPS(let kilometres)) = $0 { return kilometres } else { return nil } }.max()
+  }
+
+  /// The nearest corner of a grid that many kilometres wide.
+  ///
+  /// A grid and not a throw of dice: every photo taken in one place says the
+  /// same corner, where places moved by chance would, over many photos,
+  /// gather round the one they were moved from. Nothing is looked up: no map
+  /// says which town it is, so nothing goes over the network.
+  static func snapped(latitude: Double, longitude: Double, within kilometres: Int) -> (latitude: Double, longitude: Double) {
+    let aDegree = 111.32
+    let up = Double(kilometres) / aDegree
+    let north = max(-90, min(90, (latitude / up).rounded() * up))
+    // A degree across is shorter the further from the equator, and at the
+    // poles no length at all.
+    let across = Double(kilometres) / (aDegree * max(cos(north * .pi / 180), 0.01))
+    let east = max(-180, min(180, (longitude / across).rounded() * across))
+    return (north, east)
+  }
+
+  /// What is kept of a position made rough: where, on the grid, and the
+  /// satellites' clock, which is a date and has a word of its own. The rest
+  /// of the block is the spot said another way: how high, facing where, how
+  /// fast, how exactly.
+  private static let keptOfARoughPosition: Set<String> = [
+    kCGImagePropertyGPSVersion as String,
+    kCGImagePropertyGPSLatitudeRef as String,
+    kCGImagePropertyGPSLongitudeRef as String,
+    kCGImagePropertyGPSDateStamp as String,
+    kCGImagePropertyGPSTimeStamp as String,
+  ]
+
+  /// The properties to write with the position to within that many
+  /// kilometres. A position that cannot be read is left out, not passed on.
+  static func filter(_ properties: [CFString: Any], toWithin kilometres: Int?) -> [CFString: Any] {
+    guard let kilometres, let gps = properties[kCGImagePropertyGPSDictionary] as? [CFString: Any] else { return properties }
+    var rough = gps.filter { keptOfARoughPosition.contains($0.key as String) }
+    if let latitude = (gps[kCGImagePropertyGPSLatitude] as? NSNumber)?.doubleValue,
+       let longitude = (gps[kCGImagePropertyGPSLongitude] as? NSNumber)?.doubleValue {
+      let place = snapped(latitude: latitude, longitude: longitude, within: kilometres)
+      rough[kCGImagePropertyGPSLatitude] = place.latitude
+      rough[kCGImagePropertyGPSLongitude] = place.longitude
+    }
+    var kept = properties
+    kept[kCGImagePropertyGPSDictionary] = rough
     return kept
   }
 
