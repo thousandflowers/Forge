@@ -1424,21 +1424,21 @@ final class AppModel: ObservableObject {
 
   static var defaultPresets: [RulePreset] {
     [
-      RulePreset(name: "Web JPEG", description: "Optimized JPEG for the web (quality 80).",
+      RulePreset(name: "Web JPEG", description: "A smaller JPEG for websites.",
                  targetFormat: .jpeg, quality: 80, category: .image),
-      RulePreset(name: "Instagram Square", description: "1080×1080 JPEG, center-cropped.",
+      RulePreset(name: "Instagram square", description: "A 1080 × 1080 JPEG, cropped from the middle.",
                  targetFormat: .jpeg, resize: ResizeSpec(width: 1080, height: 1080, fitMode: .cropCenter),
                  quality: 85, category: .image),
-      RulePreset(name: "PNG → JPEG", description: "Convert PNG images to compact JPEG.",
+      RulePreset(name: "PNG → JPEG", description: "Turns PNG pictures into smaller JPEGs.",
                  targetFormat: .jpeg, quality: 75, category: .image),
-      RulePreset(name: "Video 720p (MP4)", description: "Re-encode video to 1280×720 H.264.",
+      RulePreset(name: "Video 720p (MP4)", description: "An MP4 at 1280 × 720 that plays everywhere.",
                  targetFormat: .mpeg4Movie, resize: ResizeSpec(width: 1280, height: 720, fitMode: .proportional),
                  category: .video),
       // AAC in an M4A container, not MP3: AVFoundation has no MP3 encoder, and
       // the old preset produced AAC in a file named `.mp3`.
-      RulePreset(name: "Audio → M4A", description: "Convert audio tracks to AAC in an M4A container.",
+      RulePreset(name: "Audio → M4A", description: "Turns sound into an M4A that plays on any Apple device.",
                  targetFormat: UTType("com.apple.m4a-audio") ?? .mpeg4Audio, category: .audio),
-      RulePreset(name: "PDF → JPEG", description: "Export every PDF page as a JPEG image.",
+      RulePreset(name: "PDF → JPEG", description: "Every page of a PDF as a JPEG picture.",
                  targetFormat: .jpeg, category: .document),
     ]
   }
