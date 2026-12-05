@@ -24,6 +24,7 @@ extension View {
 struct EditableSurface: ViewModifier {
   @State private var hovering = false
   @FocusState private var focused: Bool
+  @Environment(\.accessibilityReduceMotion) private var isStill
 
   func body(content: Content) -> some View {
     content
@@ -33,10 +34,10 @@ struct EditableSurface: ViewModifier {
       .padding(.vertical, 3)
       // Nothing at rest, so a name reads as a title rather than a disabled
       // box; a faint surface under the pointer, a ring while typing.
-      .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(focused ? 0.1 : (hovering ? 0.08 : 0))))
-      .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accentColor.opacity(focused ? 0.8 : 0), lineWidth: 1.5))
+      .background(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(Color.secondary.opacity(focused ? 0.1 : (hovering ? 0.08 : 0))))
+      .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(Color.accentColor.opacity(focused ? 0.8 : 0), lineWidth: 1.5))
       .onHover { hovering = $0 }
-      .animation(Motion.quick, value: hovering)
+      .animation(Motion.unlessStill(Motion.quick, isStill), value: hovering)
   }
 }
 
@@ -44,55 +45,43 @@ extension View {
   func editableSurface() -> some View { modifier(EditableSurface()) }
 }
 
-/// A condition, as a row of controls that change with what is being tested.
+/// A condition, as a sentence: what is tested, how, and against what, each a
+/// token.
 struct ConditionEditor: View {
   @Binding var condition: Condition
 
   var body: some View {
     HStack(spacing: 6) {
-      Picker("", selection: Binding(
-        get: { condition.subject },
-        set: { subject in
-          // Changed on a copy and written back once. Written field by field,
-          // the second write read the binding before the first had landed and
-          // put the old subject back: choosing "Extension" changed only the
-          // comparison, and the subject had to be chosen a second time.
-          condition = condition.testing(subject)
-        }
-      )) {
-        ForEach(Condition.Subject.allCases, id: \.self) { Text($0.title).tag($0) }
-      }
-      .labelsHidden()
-      .fixedSize()
+      // Changed on a copy and written back once. Written field by field, the
+      // second write read the binding before the first had landed and put the
+      // old subject back: choosing "Extension" changed only the comparison,
+      // and the subject had to be chosen a second time.
+      TokenMenu("What is tested", selection: Binding(get: { condition.subject }, set: { condition = condition.testing($0) }),
+                options: Condition.Subject.allCases, title: \.title)
 
       if !condition.subject.comparisons.isEmpty {
-        Picker("", selection: $condition.comparison) {
-          ForEach(condition.subject.comparisons, id: \.self) { Text($0.title).tag($0) }
-        }
-        .labelsHidden()
-        .fixedSize()
+        TokenMenu("How", selection: $condition.comparison, options: condition.subject.comparisons, title: \.title)
       }
 
       switch condition.subject {
       case .any:
         Text("every file passes").font(.callout).foregroundStyle(.secondary)
       case .kind:
-        Picker("", selection: Binding(get: { condition.kind ?? .image }, set: { condition.kind = $0 })) {
-          ForEach(ConvertKind.allCases, id: \.self) { Text($0.plural.capitalized).tag($0) }
-        }
-        .labelsHidden()
-        .fixedSize()
+        TokenMenu("Kind", selection: Binding(get: { condition.kind ?? .image }, set: { condition.kind = $0 }),
+                  options: ConvertKind.allCases, title: \.plural)
       case .name, .folder, .fileExtension:
-        TextField(condition.subject == .fileExtension ? "png" : "text", text: $condition.text)
-          .frame(width: 140)
-          .accessibilityLabel(Text("\(condition.subject.title) to test"))
+        TokenField(label: "\(condition.subject.title) to test", placeholder: condition.subject == .fileExtension ? "png" : "text",
+                   text: condition.text, width: 140) { text, _ in
+          condition.text = text
+          return true
+        }
       case .fileSize, .longestSide, .width, .height:
-        TextField("Value", text: Binding(
-          get: { String(format: "%g", condition.value) },
-          set: { condition.value = Double($0.replacingOccurrences(of: ",", with: ".")) ?? condition.value }
-        ))
-        .frame(width: 80)
-        .accessibilityLabel(Text("\(condition.subject.title) in \(condition.subject.unit)"))
+        TokenField(label: "\(condition.subject.title) in \(condition.subject.unit)", placeholder: "Value",
+                   text: DecimalText.show(condition.value)) { text, _ in
+          guard let value = DecimalText.parse(text), value >= 0 else { return false }
+          condition.value = value
+          return true
+        }
         Text(condition.subject.unit).foregroundStyle(.secondary)
       }
     }
@@ -161,6 +150,9 @@ struct BlockIcon: View {
       .foregroundStyle(.white)
       .frame(width: size, height: size)
       .background(RoundedRectangle(cornerRadius: size * 0.28).fill(tint))
+      // A picture of what the words beside it say: VoiceOver read the
+      // symbol's own name ("dial.medium") on every block.
+      .accessibilityHidden(true)
   }
 }
 
@@ -212,14 +204,16 @@ struct RemoveButton: View {
         .contentShape(Rectangle())
     }
     .buttonStyle(.borderless)
-    .foregroundStyle(Color.secondary.opacity(0.6))
+    .foregroundStyle(Color.secondary)
     .help(help)
     .accessibilityLabel(Text(help))
   }
 }
 
 /// The shape every block shares: a coloured icon and a title, its remove
-/// button when it has one, and the controls underneath.
+/// button when it has one, and the controls underneath. A selected block has
+/// an accent outline; one that does nothing for the preset's kind is dimmed,
+/// with the reason under it.
 struct BlockCard<Content: View>: View {
   let title: String
   let symbol: String
@@ -228,14 +222,26 @@ struct BlockCard<Content: View>: View {
   /// false for a block whose controls are several rows by nature (a
   /// question, the files that come in): those always go under the title.
   let inline: Bool
+  var isSelected = false
+  /// Why it is dimmed, or nil when it is not.
+  var note: String? = nil
+  var removeHelp = "Remove this step"
+  /// What a click on the block's ground does: selects it, on the canvas.
+  var onSelect: (() -> Void)? = nil
   @ViewBuilder let content: () -> Content
 
-  init(title: String, symbol: String, tint: Color, remove: (() -> Void)?, inline: Bool = true, @ViewBuilder content: @escaping () -> Content) {
+  init(title: String, symbol: String, tint: Color, remove: (() -> Void)?, inline: Bool = true,
+       isSelected: Bool = false, note: String? = nil, removeHelp: String = "Remove this step",
+       onSelect: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> Content) {
     self.title = title
     self.symbol = symbol
     self.tint = tint
     self.remove = remove
     self.inline = inline
+    self.isSelected = isSelected
+    self.note = note
+    self.removeHelp = removeHelp
+    self.onSelect = onSelect
     self.content = content
   }
 
@@ -250,13 +256,22 @@ struct BlockCard<Content: View>: View {
     let layout = oneLine
       ? AnyLayout(HStackLayout(alignment: .center, spacing: 8))
       : AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-    layout {
-      header
-      content()
+    let shape = RoundedRectangle(cornerRadius: Metrics.blockRadius, style: .continuous)
+    VStack(alignment: .leading, spacing: 4) {
+      layout {
+        header
+        content()
+      }
+      .opacity(note == nil ? 1 : 0.45)
+      if let note {
+        Text(note).font(.caption).foregroundStyle(.secondary)
+          .padding(.leading, Metrics.iconSize + 8)
+          .fixedSize(horizontal: false, vertical: true)
+      }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(.trailing, remove == nil ? 0 : 28)
-    .overlay(alignment: oneLine ? .trailing : .topTrailing) { removeButton }
+    .overlay(alignment: oneLine && note == nil ? .trailing : .topTrailing) { removeButton }
     .background(GeometryReader { geo in
       Color.clear
         .onAppear { narrow = geo.size.width < inlineMinimum }
@@ -268,12 +283,16 @@ struct BlockCard<Content: View>: View {
     .frame(maxWidth: Metrics.blockColumn, alignment: .leading)
     // The card is the column's width, centred; the background goes on before
     // the frame that centres it, or it spans the whole canvas.
-    .background(
-      RoundedRectangle(cornerRadius: Metrics.blockRadius, style: .continuous)
-        .fill(Color(nsColor: .card))
-    )
-    // On white it has nothing else to end at.
-    .overlay(RoundedRectangle(cornerRadius: Metrics.blockRadius, style: .continuous).strokeBorder(Color.primary.opacity(0.07)))
+    .background(shape.fill(Color(nsColor: .card)))
+    // On white it has nothing else to end at; selected, the accent says so.
+    .overlay(shape.strokeBorder(isSelected ? Color.accentColor : Color.primary.opacity(0.07), lineWidth: isSelected ? 2 : 1))
+    // A click on anything in it that is not a control. Fields and menus
+    // inside keep their clicks.
+    .contentShape(shape)
+    .onTapGesture { onSelect?() }
+    .accessibilityElement(children: .contain)
+    .accessibilityAddTraits(isSelected ? .isSelected : [])
+    .modifier(SelectAction(onSelect: onSelect))
     .frame(maxWidth: .infinity)
   }
 
@@ -285,6 +304,20 @@ struct BlockCard<Content: View>: View {
   }
 
   @ViewBuilder private var removeButton: some View {
-    if let remove { RemoveButton("Remove \(title)", action: remove) }
+    if let remove { IconButton("xmark", help: removeHelp, action: remove) }
+  }
+}
+
+/// "Select" for VoiceOver, on a block that can be selected.
+private struct SelectAction: ViewModifier {
+  let onSelect: (() -> Void)?
+
+  @ViewBuilder
+  func body(content: Content) -> some View {
+    if let onSelect {
+      content.accessibilityAction(named: Text("Select"), onSelect)
+    } else {
+      content
+    }
   }
 }

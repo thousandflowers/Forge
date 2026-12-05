@@ -26,14 +26,17 @@ struct InputBlock: View {
   }
 
   var body: some View {
-    BlockCard(title: "Files that come in", symbol: category.icon, tint: .teal, remove: nil, inline: false) {
+    BlockCard(title: "Files that come in", symbol: category.icon, tint: category.tint, remove: nil, inline: false) {
       VStack(alignment: .leading, spacing: 10) {
         if let conversion {
           HStack {
             Text(conversion.title).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             Spacer()
-            Button(showsRules ? "Hide rules" : "Rules for a saved preset ›") { showsRules.toggle() }
-              .buttonStyle(.link)
+            Button { showsRules.toggle() } label: {
+              Label(showsRules ? "Hide rules" : "Rules for a saved preset", systemImage: showsRules ? "chevron.up" : "chevron.right")
+                .labelStyle(TrailingIconLabel())
+            }
+            .buttonStyle(.link)
           }
         } else {
           kindRow
@@ -49,12 +52,9 @@ struct InputBlock: View {
 
   /// Which files a saved preset is for.
   private var kindRow: some View {
-    HStack(spacing: 10) {
-      Picker("Kind", selection: $category) {
-        ForEach(PresetCategory.allCases, id: \.self) { Text($0.title).tag($0) }
-      }
-      .labelsHidden()
-      .fixedSize()
+    HStack(spacing: 6) {
+      Text("Takes")
+      TokenMenu("Kind", selection: $category, options: PresetCategory.allCases, title: \.title)
 
       if category == .custom {
         Button {
@@ -91,13 +91,13 @@ struct InputBlock: View {
           HStack(spacing: 6) {
             Text("or a file is renamed with the word").font(.callout)
             Text(String(WordMark.current)).foregroundStyle(.tertiary)
-            TextField("word", text: $nameTrigger)
-              .frame(width: 90)
-              .font(.callout.monospaced())
-              .accessibilityLabel(Text("Trigger word"))
+            TokenField(label: "Trigger word", placeholder: "word", text: nameTrigger, width: 90, isMonospaced: true) { text, _ in
+              nameTrigger = text
+              return true
+            }
           }
           if !nameTrigger.trimmingCharacters(in: .whitespaces).isEmpty {
-            Text("In a watched folder, foto.jpg renamed to foto\(WordMark.current)\(nameTrigger.trimmingCharacters(in: .whitespaces)).jpg runs this preset, whatever the folder's own preset is. The word is dropped from the output's name.")
+            Text("In a watched folder, photo.jpg renamed to photo\(WordMark.current)\(nameTrigger.trimmingCharacters(in: .whitespaces)).jpg runs this preset, whatever the folder's own preset is. The word is dropped from the output's name.")
               .font(.caption)
               .foregroundStyle(.secondary)
               .fixedSize(horizontal: false, vertical: true)
@@ -119,6 +119,16 @@ struct InputBlock: View {
           }
         }
       }
+    }
+  }
+}
+
+/// A label with its icon after the words: "Rules for a saved preset ›".
+private struct TrailingIconLabel: LabelStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    HStack(spacing: 3) {
+      configuration.title
+      configuration.icon.imageScale(.small)
     }
   }
 }

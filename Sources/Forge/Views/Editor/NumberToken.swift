@@ -12,20 +12,13 @@ struct NumberToken: View {
   /// Where a scrub or a step starts when the value is empty.
   var startingFrom = 1000
   @State private var editing = false
+  @Environment(\.accessibilityReduceMotion) private var isStill
 
   var body: some View {
     ScrubField(value: $value, editing: $editing, placeholder: placeholder, range: range, startingFrom: startingFrom)
       .fixedSize()
-      .padding(.horizontal, 5).padding(.vertical, 1)
-      .background(
-        RoundedRectangle(cornerRadius: 5)
-          .fill(Color.accentColor.opacity(editing ? 0.06 : 0.1))
-      )
-      .overlay(
-        RoundedRectangle(cornerRadius: 5)
-          .strokeBorder(Color.accentColor, lineWidth: editing ? 1.5 : 0)
-      )
-      .animation(.easeOut(duration: 0.1), value: editing)
+      .tokenSurface(isEditing: editing)
+      .animation(Motion.unlessStill(Motion.quick, isStill), value: editing)
   }
 
   /// The next value after a step or a scrub, kept inside the range.
@@ -39,9 +32,13 @@ struct NumberToken: View {
     value.map { min(max($0, range.lowerBound), range.upperBound) }
   }
 
-  /// What typing leaves behind: digits only, at most five of them.
-  static func digits(of text: String) -> String {
-    String(text.filter(\.isNumber).prefix(5))
+  /// What typing leaves behind: digits only, as many as the range's widest
+  /// end has, and a leading minus where the range goes below zero.
+  static func digits(of text: String, range: ClosedRange<Int> = 1...20_000) -> String {
+    let cap = max(String(range.lowerBound.magnitude).count, String(range.upperBound.magnitude).count)
+    let digits = String(text.filter { $0.isASCII && $0.isNumber }.prefix(cap))
+    let isNegative = range.lowerBound < 0 && text.trimmingCharacters(in: .whitespaces).hasPrefix("-")
+    return isNegative ? "-" + digits : digits
   }
 }
 
@@ -109,7 +106,7 @@ private struct ScrubField: NSViewRepresentable {
 
     func controlTextDidChange(_ obj: Notification) {
       guard let field = obj.object as? NSTextField else { return }
-      let digits = NumberToken.digits(of: field.stringValue)
+      let digits = NumberToken.digits(of: field.stringValue, range: parent.range)
       if digits != field.stringValue { field.stringValue = digits }
       parent.value = Int(digits)
       field.invalidateIntrinsicContentSize()
