@@ -286,8 +286,7 @@ struct ForgeCommands: Commands {
 
 /// What the text in front, or the preset editor, could undo and redo, kept up
 /// to date: a menu item cannot ask at the moment it is shown, so it is told.
-/// Looked at after every event the window handles, and published only when it
-/// changes.
+/// Published only when it changes.
 @MainActor
 final class ResponderUndo: ObservableObject {
   struct State: Equatable {
@@ -298,16 +297,41 @@ final class ResponderUndo: ObservableObject {
   }
 
   @Published private(set) var state = State()
-  private var watch: NSObjectProtocol?
+  private var watches: [NSObjectProtocol] = []
+
+  /// Looked at straight away: after each event a window handles, and whenever
+  /// an undo manager gains or loses a step.
+  private static let atOnce: [Notification.Name] = [
+    NSWindow.didUpdateNotification,
+    .NSUndoManagerDidCloseUndoGroup,
+    .NSUndoManagerDidUndoChange,
+    .NSUndoManagerDidRedoChange,
+    NSText.didChangeNotification,
+  ]
+  /// Looked at once it has settled: while a field ends editing, or a window
+  /// gives up being key, the one being left is still in front.
+  private static let settled: [Notification.Name] = [
+    NSText.didBeginEditingNotification,
+    NSText.didEndEditingNotification,
+    NSWindow.didBecomeKeyNotification,
+    NSWindow.didResignKeyNotification,
+  ]
 
   init() {
-    watch = NotificationCenter.default.addObserver(forName: NSWindow.didUpdateNotification, object: nil, queue: .main) { [weak self] _ in
-      MainActor.assumeIsolated { self?.look() }
+    let center = NotificationCenter.default
+    watches = Self.atOnce.map { name in
+      center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+        MainActor.assumeIsolated { self?.look() }
+      }
+    } + Self.settled.map { name in
+      center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+        Task { @MainActor in self?.look() }
+      }
     }
   }
 
   deinit {
-    if let watch { NotificationCenter.default.removeObserver(watch) }
+    watches.forEach(NotificationCenter.default.removeObserver)
   }
 
   func look() {
