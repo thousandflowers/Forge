@@ -1,4 +1,5 @@
 import XCTest
+import AppKit
 import AVFoundation
 import UniformTypeIdentifiers
 @testable import Forge
@@ -1523,5 +1524,15 @@ final class SharedHistoryTests: XCTestCase {
     let reopened = try await PersistenceManager(root: root).loadHistory().map(\.fileURL.lastPathComponent)
     XCTAssertEqual(reopened, ["first.png", "from-cli.png", "second.png"], "the app's write dropped the command's run")
     XCTAssertEqual(kept.count, 3)
+  }
+}
+
+/// #63: a sign shown while Forge is hidden must not bring Forge back.
+@MainActor
+final class HiddenForgeTests: XCTestCase {
+  func test_aPanelHungOverTheNotchStaysUpWhenForgeHides() {
+    let panel = NSPanel(contentRect: .zero, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
+    panel.hang()
+    XCTAssertFalse(panel.canHide, "a panel that hides with Forge unhides Forge when it is shown")
   }
 }

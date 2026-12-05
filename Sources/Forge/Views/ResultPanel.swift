@@ -23,6 +23,7 @@ final class ResultPanel {
     panel.level = .floating
     panel.isFloatingPanel = true
     panel.hidesOnDeactivate = false
+    panel.canHide = false // or showing it unhides a hidden Forge (#63)
     panel.isReleasedWhenClosed = false
     panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
     panel.backgroundColor = .clear

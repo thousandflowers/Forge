@@ -31,6 +31,7 @@ final class DropZone: ObservableObject {
     panel.level = .floating
     panel.isFloatingPanel = true
     panel.hidesOnDeactivate = false
+    panel.canHide = false // or showing it unhides a hidden Forge (#63)
     panel.isReleasedWhenClosed = false
     panel.isMovableByWindowBackground = true
     panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
