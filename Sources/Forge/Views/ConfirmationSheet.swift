@@ -26,6 +26,8 @@ struct ConfirmationGroup: Identifiable {
 /// this says what is about to happen and takes yes or no.
 struct ConfirmationSheet: View {
   let groups: [ConfirmationGroup]
+  /// Every file that will be converted, the ones not worth a question as well.
+  let total: Int
   let coordinator: ProcessingCoordinator
   let onConvert: () -> Void
   let onCancel: () -> Void
@@ -38,7 +40,7 @@ struct ConfirmationSheet: View {
           Text(sentence).font(.callout).foregroundStyle(.secondary)
         }
       }
-      .padding(20)
+      .padding(Metrics.inset)
       .frame(maxWidth: .infinity, alignment: .leading)
 
       Divider()
@@ -49,7 +51,7 @@ struct ConfirmationSheet: View {
             ConfirmationRow(group: group, coordinator: coordinator)
           }
         }
-        .padding(20)
+        .padding(Metrics.inset)
         .frame(maxWidth: .infinity, alignment: .leading)
       }
       .frame(maxHeight: 420)
@@ -64,15 +66,16 @@ struct ConfirmationSheet: View {
           .keyboardShortcut(.defaultAction)
           .buttonStyle(.borderedProminent)
       }
-      .padding(16)
+      .padding(Metrics.inset)
     }
     .frame(width: 520)
     .translucentSheet()
   }
 
   private var title: String {
-    let files = groups.reduce(0) { $0 + $1.count }
-    return files == 1 ? "Convert this file?" : "Convert these \(files) files?"
+    // All of them: the groups leave out the kinds that need no question, and
+    // the title said "this file" over forty.
+    total == 1 ? "Convert this file?" : "Convert these \(total) files?"
   }
 }
 
@@ -94,19 +97,21 @@ private struct ConfirmationRow: View {
           .font(.callout.weight(.medium))
           .lineLimit(1)
           .truncationMode(.middle)
+          .help(group.representative.fileName)
       }
 
       switch run.state {
       case .working:
         HStack(spacing: 8) {
           ProgressView().controlSize(.small)
-          Text("Converting one of them to show you…").font(.caption).foregroundStyle(.secondary)
+          Text(group.count == 1 ? "Converting it to show you…" : "Converting one of them to show you…").font(.caption).foregroundStyle(.secondary)
         }
 
       case .failed(let reason):
         Text(reason)
           .font(.caption)
-          .foregroundStyle(.orange)
+          .foregroundStyle(Color.heavier)
+          .textSelection(.enabled)
           .fixedSize(horizontal: false, vertical: true)
 
       case .ready(let outcome):
@@ -129,7 +134,7 @@ private struct ConfirmationRow: View {
 
   @ViewBuilder
   private func pictures(_ outcome: PreviewRun.Outcome) -> some View {
-    if let before = outcome.before { thumbnail(before, label: "Now") }
+    if let before = outcome.before { thumbnail(before, label: "Before") }
     if outcome.before != nil, outcome.after != nil {
       Image(systemName: "arrow.right").foregroundStyle(.tertiary)
     }
@@ -137,13 +142,16 @@ private struct ConfirmationRow: View {
   }
 
   private func thumbnail(_ image: NSImage, label: String) -> some View {
-    VStack(spacing: 4) {
+    let shape = RoundedRectangle(cornerRadius: Radius.token, style: .continuous)
+    return VStack(spacing: 4) {
       Image(nsImage: image)
         .resizable()
         .scaledToFit()
         .frame(width: 120, height: 90)
-        .background(RoundedRectangle(cornerRadius: 4).fill(Color.secondary.opacity(0.1)))
-      Text(label).font(.caption2).foregroundStyle(.secondary)
+        .background(shape.fill(Color.secondary.opacity(0.1)))
+        .clipShape(shape)
+        .accessibilityLabel("\(group.representative.fileName), \(label.lowercased())")
+      Text(label).font(.caption2).foregroundStyle(.secondary).accessibilityHidden(true)
     }
   }
 }
@@ -205,9 +213,8 @@ final class PreviewRun: ObservableObject {
       try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
       let result = try await coordinator.preview(group.representative, with: group.preset, into: scratch)
 
-      var summary = group.representative.fileSize.formatted(.byteCount(style: .file))
-        + " → " + result.outputSize.formatted(.byteCount(style: .file))
-      if let quality = result.appliedQuality { summary += " @ q\(quality)" }
+      var summary = group.representative.fileSize.sizeText + " → " + result.outputSize.sizeText
+      if let quality = result.appliedQuality { summary += ", Q\(quality)" }
       if let size = result.outputDimensions { summary += ", \(size.width) × \(size.height)" }
 
       let written = 1 + result.additionalOutputs.count
@@ -230,7 +237,7 @@ final class PreviewRun: ObservableObject {
 
   /// What will happen, for the kinds too expensive to show.
   private func describe(_ group: ConfirmationGroup) -> String {
-    let size = group.representative.fileSize.formatted(.byteCount(style: .file))
+    let size = group.representative.fileSize.sizeText
     guard let target = group.preset.targetFormat
       .flatMap(FormatCatalog.fileExtension(for:))?
       .uppercased() else {

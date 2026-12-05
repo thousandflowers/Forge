@@ -7,26 +7,66 @@ import UniformTypeIdentifiers
 /// away with the files already in it. Only what these files can really become
 /// is offered: a format offered and then refused makes the app look like it
 /// did something it did not do.
+///
+/// Files of more than one kind are never a dead end: the presets that take all
+/// of them are offered, and the sheet can be narrowed to one kind at a time.
 struct QuickConvertSheet: View {
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.accessibilityReduceMotion) private var isStill
   @ObservedObject private var installer = ToolInstaller.shared
   @State private var showsAllFormats = false
   @State private var showsAllTools = false
+  /// The one kind the sheet has been narrowed to, out of a mixed batch.
+  @State private var only: ConvertKind?
+  /// How tall the fields are, so the sheet is as tall as they are.
+  @State private var fieldsHeight: CGFloat = 320
 
-  let kinds: Set<ConvertKind>
-  /// The files themselves, since what is offered depends on what each one is.
+  /// The files the sheet was opened for.
   let sources: [ProcessableFile]
+  /// Every preset that is on. Which of them are offered depends on the files
+  /// shown, which change when the sheet is narrowed.
   let presets: [RulePreset]
   @Binding var choice: ConvertChoice
-  /// The last conversion of this kind of file, offered as one press.
-  var sameAsLast: LastConversion? = nil
-  var onSameAsLast: () -> Void = {}
-  let onMore: () -> Void
-  let onConvert: () -> Void
+  /// The last conversion of this kind, run on the files shown.
+  var onSameAsLast: ([ProcessableFile]) -> Void = { _ in }
+  let onMore: ([ProcessableFile]) -> Void
+  let onConvert: ([ProcessableFile]) -> Void
 
-  /// The one kind in the batch, or nil when the batch is mixed. Formats need a
+  /// Above this the fields scroll, so the footer is never pushed off a screen.
+  private static var tallest: CGFloat { max(320, (NSScreen.main?.visibleFrame.height ?? 900) - 300) }
+
+  /// The files the sheet is about now.
+  private var shown: [ProcessableFile] {
+    only.map { kind in sources.filter { $0.convertKind == kind } } ?? sources
+  }
+
+  private var kinds: Set<ConvertKind> { Set(shown.compactMap(\.convertKind)) }
+
+  /// The one kind on show, or nil when the batch is mixed. Formats need a
   /// single kind to be about.
   private var kind: ConvertKind? { kinds.count == 1 ? kinds.first : nil }
+
+  /// "2 images", "1 audio file", "4 files": the same words at the top and on
+  /// the button.
+  private var noun: String {
+    if let kind, shown.allSatisfy({ $0.convertKind == kind }) { return kind.counted(shown.count) }
+    return Counting.counted(shown.count, "file", "files")
+  }
+
+  /// The presets that take at least one of these files, and whose format every
+  /// one of them can become.
+  private var offered: [RulePreset] {
+    presets.filter { preset in
+      shown.contains { preset.accepts($0.url) } && preset.suits(kinds) && preset.suits(shown)
+    }
+  }
+
+  /// The presets that take every one of these files.
+  private var forAll: [RulePreset] {
+    offered.filter { preset in shown.allSatisfy { preset.accepts($0.url) } }
+  }
+
+  private var sameAsLast: LastConversion? { LastConversions.offer(for: shown) }
 
   private var canConvert: Bool {
     choice.resolved(against: presets) != nil && choice.hasDestination
@@ -36,12 +76,19 @@ struct QuickConvertSheet: View {
     VStack(spacing: 0) {
       header
       Divider()
-      ScrollView { fields.padding(.horizontal, 24).padding(.vertical, 16) }
+      // As tall as what has to be answered, with where it goes in sight: a
+      // fixed height hid "Goes to" under the footer.
+      ScrollView {
+        fields
+          .padding(Metrics.inset)
+          .background(GeometryReader { Color.clear.preference(key: FieldsHeight.self, value: $0.size.height) })
+      }
+      .frame(height: min(fieldsHeight, Self.tallest))
       Divider()
       footer
     }
-    // As tall as what has to be answered, with where it goes in sight.
-    .frame(width: 680, height: 588)
+    .frame(width: 680)
+    .onPreferenceChange(FieldsHeight.self) { fieldsHeight = $0 }
     // The sheet is where an install is started, so it is where it is confirmed.
     .confirmsToolInstalls(with: installer)
     .translucentSheet()
@@ -51,59 +98,110 @@ struct QuickConvertSheet: View {
 
   private var header: some View {
     HStack(spacing: 12) {
-      Image(systemName: kind?.icon ?? "square.on.square")
-        .font(.system(size: 26, weight: .light))
-        .foregroundStyle(.tint)
-        .frame(width: 34)
-
-      VStack(alignment: .leading, spacing: 2) {
-        Text(headline).font(.title3.weight(.semibold)).lineLimit(1).truncationMode(.middle)
-        Text(subhead).font(.callout).foregroundStyle(.secondary)
+      HStack(spacing: -12) {
+        ForEach(shown.prefix(3)) { FileThumb(file: $0, size: 36) }
       }
-      Spacer()
+      VStack(alignment: .leading, spacing: 2) {
+        Text("Convert \(noun)").font(.title3.weight(.semibold)).lineLimit(1)
+        Text(subhead).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(subhead)
+      }
+      Spacer(minLength: 8)
+      if only != nil {
+        Button("Show all \(Counting.counted(sources.count, "file", "files"))") { narrow(to: nil) }
+      }
     }
-    .padding(.horizontal, 24)
-    .padding(.vertical, 12)
-  }
-
-  private var headline: String {
-    let noun = sources.count == 1 ? (kind?.title ?? "file") : (kind?.plural ?? "files")
-    let count = "\(sources.count) \(noun)"
-    return sources.count == 1 ? "\(count) · \(sources[0].fileName)" : count
+    .padding(Metrics.inset)
   }
 
   private var subhead: String {
-    let size = sources.reduce(Int64(0)) { $0 + $1.fileSize }.formatted(.byteCount(style: .file))
-    if sources.count == 1 {
-      return sources[0].dimensions.map { "\(size) · \($0.width) × \($0.height)" } ?? size
+    let size = shown.reduce(Int64(0)) { $0 + $1.fileSize }.sizeText
+    if shown.count == 1 {
+      let file = shown[0]
+      return ([file.fileName, size] + [file.dimensions.map { "\($0.width) × \($0.height)" }].compactMap { $0 }).joined(separator: " · ")
     }
-    guard kind == nil else { return "\(size) in all" }
-    let names = kinds.sorted { $0.rawValue < $1.rawValue }.map(\.plural).joined(separator: " and ")
-    return names.isEmpty ? "\(size) in all" : "\(names) together · \(size) in all"
+    guard kind != nil else { return "\(Counting.kinds(of: shown)) · \(size) in all" }
+    return "\(size) in all · \(shown.map(\.fileName).joined(separator: ", "))"
   }
 
   // MARK: - Fields
 
   private var fields: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      if let kind { formatCard(for: kind) } else { mixedNote }
-      if kind != nil { toolCard }
-      if !presets.isEmpty { presetField }
+    VStack(alignment: .leading, spacing: Metrics.gap) {
+      if kinds.isEmpty {
+        unopenable
+      } else if let kind {
+        formatCard(for: kind)
+        toolCard
+        if !offered.isEmpty { presetCard }
+      } else {
+        mixed
+      }
       if choice.draft.parameters.contains(where: { $0.source == .prompt }) { questions }
       if !choice.steps.isEmpty {
-        Text("Also: \(choice.steps.map(PresetChip.text).joined(separator: ", ")). Change it in More…")
+        Text("Also: \(choice.steps.map(PresetChip.text).joined(separator: " · ")). Change it in More options…")
           .font(.callout)
           .foregroundStyle(.secondary)
       }
       card(title: "Goes to", symbol: "folder", tint: .gray) {
-        DestinationPicker(mode: $choice.destinationMode, url: $choice.destinationURL, fileCount: sources.count)
+        DestinationPicker(
+          mode: $choice.destinationMode,
+          url: $choice.destinationURL,
+          fileCount: shown.count,
+          sampleName: shown.first?.fileName,
+          sampleExtension: choice.formats.first?.preferredFilenameExtension
+        )
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 
+  /// More than one kind: what works on all of them, and a way to take one kind
+  /// at a time.
+  @ViewBuilder private var mixed: some View {
+    if !forAll.isEmpty {
+      card(title: "Works on all of them", symbol: "square.stack.3d.up", tint: .gray) {
+        VStack(spacing: 6) {
+          ForEach(forAll) { preset in
+            PresetPickRow(preset: preset, isChosen: choice.presetID == preset.id) { choice = choice.adopting(preset) }
+          }
+        }
+      }
+    }
+    card(title: forAll.isEmpty ? "One kind at a time" : "Or one kind at a time", symbol: "square.split.2x1", tint: .gray) {
+      VStack(alignment: .leading, spacing: 10) {
+        if forAll.isEmpty {
+          Text("No preset works on all of them, so pick one kind to convert first.")
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        FlowLayout(spacing: 6) {
+          ForEach(ConvertKind.allCases.filter(kinds.contains), id: \.self) { kind in
+            Button(onlyTitle(kind)) { narrow(to: kind) }
+              .buttonStyle(ChipStyle(isChosen: false))
+          }
+        }
+      }
+    }
+  }
+
+  private func onlyTitle(_ kind: ConvertKind) -> String {
+    let count = sources.filter { $0.convertKind == kind }.count
+    return count == 1 ? "Only the \(kind.title)" : "Only the \(count) \(kind.plural)"
+  }
+
+  private func narrow(to kind: ConvertKind?) {
+    withAnimation(Motion.unlessStill(Motion.move, isStill)) {
+      only = kind
+      showsAllFormats = false
+      showsAllTools = false
+      // What was chosen was chosen for other files.
+      choice = choice.cleared()
+    }
+  }
+
   private func formatCard(for kind: ConvertKind) -> some View {
-    let groups = kind.outputGroups(for: sources).filter { !$0.formats.isEmpty }
+    let groups = kind.outputGroups(for: shown).filter { !$0.formats.isEmpty }
     let all = groups.flatMap(\.formats)
     let leading = kind.leading(of: all)
     // A format chosen from the long list stays on show once it is folded away.
@@ -128,8 +226,10 @@ struct QuickConvertSheet: View {
           formatChips(leading + chosen)
         }
         if leading.count < all.count || !tools.isEmpty {
-          Button(showsAllFormats ? "Fewer formats" : "All formats…") { withAnimation(Motion.move) { showsAllFormats.toggle() } }
-            .buttonStyle(.link)
+          Button(showsAllFormats ? "Fewer formats" : "All formats…") {
+            withAnimation(Motion.unlessStill(Motion.move, isStill)) { showsAllFormats.toggle() }
+          }
+          .buttonStyle(.link)
         }
       }
     }
@@ -139,21 +239,25 @@ struct QuickConvertSheet: View {
   private static let fewTools = 6
 
   @ViewBuilder private var toolCard: some View {
-    let all = Tool.all(for: sources)
+    let all = Tool.all(for: shown)
     let few = Array(all.prefix(Self.fewTools))
     // What was chosen stays on show once the rest is folded away.
-    let shown = showsAllTools ? all : few + all.dropFirst(Self.fewTools).filter(isChosen)
+    let visible = showsAllTools ? all : few + all.dropFirst(Self.fewTools).filter(isChosen)
     if !all.isEmpty {
       card(title: "Do this to it", symbol: "wand.and.stars", tint: LibraryEntry.Group.transform.color) {
         VStack(alignment: .leading, spacing: 10) {
           FlowLayout(spacing: 6) {
-            ForEach(shown, id: \.word) { tool in
-              Chip(tool.title, selected: isChosen(tool), large: true) { choice = choice.toggling(tool) }
+            ForEach(visible, id: \.word) { tool in
+              Button(tool.title) { choice = choice.toggling(tool) }
+                .buttonStyle(ChipStyle(isChosen: isChosen(tool)))
                 .help("\(tool.kind.summary). In a file\u{2019}s name: \(WordMark.word(tool.word))")
             }
           }
           if all.count > few.count {
-            Button(showsAllTools ? "Fewer" : "All \(all.count)…") { withAnimation(Motion.move) { showsAllTools.toggle() } }.buttonStyle(.link)
+            Button(showsAllTools ? "Fewer" : "All \(all.count)…") {
+              withAnimation(Motion.unlessStill(Motion.move, isStill)) { showsAllTools.toggle() }
+            }
+            .buttonStyle(.link)
           }
         }
       }
@@ -165,9 +269,10 @@ struct QuickConvertSheet: View {
   private func formatChips(_ formats: [OutputFormat]) -> some View {
     FlowLayout(spacing: 6) {
       ForEach(formats) { format in
-        Chip(format.label, selected: isChosen(format), large: true) {
+        Button(format.label) {
           if let type = format.type { choice = choice.choosing(type) }
         }
+        .buttonStyle(ChipStyle(isChosen: isChosen(format)))
       }
     }
   }
@@ -176,14 +281,14 @@ struct QuickConvertSheet: View {
     format.type.map(choice.formats.contains) ?? false
   }
 
-  private var presetField: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Text(kind == nil ? "One of your presets" : "Or one of your presets")
-        .font(.callout.weight(.semibold))
-        .foregroundStyle(.secondary)
+  /// The user's presets for this kind, as the same chips as the formats.
+  private var presetCard: some View {
+    card(title: "Or one of your presets", symbol: "slider.horizontal.3", tint: .gray) {
       FlowLayout(spacing: 6) {
-        ForEach(presets) { preset in
-          Chip(preset.name, selected: choice.presetID == preset.id) { choice = choice.adopting(preset) }
+        ForEach(offered) { preset in
+          Button(preset.name) { choice = choice.adopting(preset) }
+            .buttonStyle(ChipStyle(isChosen: choice.presetID == preset.id))
+            .help(preset.description.isEmpty ? preset.name : preset.description)
         }
       }
     }
@@ -198,13 +303,10 @@ struct QuickConvertSheet: View {
             Text(parameter.label.isEmpty ? parameter.kind.title : parameter.label)
               .frame(width: 150, alignment: .leading)
               .foregroundStyle(.secondary)
-            TextField(parameter.kind.title, text: Binding(
-              get: { String(format: "%g", choice.answers[parameter.key] ?? parameter.defaultValue) },
-              set: { text in
-                let typed = Double(text.replacingOccurrences(of: ",", with: ".")) ?? parameter.defaultValue
-                choice.answers[parameter.key] = min(max(typed, parameter.kind.range.lowerBound), parameter.kind.range.upperBound)
-              }
-            ))
+            AnswerField(
+              parameter: parameter,
+              answer: Binding(get: { choice.answers[parameter.key] }, set: { choice.answers[parameter.key] = $0 })
+            )
             .frame(width: 90)
             if !parameter.kind.unit.isEmpty { Text(parameter.kind.unit).foregroundStyle(.secondary) }
           }
@@ -213,21 +315,16 @@ struct QuickConvertSheet: View {
     }
   }
 
-  private var mixedNote: some View {
+  /// No kind at all is not "more than one": it is files Forge cannot open, and
+  /// the useful thing to say is what would open them.
+  private var unopenable: some View {
     VStack(alignment: .leading, spacing: 10) {
-      // No kind at all is not "more than one": it is files Forge cannot open,
-      // and the useful thing to say is what would open them.
-      Text(kinds.isEmpty
-        ? "Forge cannot open these yet."
-        : "These are files of more than one kind, so there is no one format for them all. Pick a preset, press More…, or drop one kind at a time.")
+      Text("Forge cannot open these yet.")
         .font(.callout)
         .foregroundStyle(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
-      if kinds.isEmpty {
-        let tools = Dictionary(grouping: sources.compactMap { ToolOffers.opener(for: $0.url) }, by: \.id).compactMap(\.value.first)
-        ForEach(tools, id: \.id) { tool in
-          ToolOfferRow(tool: tool, because: "\(tool.name) opens them. It adds \(tool.adds).", installer: installer)
-        }
+      let tools = Dictionary(grouping: shown.compactMap { ToolOffers.opener(for: $0.url) }, by: \.id).compactMap(\.value.first)
+      ForEach(tools, id: \.id) { tool in
+        ToolOfferRow(tool: tool, because: "\(tool.name) opens them. It adds \(tool.adds).", installer: installer)
       }
     }
   }
@@ -236,11 +333,12 @@ struct QuickConvertSheet: View {
     VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 8) {
         BlockIcon(symbol: symbol, tint: tint, size: Metrics.iconSize)
+          .accessibilityHidden(true)
         Text(title).font(.headline)
       }
       content()
     }
-    .padding(14)
+    .padding(Metrics.cardPadding)
     .frame(maxWidth: .infinity, alignment: .leading)
     .forgeCard()
   }
@@ -257,11 +355,12 @@ struct QuickConvertSheet: View {
         .help(plan)
 
       HStack(spacing: 12) {
-        Button(moreTitle) {
+        Button("More options…") {
           dismiss()
-          onMore()
+          onMore(shown)
         }
         .disabled(kinds.isEmpty)
+        .help(moreHelp)
 
         Spacer(minLength: 12)
 
@@ -269,58 +368,177 @@ struct QuickConvertSheet: View {
           let chain = last.preset.actions.map(PresetChip.text).joined(separator: " · ")
           Button {
             dismiss()
-            onSameAsLast()
+            onSameAsLast(shown)
           } label: {
-            Text("Same as Last: \(chain)").lineLimit(1).truncationMode(.tail)
+            Text("Same as last: \(chain)").lineLimit(1).truncationMode(.tail)
           }
           .help("Convert the way the last \(kind?.title ?? "file") was: \(chain)")
         }
-        Button("Cancel") { dismiss() }
+        Button("Cancel", role: .cancel) { dismiss() }
           .keyboardShortcut(.cancelAction)
         Button {
           dismiss()
-          onConvert()
+          onConvert(shown)
         } label: {
-          Text("Convert").frame(minWidth: 76)
+          Text("Convert \(noun)").frame(minWidth: 76)
         }
         .buttonStyle(.borderedProminent)
         .keyboardShortcut(.defaultAction)
         .disabled(!canConvert)
       }
     }
-    .padding(.horizontal, 20)
-    .padding(.vertical, 14)
+    .padding(Metrics.inset)
   }
 
-  /// Says what is in there for these files, and nothing they cannot use.
-  private var moreTitle: String {
-    guard let kind else { return "More…" }
-    let inside = [
-      kind.supportsResize ? "resize" : nil,
-      kind.supportsQuality ? "quality" : nil,
-      kind.supportsFilter ? "filters" : nil,
-      kind.supportsCodec ? "codec" : nil,
-    ].compactMap { $0 }
-    return inside.isEmpty ? "More…" : "More… (\(inside.joined(separator: ", ")))"
+  /// What is behind More options… for these files, and nothing they cannot use.
+  private var moreHelp: String {
+    let inside = kind.map { kind in
+      [
+        kind.supportsResize ? "resize" : nil,
+        kind.supportsQuality ? "quality" : nil,
+        kind.supportsFilter ? "filters" : nil,
+        kind.supportsCodec ? "codec" : nil,
+      ].compactMap { $0 }
+    } ?? []
+    let what = inside.isEmpty ? "Every step" : inside.joined(separator: ", ").capitalizedFirst + " and every other step"
+    return "\(what), in the editor with these files."
   }
 
   /// What Convert will do, said once in the order it matters: how much, what
   /// changes, where it lands.
   private var plan: String {
-    guard let preset = choice.resolved(against: presets) else { return "Choose what they should become" }
+    guard let preset = choice.resolved(against: presets) else {
+      return shown.count == 1 ? "Choose what it should become." : "Choose what they should become."
+    }
 
-    var parts = [sources.count == 1 ? "1 file" : "\(sources.count) files"]
+    var parts = [noun]
     let chain = preset.actions.map(PresetChip.text).joined(separator: " · ")
     if !chain.isEmpty { parts.append(chain) }
 
     switch choice.destinationMode {
     case .overwrite:
-      parts.append(sources.count == 1 ? "replacing the original" : "replacing the originals")
+      parts.append(shown.count == 1 ? "replacing the original" : "replacing the originals")
     case .copyTo:
-      parts.append(choice.destinationURL.map { "into \($0.lastPathComponent)" } ?? DestinationPicker.beside(sources.count).lowercased())
+      parts.append(choice.destinationURL.map { "into \($0.lastPathComponent)" } ?? DestinationPicker.beside(shown.count).lowercased())
     case .moveTo:
-      parts.append(choice.destinationURL.map { "into \($0.lastPathComponent)" } ?? "choose a folder")
+      guard let folder = choice.destinationURL else {
+        return parts.joined(separator: " · ") + ". Choose a folder for them to go to."
+      }
+      parts.append("moved into \(folder.lastPathComponent)")
     }
     return parts.joined(separator: " · ")
+  }
+}
+
+private struct FieldsHeight: PreferenceKey {
+  static var defaultValue: CGFloat = 0
+  static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+private extension String {
+  var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
+}
+
+/// A number the chain asks for. What is typed is kept as typed while it is
+/// typed - "1" on the way to "15" is not snapped to the lowest allowed - and
+/// tidied into range when the field is left or Return is pressed.
+private struct AnswerField: View {
+  let parameter: PresetParameter
+  @Binding var answer: Double?
+  @State private var text: String
+  @FocusState private var isFocused: Bool
+
+  init(parameter: PresetParameter, answer: Binding<Double?>) {
+    self.parameter = parameter
+    _answer = answer
+    _text = State(initialValue: Self.format(answer.wrappedValue ?? parameter.defaultValue))
+  }
+
+  var body: some View {
+    TextField(parameter.kind.title, text: $text)
+      .focused($isFocused)
+      .onSubmit(commit)
+      .onChange(of: isFocused) { focused in if !focused { commit() } }
+      // Every keystroke that reads as a number counts at once, in range, so
+      // Convert pressed straight after typing uses what was typed.
+      .onChange(of: text) { typed in if let value = Self.parse(typed) { answer = clamped(value) } }
+  }
+
+  private func commit() {
+    let value = Self.parse(text).map(clamped) ?? answer ?? parameter.defaultValue
+    answer = value
+    text = Self.format(value)
+  }
+
+  private func clamped(_ value: Double) -> Double {
+    min(max(value, parameter.kind.range.lowerBound), parameter.kind.range.upperBound)
+  }
+
+  private static func parse(_ text: String) -> Double? {
+    Double(text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: "."))
+  }
+
+  private static func format(_ value: Double) -> String { String(format: "%g", value) }
+}
+
+/// One preset in the list of what works on every file: its name, what it does,
+/// and a check when it is the one chosen.
+private struct PresetPickRow: View {
+  let preset: RulePreset
+  let isChosen: Bool
+  let action: () -> Void
+
+  private var detail: String {
+    preset.description.isEmpty ? preset.actions.map(PresetChip.text).joined(separator: " · ") : preset.description
+  }
+
+  var body: some View {
+    Button(action: action) {
+      HStack(spacing: 10) {
+        Image(systemName: preset.category.icon)
+          .font(.system(size: 13, weight: .semibold))
+          .foregroundStyle(.white)
+          .frame(width: 26, height: 26)
+          .background(preset.category.tint.gradient, in: RoundedRectangle(cornerRadius: Radius.token, style: .continuous))
+          .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 1) {
+          Text(preset.name).font(.callout.weight(.semibold)).lineLimit(1)
+          Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1).help(detail)
+        }
+        Spacer(minLength: 8)
+        if isChosen {
+          Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor).accessibilityHidden(true)
+        }
+      }
+      .padding(8)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(PickRowStyle(isChosen: isChosen))
+    .accessibilityAddTraits(isChosen ? .isSelected : [])
+  }
+}
+
+/// A row that can be picked: a hairline, lit under the pointer, darker while
+/// pressed, and the accent's edge when chosen.
+private struct PickRowStyle: ButtonStyle {
+  let isChosen: Bool
+
+  func makeBody(configuration: Configuration) -> some View {
+    RowBody(configuration: configuration, isChosen: isChosen)
+  }
+
+  private struct RowBody: View {
+    let configuration: Configuration
+    let isChosen: Bool
+    @State private var isUnder = false
+
+    var body: some View {
+      let shape = RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
+      configuration.label
+        .background(shape.fill(isChosen ? Color.accentColor.opacity(0.12) : Color.primary.opacity(isUnder ? 0.06 : 0)))
+        .overlay(shape.strokeBorder(isChosen ? Color.accentColor : Color.primary.opacity(0.08)))
+        .opacity(configuration.isPressed ? 0.7 : 1)
+        .onHover { isUnder = $0 }
+    }
   }
 }
