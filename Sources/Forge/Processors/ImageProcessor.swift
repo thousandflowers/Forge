@@ -517,7 +517,7 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
   /// the same are said to the byte: "under 2 kB; the smallest it goes is
   /// 2 kB" says nothing.
   static func cannotFit(_ name: String, under ceiling: Int, smallest: Int) -> String {
-    let rounded = [ceiling, smallest].map { Int64($0).formatted(.byteCount(style: .file)) }
+    let rounded = [ceiling, smallest].map { Int64($0).sizeText }
     let said = rounded[0] == rounded[1] ? [ceiling, smallest].map { "\($0.formatted()) bytes" } : rounded
     return "Cannot get \(name) under \(said[0]); the smallest it goes is \(said[1])."
   }

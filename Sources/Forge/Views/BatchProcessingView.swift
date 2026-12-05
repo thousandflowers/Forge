@@ -1,6 +1,5 @@
 import SwiftUI
 import AppKit
-import os
 import UniformTypeIdentifiers
 
 struct BatchProcessingView: View {
@@ -14,9 +13,14 @@ struct BatchProcessingView: View {
   /// Empty until a column header is clicked: the list keeps the order the
   /// files were added in, which is also the order they convert in.
   @State private var sortOrder: [KeyPathComparator<ProcessableFile>] = []
+  @State private var selection = Set<ProcessableFile.ID>()
   @State private var showingOptions = false
   @State private var isTargeted = false
   @State private var confirming = false
+  @State private var confirmingClear = false
+  /// The rows the sheet, and the conversion after it, are about. Nil is all of
+  /// them.
+  @State private var scope: Set<UUID>?
   /// The conversions worth one question, one per kind. Empty means there is
   /// nothing to ask.
   @State private var asking: [ConfirmationGroup] = []
@@ -24,60 +28,41 @@ struct BatchProcessingView: View {
   /// part of a conversion: it is irreversible, it needs a person to agree to
   /// every region, and it writes a copy of its own.
   @State private var reviewing: ProcessableFile?
+  @Environment(\.accessibilityReduceMotion) private var isStill
 
-  /// The kinds of file in the list. What the sheet offers is decided from this,
-  /// so a PDF is asked different questions than a video.
-  private var kinds: Set<ConvertKind> {
-    Set(vm.files.compactMap { ConvertKind(fileType: $0.fileType) })
+  /// As tall whatever it holds, so the button never moves.
+  private static let barHeight: CGFloat = 56
+
+  /// The files a conversion is about now: the scope, or the whole list.
+  private var targets: [ProcessableFile] {
+    scope.map { ids in vm.files.filter { ids.contains($0.id) } } ?? vm.files
   }
 
-  private var totalSize: Int64 {
-    vm.files.reduce(0) { $0 + $1.fileSize }
-  }
+  /// The kinds of file being converted. What the sheet offers is decided from
+  /// this, so a PDF is asked different questions than a video.
+  private var kinds: Set<ConvertKind> { Set(targets.compactMap(\.convertKind)) }
+
+  private var totalSize: Int64 { targets.reduce(0) { $0 + $1.fileSize } }
+
+  /// The selected rows that are still on the list.
+  private var selected: Set<UUID> { selection.intersection(vm.files.map(\.id)) }
 
   private var preset: RulePreset? { vm.adhoc ?? vm.choice.resolved(against: model.presets) }
 
   var body: some View {
     VStack(spacing: 0) {
+      // Above the list, so the bar under it never moves when one comes or goes.
+      notices
       if vm.files.isEmpty {
         dropZone
       } else {
         fileTable
-      }
-      // The bar is there whenever there are files, with the button that
-      // converts them always in the same corner.
-      if vm.isProcessing {
         Divider()
-        processingBar
-      } else if !vm.files.isEmpty {
-        Divider()
-        convertBar
-      }
-
-      if let skipped = vm.skipped {
-        Divider()
-        Label(skipped, systemImage: "exclamationmark.triangle")
-          .font(.callout)
-          .foregroundStyle(.secondary)
-          .padding(.horizontal).padding(.vertical, 8)
-      }
-
-      // Where the need is: a file that would not open, and the tool that
-      // opens it. Once it is in, the files are tried again.
-      let openers = vm.openers
-      if !openers.isEmpty {
-        Divider()
-        VStack(alignment: .leading, spacing: 8) {
-          ForEach(openers, id: \.tool.id) { offer in
-            ToolOfferRow(
-              tool: offer.tool,
-              because: "\(offer.names) needs \(offer.tool.name) to open. It adds \(offer.tool.adds).",
-              installer: installer,
-              then: { vm.retry(offer.urls) }
-            )
-          }
-        }
-        .padding(.horizontal).padding(.vertical, 8)
+        // The bar is there whenever there are files, with the button that
+        // converts them always in the same corner.
+        Group { if vm.isProcessing { processingBar } else { convertBar } }
+          .padding(.horizontal, Metrics.inset)
+          .frame(height: Self.barHeight)
       }
     }
     .confirmsToolInstalls(with: installer)
@@ -90,13 +75,14 @@ struct BatchProcessingView: View {
     } isTargeted: { isTargeted = $0 }
     .overlay {
       if isTargeted, !vm.files.isEmpty {
-        RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous)
-          .strokeBorder(Color.accentColor, lineWidth: 2.5)
+        // The same lit border as the empty drop zone.
+        DropBorder(isLit: true)
+          .background(RoundedRectangle(cornerRadius: Metrics.blockRadius, style: .continuous).fill(Color.accentColor.opacity(0.06)))
           .padding(6)
           .allowsHitTesting(false)
       }
     }
-    .animation(Motion.quick, value: isTargeted)
+    .animation(Motion.unlessStill(Motion.quick, isStill), value: isTargeted)
     // A run started from History arrives here. Both hooks are needed: the
     // screen may already be showing, or may be about to appear because
     // something set this.
@@ -107,64 +93,112 @@ struct BatchProcessingView: View {
     .onChange(of: model.pending) { pending in if let pending { take(pending) } }
     .onChange(of: model.opened) { _ in takeOpened() }
     .navigationTitle("Convert")
-    .toolbar {
-      // Behind the maker these would act on a list nobody can see. Nothing to
-      // clear is not a reason to show a disabled bin: it is a reason for there to
-      // be no bin.
-      ToolbarItem(placement: .primaryAction) {
-        if model.presetEditor == nil, !vm.files.isEmpty {
-          Button { clear() } label: { Label("Clear", systemImage: "trash") }
-            .help("Clear the list")
-            .disabled(vm.isProcessing)
-        }
-      }
-      ToolbarItem(placement: .primaryAction) {
-        if model.presetEditor == nil {
-          // As dark as the others: drawn by itself it looked switched off.
-          Button { addFiles() } label: { Label("Add Files", systemImage: "plus").foregroundStyle(Color(nsColor: .labelColor).opacity(0.65)) }
-            .help("Add files")
-        }
-      }
-    }
-    .sheet(isPresented: $showingOptions) {
-      QuickConvertSheet(
-        kinds: kinds,
-        sources: vm.files,
-        presets: offeredPresets,
-        choice: $vm.choice,
-        sameAsLast: LastConversions.offer(for: vm.files),
-        onSameAsLast: sameAsLast,
-        onMore: openMaker,
-        onConvert: convert
-      )
-    }
-    .sheet(item: Binding(get: { model.droppedFolders.first }, set: { if $0 == nil, !model.droppedFolders.isEmpty { model.droppedFolders.removeFirst() } })) { dropped in
-      FolderSheet(dropped: dropped)
-    }
-    .sheet(item: $reviewing) { file in
-      RedactionReviewSheet(file: file) { written in
-        model.remember(written)
-        vm.lastSaving = "Covered copy written to \(written.lastPathComponent)."
-      }
-    }
-    .sheet(isPresented: Binding(get: { !asking.isEmpty }, set: { if !$0 { asking = [] } })) {
-      ConfirmationSheet(
-        groups: asking,
-        coordinator: model.coordinator,
-        onConvert: {
-          asking = []
-          start()
-        },
-        onCancel: { asking = [] }
-      )
-    }
+    .toolbar { toolbar }
+    .modifier(sheets)
     .confirmationDialog(summaryTitle, isPresented: $confirming) {
-      Button(vm.choice.destinationMode == .overwrite ? "Replace Files" : "Move Files", role: .destructive) {
-        start()
-      }
+      Button(replaceTitle, role: .destructive) { start() }
       Button("Cancel", role: .cancel) {}
     } message: {
       Text(summary)
+    }
+    .confirmationDialog("Remove all \(Counting.counted(vm.files.count, "file", "files")) from the list?", isPresented: $confirmingClear) {
+      Button("Remove all", role: .destructive) { clear() }
+      Button("Cancel", role: .cancel) {}
+    } message: {
+      Text("The files stay where they are. Only the list is cleared.")
+    }
+  }
+
+  @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+    // Behind the maker these would act on a list nobody can see.
+    ToolbarItemGroup(placement: .primaryAction) {
+      if model.presetEditor == nil {
+        Button { addFiles() } label: { Label("Add files…", systemImage: "plus") }
+          .labelStyle(.titleAndIcon)
+          .help("Add files or folders (⌘O)")
+        Button { confirmingClear = true } label: { Label("Clear list…", systemImage: "xmark.bin") }
+          .labelStyle(.titleAndIcon)
+          .help("Empty the list. The files stay where they are.")
+          .disabled(vm.files.isEmpty || vm.isProcessing)
+      }
+    }
+  }
+
+  private var sheets: some ViewModifier {
+    ConvertSheets(
+      showingOptions: $showingOptions,
+      asking: $asking,
+      reviewing: $reviewing,
+      options: {
+        QuickConvertSheet(
+          sources: targets,
+          presets: model.usablePresets,
+          choice: $vm.choice,
+          onSameAsLast: sameAsLast,
+          onMore: openMaker,
+          onConvert: { files in
+            narrow(to: files)
+            convert()
+          }
+        )
+      },
+      confirmation: {
+        ConfirmationSheet(
+          groups: asking,
+          total: targets.count,
+          coordinator: model.coordinator,
+          onConvert: {
+            asking = []
+            start()
+          },
+          onCancel: { asking = [] }
+        )
+      },
+      written: { written in
+        model.remember(written)
+        vm.lastSaving = "Covered copy written to \(written.lastPathComponent)."
+      }
+    )
+  }
+
+  // MARK: - Above the list
+
+  /// What was turned away, what would open it, and what the running batch is
+  /// waiting on.
+  @ViewBuilder private var notices: some View {
+    let openers = vm.openers
+    let pausedOrSlowed = vm.isProcessing && (vm.isPaused || vm.throttle != nil)
+    if vm.skipped != nil || !openers.isEmpty || pausedOrSlowed {
+      VStack(alignment: .leading, spacing: 8) {
+        if let skipped = vm.skipped {
+          Label {
+            Text(skipped).foregroundStyle(.secondary)
+          } icon: {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.heavier)
+          }
+        }
+        // Where the need is: a file that would not open, and the tool that
+        // opens it. Once it is in, the files are tried again.
+        ForEach(openers, id: \.tool.id) { offer in
+          ToolOfferRow(
+            tool: offer.tool,
+            because: "\(offer.needs) \(offer.tool.name) to open. It adds \(offer.tool.adds).",
+            installer: installer,
+            then: { vm.retry(offer.urls) }
+          )
+        }
+        if vm.isProcessing, vm.isPaused {
+          Label("Paused. Files already converting finish; nothing new starts.", systemImage: "pause.circle")
+            .foregroundStyle(.secondary)
+        }
+        if vm.isProcessing, let throttle = vm.throttle {
+          Label(throttle, systemImage: "thermometer.medium").foregroundStyle(.secondary)
+        }
+      }
+      .font(.callout)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.horizontal, Metrics.inset).padding(.vertical, 10)
+      Divider()
     }
   }
 
@@ -172,132 +206,92 @@ struct BatchProcessingView: View {
     let shape = RoundedRectangle(cornerRadius: Metrics.blockRadius, style: .continuous)
     return VStack(spacing: 14) {
       FileFan(isOpen: isTargeted)
-      Text("Drop files to convert").font(.title2.weight(.semibold))
-      Button { addFiles() } label: { Label("Choose Files…", systemImage: "folder") }
+      Text("Drop files to convert").font(.title3.weight(.semibold))
+      Button { addFiles() } label: { Label("Add files…", systemImage: "plus") }
         .controlSize(.large)
+        .help("Add files or folders (⌘O)")
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(shape.fill(Color.accentColor.opacity(isTargeted ? 0.08 : 0)))
     .overlay(DropBorder(isLit: isTargeted))
-    .padding(20)
+    .padding(Metrics.inset)
     .contentShape(Rectangle())
   }
 
-  /// The sentence for a file that failed or was left alone, if there is one.
-  private func failureReason(_ f: ProcessableFile) -> String? {
-    guard let status = vm.statusMap[f.id], status == .failed || status == .skipped else { return nil }
-    return vm.failures[f.id]
-  }
+  // MARK: - The list
 
   private var fileTable: some View {
-    Table(vm.files.sorted(using: sortOrder), sortOrder: $sortOrder) {
-      TableColumn("File", value: \.fileName) { f in
-        VStack(alignment: .leading, spacing: 2) {
-        HStack(spacing: 8) {
-          PreviewImage(url: f.url, maxPixels: 64)
-            .frame(width: 24, height: 24)
-            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-            // A white picture on a white list has no edge of its own.
-            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Color.primary.opacity(0.12)))
-            .accessibilityHidden(true)
-          Text(f.fileName)
-            .lineLimit(1)
-            .truncationMode(.middle)
-        }
-          // Why it failed, whole, under the file it is about (#65): cut off in
-          // the Status column it was the part of the sentence nobody saw.
-          if let reason = failureReason(f) {
-            Text(reason)
-              .font(.caption)
-              .foregroundStyle(.secondary)
-              .fixedSize(horizontal: false, vertical: true)
-              .textSelection(.enabled)
-              .padding(.leading, 32)
-          }
-        }
-          .frame(minHeight: 30)
-          .contextMenu {
-            // Images only: Vision reads pictures, and offering this for a CSV
-            // would be a menu item that finds nothing every time.
-            if FormatCatalog.isReadableImage(f.fileType) {
-              Button("Review for Redaction…") { reviewing = f }
-            }
-            if CutModel(file: f) != nil { Button("Cut…") { model.cut(f) } }
-          }
-      }
-      .width(min: 180, ideal: 300)
-      TableColumn("Type", value: \.kindName) { f in
-        Text(f.kindName)
-          .foregroundStyle(.secondary)
-      }
-      .width(min: 110, ideal: 140)
-      TableColumn("Size", value: \.fileSize) { f in
-        Text(f.fileSize.formatted(.byteCount(style: .file)))
-          .foregroundStyle(.secondary).monospacedDigit()
-      }
-      TableColumn("Dimensions") { f in
-        Text(f.dimensions.map { "\($0.width) × \($0.height)" } ?? "—").foregroundStyle(.secondary)
-      }
-      TableColumn("Status") { f in
-        // Nothing until there is something to say: a list that has not been
-        // converted is not a list of pending files.
-        let status = vm.statusMap[f.id]
-        HStack(spacing: 6) {
-          if status == .processing, let fraction = vm.fileProgress[f.id] {
-            ProgressView(value: fraction).progressViewStyle(.linear).frame(maxWidth: 120)
-          } else if let status {
-            status.label
-          }
-          // One file taking too long is a file, not a batch.
-          if vm.isProcessing, status == .processing || status == nil {
-            Button { vm.cancel(f, model: model) } label: {
-              Image(systemName: "xmark.circle.fill")
-            }
-            .buttonStyle(.borderless)
-            .foregroundStyle(.secondary)
-            .help("Stop converting this one")
-            // Without it VoiceOver reads the symbol's own name: "Close".
-            .accessibilityLabel(Text("Stop converting \(f.fileName)"))
-          }
-        }
-      }
+    ConvertFileTable(
+      vm: vm,
+      rows: vm.files.sorted(using: sortOrder),
+      selection: $selection,
+      sortOrder: $sortOrder,
+      remove: remove,
+      stop: { vm.cancel($0, model: model) }
+    ) { ids in
+      rowMenu(ids)
     }
-    .tableStyle(.inset(alternatesRowBackgrounds: false))
   }
 
-  private var processingBar: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      HStack(spacing: 14) {
-        ProgressView(value: vm.progress).progressViewStyle(.linear)
-        Button(vm.isPaused ? "Resume" : "Pause") {
-          if vm.isPaused { vm.resume() } else { vm.pause() }
-        }
-        Button("Cancel") { vm.cancel(model: model) }
-      }
-      if vm.isPaused {
-        Label(
-          "Paused. Files already converting finish; nothing new starts.",
-          systemImage: "pause.circle"
-        )
-        .font(.caption)
-        .foregroundStyle(.secondary)
-      }
-      if let throttle = vm.throttle {
-        Label(throttle, systemImage: "thermometer.medium")
-          .font(.caption)
-          .foregroundStyle(.secondary)
+  /// The menu on the rows: what is selected, or the one row under the pointer.
+  @ViewBuilder private func rowMenu(_ ids: Set<UUID>) -> some View {
+    if ids.isEmpty {
+      Button("Add files…") { addFiles() }
+    } else {
+      Button("Convert \(Counting.counted(ids.count, "file", "files"))…") { openOptions(for: ids) }
+        .disabled(vm.isProcessing)
+      Button("Remove from list") { remove(ids) }
+      if ids.count == 1, let file = vm.files.first(where: { ids.contains($0.id) }) {
+        let canReview = FormatCatalog.isReadableImage(file.fileType)
+        let canTrim = CutModel(file: file) != nil
+        if canReview || canTrim { Divider() }
+        // Images only: Vision reads pictures, and offering this for a CSV
+        // would be a menu item that finds nothing every time.
+        if canReview { Button("Review for redaction…") { reviewing = file } }
+        if canTrim { Button("Trim…") { model.cut(file) } }
       }
     }
-    .padding()
+  }
+
+  // MARK: - The bar
+
+  private var processingBar: some View {
+    HStack(spacing: 14) {
+      if let startsAt = vm.startsAt {
+        // Waiting to begin: there is nothing to pause yet, and an empty bar
+        // said nothing about when it would start.
+        Label("Starts at \(startsAt.formatted(date: .omitted, time: .shortened))", systemImage: "clock")
+          .foregroundStyle(.secondary)
+        Spacer()
+        Button("Start now") { vm.startsAt = nil }
+      } else {
+        ProgressView(value: vm.progress)
+          .progressViewStyle(.linear)
+          .accessibilityLabel("Converting")
+          .accessibilityValue("\(vm.finished) of \(vm.total)")
+        Text("\(vm.finished) of \(vm.total)")
+          .font(.callout).monospacedDigit().foregroundStyle(.secondary)
+          .fixedSize()
+        Button { if vm.isPaused { vm.resume() } else { vm.pause() } } label: {
+          // One width for both words, so Cancel stays under the pointer.
+          Text(vm.isPaused ? "Resume" : "Pause").frame(minWidth: 56)
+        }
+      }
+      Button("Cancel") { vm.cancel(model: model) }
+    }
   }
 
   /// The button that converts, and beside it what the last batch cost once it
   /// is known. Measured, not promised.
   private var convertBar: some View {
-    HStack(spacing: 14) {
-      if let saving = vm.lastSaving {
-        Text(saving).font(.callout).foregroundStyle(.secondary)
-      }
+    let said = vm.lastSaving ?? "\(Counting.counted(vm.files.count, "file", "files")): \(Counting.kinds(of: vm.files))"
+    return HStack(spacing: 14) {
+      Text(said)
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .truncationMode(.tail)
+        .help(said)
       Spacer()
       Menu {
         StartChoices(batch: vm)
@@ -307,11 +301,23 @@ struct BatchProcessingView: View {
       .menuStyle(.borderlessButton)
       .fixedSize()
       .help("Start this conversion now, or later")
-      Button(vm.convertTitle) { openOptions() }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.large)
+      convertButton
     }
-    .padding()
+  }
+
+  /// Return presses it - but not from behind the maker, which covers this
+  /// screen without taking it away.
+  @ViewBuilder private var convertButton: some View {
+    let button = Button(vm.convertTitle(selected: selected.count)) {
+      openOptions(for: selected.isEmpty ? nil : selected)
+    }
+    .buttonStyle(.borderedProminent)
+    .controlSize(.large)
+    if model.presetEditor == nil {
+      button.keyboardShortcut(.defaultAction)
+    } else {
+      button
+    }
   }
 
   // MARK: - Doing it
@@ -327,12 +333,18 @@ struct BatchProcessingView: View {
     guard !vm.files.isEmpty else { return }
     if wasEmpty {
       // A new batch starts from nothing but where its files go. The last
-      // batch's choice is one press away, as "Same as Last", instead of
+      // batch's choice is one press away, as "Same as last", instead of
       // riding along where it may not fit - a film's MOV · 1280×720 · HEVC
       // showed on the next song.
       vm.choice = vm.choice.cleared()
     }
     route()
+  }
+
+  private func remove(_ ids: Set<UUID>) {
+    withAnimation(Motion.unlessStill(Motion.quick, isStill)) { vm.remove(ids, model: model) }
+    selection.subtract(ids)
+    if vm.files.isEmpty { vm.adhoc = nil }
   }
 
   /// What, if anything, to ask before converting what was just dropped.
@@ -347,12 +359,14 @@ struct BatchProcessingView: View {
     // conversions writing the same output names at once.
     // Nor while the maker is open over the list: they join what it converts.
     guard !vm.isProcessing, model.presetEditor == nil else { return }
+    // A drop is about the whole list.
+    scope = nil
     // Nothing chosen yet: the sheet is the question. Asked before "Replace
     // these files?", which a new batch kept from the last one's Overwrite
     // asked about a conversion nobody had picked.
     guard preset != nil else { openOptions(); return }
 
-    let plans = vm.files.map {
+    let plans = targets.map {
       ConversionPlan(file: $0, preset: preset, destinationMode: vm.choice.destinationMode)
     }
 
@@ -380,8 +394,8 @@ struct BatchProcessingView: View {
     guard let preset else { return [] }
 
     var seen: [ConvertKind: (file: ProcessableFile, plan: ConversionPlan, count: Int)] = [:]
-    for (file, plan) in zip(vm.files, plans) {
-      guard let kind = ConvertKind(fileType: file.fileType) else { continue }
+    for (file, plan) in zip(targets, plans) {
+      guard let kind = file.convertKind else { continue }
       if var already = seen[kind] {
         already.count += 1
         // The one worth asking about represents the group; a silent file in a
@@ -411,24 +425,23 @@ struct BatchProcessingView: View {
       .sorted { $0.kind.rawValue < $1.kind.rawValue }
   }
 
-  /// The presets the sheet shows: the ones that take at least one of these
-  /// files, and whose format every one of them can become. Decided here as
-  /// well as in the sheet, because this list is also what a choice carried
-  /// over from the last batch is checked against.
-  private var offeredPresets: [RulePreset] {
-    model.usablePresets.filter { preset in
-      vm.files.contains { preset.accepts($0.url) } && preset.suits(kinds) && preset.suits(vm.files)
-    }
-  }
-
   private func clear() {
     vm.clear()
     vm.adhoc = nil
+    selection = []
+    scope = nil
+  }
+
+  /// The rows a conversion is about, from now until it starts.
+  private func narrow(to files: [ProcessableFile]) {
+    scope = files.count == vm.files.count ? nil : Set(files.map(\.id))
   }
 
   /// The sheet is the place where the user says what they want, so opening it
   /// puts them back in charge of the chain.
-  private func openOptions() {
+  /// - Parameter ids: the rows it is about; nil is all of them.
+  private func openOptions(for ids: Set<UUID>? = nil) {
+    scope = ids
     vm.adhoc = nil
     vm.choice = vm.choice.cleared()
     showingOptions = true
@@ -441,11 +454,12 @@ struct BatchProcessingView: View {
   }
 
   /// The maker with these files in it, and back here however it is left.
-  private func openMaker() {
+  private func openMaker(_ files: [ProcessableFile]) {
+    narrow(to: files)
     model.presetEditor = PresetEditorRequest(
       preset: vm.choice.draftForMaker,
       conversion: EditorConversion(
-        sources: vm.files,
+        sources: files,
         fitMode: model.settings.defaultFitMode,
         mode: vm.choice.destinationMode,
         destination: vm.choice.destinationURL,
@@ -464,17 +478,15 @@ struct BatchProcessingView: View {
   /// The last conversion of this kind, run on these files: the same chain and
   /// the same place, with the same question first if that place is over the
   /// originals.
-  private func sameAsLast() {
-    guard let last = LastConversions.offer(for: vm.files) else { return }
+  private func sameAsLast(_ files: [ProcessableFile]) {
+    guard let last = LastConversions.offer(for: files) else { return }
+    narrow(to: files)
     vm.adhoc = last.preset
     vm.choice.destinationMode = last.mode
     vm.choice.destinationURL = last.destination
     if last.mode == .copyTo { start() } else { confirming = true }
   }
 
-  /// Take a conversion handed over from somewhere else in the app - the same
-  /// files or new ones, with the chain a past run used - and put it through the
-  /// ordinary route, gate and confirmations included.
   /// Files opened from the Dock or Open With: a drop, made elsewhere.
   private func takeOpened() {
     let urls = model.opened
@@ -483,6 +495,9 @@ struct BatchProcessingView: View {
     add(urls)
   }
 
+  /// Take a conversion handed over from somewhere else in the app - the same
+  /// files or new ones, with the chain a past run used - and put it through the
+  /// ordinary route, gate and confirmations included.
   private func take(_ pending: AppModel.PendingConversion) {
     // Never cleared while a batch runs: that emptied the rows mid-run. Files
     // dropped on a preset join what is already here.
@@ -500,24 +515,35 @@ struct BatchProcessingView: View {
 
   private func start() {
     guard let preset else { return }
+    let only = scope
     LastConversions.record(
       LastConversion(preset: preset, mode: vm.choice.destinationMode, destination: vm.choice.destinationURL),
       for: kinds
     )
+    scope = nil
     Task {
       await vm.convert(
         model: model,
         preset: preset,
         mode: vm.choice.destinationMode,
-        destination: vm.choice.destinationURL
+        destination: vm.choice.destinationURL,
+        only: only
       )
     }
   }
 
+  private var replaceTitle: String {
+    let isOne = targets.count == 1
+    return vm.choice.destinationMode == .overwrite
+      ? (isOne ? "Replace file" : "Replace files")
+      : (isOne ? "Move file" : "Move files")
+  }
+
   private var summaryTitle: String {
-    vm.choice.destinationMode == .overwrite
-      ? (vm.files.count == 1 ? "Replace this file?" : "Replace these \(vm.files.count) files?")
-      : (vm.files.count == 1 ? "Move this file?" : "Move these \(vm.files.count) files?")
+    let count = targets.count
+    return vm.choice.destinationMode == .overwrite
+      ? (count == 1 ? "Replace this file?" : "Replace these \(count) files?")
+      : (count == 1 ? "Move this file?" : "Move these \(count) files?")
   }
 
   /// What is about to happen, in the order it matters: what changes, where it
@@ -525,7 +551,7 @@ struct BatchProcessingView: View {
   private var summary: String {
     var lines: [String] = []
 
-    lines.append("\(vm.files.count) file\(vm.files.count == 1 ? "" : "s"), \(totalSize.formatted(.byteCount(style: .file)))")
+    lines.append("\(Counting.counted(targets.count, "file", "files")), \(totalSize.sizeText)")
 
     if let preset {
       let chain = preset.actions.map(PresetChip.text).joined(separator: " · ")
@@ -548,349 +574,33 @@ struct BatchProcessingView: View {
     return lines.joined(separator: "\n")
   }
 
+  /// The same panel as File ▸ Add Files…, so the two do the same thing.
   private func addFiles() {
-    let panel = NSOpenPanel()
-    panel.allowsMultipleSelection = true
-    // A folder is converted whole, as its name and its folders' names say.
-    panel.canChooseDirectories = true
-    panel.canChooseFiles = true
-    if panel.runModal() == .OK { add(panel.urls) }
-  }
-}
-
-@MainActor
-final class BatchViewModel: ObservableObject {
-  @Published var files: [ProcessableFile] = []
-  /// Put here, and nothing done about them yet.
-  var waiting: Int { files.filter { statusMap[$0.id] == nil }.count }
-  /// What they should become, kept with them.
-  @Published var choice = ConvertChoice()
-  /// A chain handed to the screen rather than chosen on it - a row in history
-  /// asking to be run again. It is not one of the saved presets, so it cannot
-  /// be looked up by id, and it stands until the user opens the sheet and says
-  /// something else.
-  @Published var adhoc: RulePreset?
-  @Published var statusMap: [UUID: ProcessingStatus] = [:]
-  /// Why a file failed, as the engine said it. The row used to say "Failed"
-  /// and nothing else, with the reason thrown away.
-  @Published var failures: [UUID: String] = [:]
-  @Published var fileProgress: [UUID: Double] = [:]
-  @Published var isProcessing = false
-  /// When to begin, where that is not now.
-  @Published var startsAt: Date?
-  @Published var progress: Double = 0
-  /// What the last batch actually cost, once it is known. Guessing beforehand
-  /// would be a guess; this is measured.
-  @Published var lastSaving: String?
-  /// Whether the files on screen have been through a batch.
-  @Published private var hasConverted = false
-
-  var convertTitle: String { hasConverted ? "Convert Again…" : "Convert…" }
-
-  /// What was dropped and not taken, and why. Files Forge cannot open used to
-  /// be discarded without a word: drop ten and see seven, with nothing to say
-  /// which three were missing or what was wrong with them.
-  @Published var skipped: String?
-
-  /// Whether the queue is holding back new files.
-  @Published var isPaused = false
-  /// Why the engine has backed off, when it has, in the user's words.
-  @Published var throttle: String?
-
-  private let cancellation = OSAllocatedUnfairLock(initialState: false)
-  /// Rows somebody stopped by hand. A row waiting its turn has no task to
-  /// cancel yet, so the batch asks this before starting it.
-  private let stopped = OSAllocatedUnfairLock(initialState: Set<UUID>())
-
-  func add(_ urls: [URL]) {
-    // What the last batch cost describes files that are no longer the ones on
-    // screen, so it stops being shown the moment the batch changes.
-    lastSaving = nil
-    skipped = nil
-
-    var known = Set(files.map(\.url))
-    var added: [ProcessableFile] = []
-    var unreadable: [URL] = []
-
-    for url in urls {
-      guard let file = try? ProcessableFile(url: url) else {
-        unreadable.append(url)
-        continue
-      }
-      // Looked up, not looked for: five thousand of them held the window still
-      // for seconds.
-      guard known.insert(file.url).inserted else { continue }
-      added.append(file)
-    }
-
-    files.append(contentsOf: added)
-    if !added.isEmpty { hasConverted = false }
-    loadVideoDimensions(for: added)
-    skipped = Self.describe(unreadable)
-    // Turned away, or taken in with nothing that can read it - an old Word
-    // file is a file macOS can name and Forge cannot open.
-    let unopened = added.filter { file in !Conversions.processors.contains { $0.canProcess(file) } }.map(\.url)
-    turnedAway = unreadable + unopened
-  }
-
-  /// What was turned away, kept so it can be tried again once a tool is in.
-  @Published private(set) var turnedAway: [URL] = []
-
-  struct Opener {
-    let tool: ExternalTool
-    let urls: [URL]
-    var names: String {
-      urls.count == 1 ? urls[0].lastPathComponent : "\(urls.count) of these files"
-    }
-  }
-
-  /// For each tool that would open something turned away, which files.
-  var openers: [Opener] {
-    var grouped: [String: (tool: ExternalTool, urls: [URL])] = [:]
-    for url in turnedAway {
-      guard let tool = ToolOffers.opener(for: url) else { continue }
-      grouped[tool.binary, default: (tool, [])].urls.append(url)
-    }
-    return grouped.values.map { Opener(tool: $0.tool, urls: $0.urls) }.sorted { $0.tool.name < $1.tool.name }
-  }
-
-  /// Once a tool is in, the files it opens are taken in again.
-  func retry(_ urls: [URL]) {
-    files.removeAll { file in urls.contains(file.url) }
+    guard let urls = ForgeCommands.chooseFiles() else { return }
     add(urls)
   }
-
-  /// The files that were turned away, named by what they are rather than
-  /// counted: "Forge cannot open .zzz" is something to act on.
-  static func describe(_ unreadable: [URL]) -> String? {
-    guard !unreadable.isEmpty else { return nil }
-
-    let kinds = Set(unreadable.map { $0.pathExtension.lowercased() })
-      .filter { !$0.isEmpty }
-      .sorted()
-      .map { ".\($0)" }
-
-    let what = kinds.isEmpty ? "those files" : kinds.joined(separator: ", ")
-    return unreadable.count == 1
-      ? "\(unreadable[0].lastPathComponent) was not added: Forge cannot open \(what)."
-      : "\(unreadable.count) files were not added: Forge cannot open \(what)."
-  }
-
-  /// Video sizes need the asset opened, which is far too slow to do for every
-  /// file while the drop is being handled. They fill in as they arrive.
-  private func loadVideoDimensions(for added: [ProcessableFile]) {
-    for file in added where file.dimensions == nil {
-      Task { [weak self] in
-        guard let size = await ProcessableFile.videoDimensions(url: file.url, type: file.fileType) else { return }
-        guard let self, let index = self.files.firstIndex(where: { $0.id == file.id }) else { return }
-        self.files[index].dimensions = size
-      }
-    }
-  }
-
-  func clear() {
-    files.removeAll()
-    statusMap.removeAll()
-    failures.removeAll()
-    fileProgress.removeAll()
-    progress = 0
-    lastSaving = nil
-    hasConverted = false
-  }
-
-  /// Stop starting new files. The ones already converting finish: a native
-  /// encode cannot be frozen halfway, and a button that claimed to would be
-  /// lying about what happened to the file.
-  func pause() {
-    isPaused = true
-    Task { await BatchEngine.shared.pause() }
-  }
-
-  func resume() {
-    isPaused = false
-    Task { await BatchEngine.shared.resume() }
-  }
-
-  /// Stop one file. The rest of the batch carries on.
-  func cancel(_ file: ProcessableFile, model: AppModel) {
-    statusMap[file.id] = .cancelled
-    fileProgress.removeValue(forKey: file.id)
-    stopped.withLock { _ = $0.insert(file.id) }
-    let coordinator = model.coordinator
-    Task { await coordinator.cancel(file.id) }
-  }
-
-  func cancel(model: AppModel) {
-    // The flag stops new files from being started; cancelling the coordinator
-    // stops the ones already running. Doing only the second let the loop keep
-    // queueing work after the user asked it to stop.
-    cancellation.withLock { $0 = true }
-    let coordinator = model.coordinator
-    Task { await coordinator.cancelAll() }
-  }
-
-  func convert(model: AppModel, preset: RulePreset, mode: DestinationMode, destination: URL?) async {
-    // Two batches over one list would race for the same output names, and the
-    // second would report files the first is still writing.
-    guard !files.isEmpty, !isProcessing else { return }
-
-    let cancellation = self.cancellation
-    cancellation.withLock { $0 = false }
-    let stopped = self.stopped
-    stopped.withLock { $0.removeAll() }
-    isPaused = false
-    await BatchEngine.shared.resume()
-    isProcessing = true
-    progress = 0
-    fileProgress.removeAll()
-    statusMap.removeAll()
-    failures.removeAll()
-    lastSaving = nil
-    defer { isProcessing = false }
-
-    // Not yet, where it was asked for later. Stopped in the meantime it is not
-    // begun at all.
-    while let startsAt, startsAt > Date(), !cancellation.withLock({ $0 }) { try? await Task.sleep(nanoseconds: 500_000_000) }
-    self.startsAt = nil
-    guard !cancellation.withLock({ $0 }) else { return }
-
-    let total = files.count
-    let coordinator = model.coordinator
-    let limit = await coordinator.maxConcurrentNative
-
-    // Progress arrives far more often than the screen can use, so it is
-    // coalesced before hopping to the main actor rather than after.
-    let gates = OSAllocatedUnfairLock(initialState: [UUID: Double]())
-    let outputs = OSAllocatedUnfairLock(initialState: [URL]())
-
-    // What the engine is doing about the state of the Mac, asked for rather
-    // than pushed: it changes on the order of seconds, and a batch that
-    // redrew the screen every time the temperature moved would be worse than
-    // one that noticed a moment late.
-    let watching = Task { [weak self] in
-      while !Task.isCancelled {
-        let pressure = await BatchEngine.shared.currentPressure
-        await MainActor.run { self?.throttle = pressure == .none ? nil : pressure.reason }
-        try? await Task.sleep(nanoseconds: 2_000_000_000)
-      }
-    }
-    defer { watching.cancel() }
-
-    // What is added while it works is worked on as well, the same way.
-    var begun: Set<UUID> = []
-    while !cancellation.withLock({ $0 }) {
-      let next = files.filter { !begun.contains($0.id) }
-      guard !next.isEmpty else { break }
-      begun.formUnion(next.map(\.id))
-      _ = await Batch.run(
-      next,
-      preset: preset,
-      mode: mode,
-      destination: destination,
-      limit: limit,
-      coordinator: coordinator,
-      shouldContinue: { !cancellation.withLock { $0 } },
-      isCancelled: { id in stopped.withLock { $0.contains(id) } }
-    ) { [weak self] event in
-      if case .progress(let id, let fraction) = event {
-        let rounded = (fraction * 100).rounded() / 100
-        // Only a value that moved gets through, per file.
-        guard gates.withLock({ last in
-          if last[id] == rounded { return false }
-          last[id] = rounded
-          return true
-        }) else { return }
-      }
-      // Every file written, not the first one: the measured saving at the end
-      // of a batch counted one output of a two-format conversion and called it
-      // the total.
-      if case .finished(_, _, _, let written, _) = event, !written.isEmpty {
-        outputs.withLock { $0.append(contentsOf: written) }
-      }
-      Task { @MainActor [weak self] in self?.apply(event, of: max(total, self?.files.count ?? total), in: model) }
-    }
-    }
-
-    watching.cancel()
-    throttle = nil
-    hasConverted = true
-    // Against the files that were converted. Counting the ones that were
-    // stopped or failed as "before" made two finished films out of four read
-    // as 94% smaller.
-    lastSaving = Self.saving(
-      from: outputs.withLock { $0 },
-      sources: files.filter { statusMap[$0.id] == .completed },
-      isSomethingElse: files.contains { preset.tools(for: $0).contains(where: \.makesSomethingElse) }
-    )
-    await model.refreshHistory()
-
-    if model.settings.notifyWhenFinished, !cancellation.withLock({ $0 }) {
-      let finished = statusMap.values
-      await Notifier.batchFinished(
-        converted: finished.filter { $0 == .completed }.count,
-        failed: finished.filter { $0 == .failed }.count
-      )
-    }
-    // Stopped by hand is not finished.
-    if !cancellation.withLock({ $0 }) { model.settings.whenFinished.run(outputs.withLock { $0 }) }
-  }
-
-  /// What the batch cost, compared with what went in. A pure reading of file
-  /// sizes, so it belongs to nobody's actor.
-  /// - Parameter isSomethingElse: what was made is not the files in another form.
-  nonisolated static func saving(from outputs: [URL], sources: [ProcessableFile], isSomethingElse: Bool = false) -> String? {
-    guard !outputs.isEmpty else { return nil }
-    let before = sources.reduce(Int64(0)) { $0 + $1.fileSize }
-    let after = outputs.reduce(Int64(0)) { total, url in
-      let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size]) as? Int64
-      return total + (size ?? 0)
-    }
-    guard before > 0, after > 0 else { return nil }
-
-    let written = after.formatted(.byteCount(style: .file))
-    if isSomethingElse { return "\(written) written" }
-    let change = Int(((Double(before) - Double(after)) / Double(before) * 100).rounded())
-    if change > 0 { return "\(written) written, \(change)% smaller" }
-    if change < 0 { return "\(written) written, \(-change)% larger" }
-    return "\(written) written"
-  }
-
-  private func apply(_ event: Batch.Event, of total: Int, in model: AppModel) {
-    switch event {
-    case .started(let id):
-      statusMap[id] = .processing
-
-    case .progress(let id, let fraction):
-      fileProgress[id] = fraction
-
-    case .finished(let id, let status, let output, _, let error):
-      statusMap[id] = status
-      failures[id] = status == .failed || status == .skipped ? error : nil
-      fileProgress[id] = status == .completed ? 1 : 0
-      if let output { model.remember(output) }
-      let done = statusMap.values.filter { $0 != .pending && $0 != .processing }.count
-      progress = total > 0 ? Double(done) / Double(total) : 0
-    }
-  }
-
 }
 
-private extension ProcessableFile {
-  /// What the Type column shows and sorts by.
-  var kindName: String { fileType.localizedDescription ?? fileType.preferredFilenameExtension ?? "—" }
-}
+/// The sheets the Convert screen puts up, kept together so the screen reads as
+/// what it shows.
+private struct ConvertSheets<Options: View, Confirmation: View>: ViewModifier {
+  @EnvironmentObject private var model: AppModel
+  @Binding var showingOptions: Bool
+  @Binding var asking: [ConfirmationGroup]
+  @Binding var reviewing: ProcessableFile?
+  @ViewBuilder let options: () -> Options
+  @ViewBuilder let confirmation: () -> Confirmation
+  let written: (URL) -> Void
 
-/// When the next conversion starts.
-struct StartChoices: View {
-  @ObservedObject var batch: BatchViewModel
-
-  var body: some View {
-    Button(batch.startsAt == nil ? "✓ Now" : "Now") { batch.startsAt = nil }
-    ForEach([15, 60, 180, 480], id: \.self) { minutes in
-      Button(minutes < 60 ? "In \(minutes) minutes" : "In \(minutes / 60) \(minutes == 60 ? "hour" : "hours")") {
-        batch.startsAt = Date().addingTimeInterval(Double(minutes) * 60)
+  func body(content: Content) -> some View {
+    content
+      .sheet(isPresented: $showingOptions) { options() }
+      .sheet(item: Binding(get: { model.droppedFolders.first }, set: { if $0 == nil, !model.droppedFolders.isEmpty { model.droppedFolders.removeFirst() } })) { dropped in
+        FolderSheet(dropped: dropped)
       }
-    }
-    if let startsAt = batch.startsAt { Text("At \(startsAt.formatted(date: .omitted, time: .shortened))") }
+      .sheet(item: $reviewing) { file in
+        RedactionReviewSheet(file: file, onFinish: written)
+      }
+      .sheet(isPresented: Binding(get: { !asking.isEmpty }, set: { if !$0 { asking = [] } })) { confirmation() }
   }
 }

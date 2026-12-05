@@ -280,8 +280,8 @@ final class MediaProcessor: FileProcessor, @unchecked Sendable {
     try? FileManager.default.removeItem(at: output)
     throw ProcessingError.tooBig(
       reason: "\(asset.url.lastPathComponent) cannot be made to fit in "
-        + "\(Int64(ceiling).formatted(.byteCount(style: .file))): the smallest it came out was "
-        + "\(smallest.formatted(.byteCount(style: .file))). A smaller picture would fit; so would a shorter video."
+        + "\(Int64(ceiling).sizeText): the smallest it came out was "
+        + "\(smallest.sizeText). A smaller picture would fit; so would a shorter video."
     )
   }
 
@@ -1073,8 +1073,8 @@ final class MediaProcessor: FileProcessor, @unchecked Sendable {
     // to keep it - nothing can make a WAV smaller - that is said, not skipped.
     if let ceiling, let size = try? Self.fileSize(output), size > Int64(ceiling) {
       throw ProcessingError.conversionFailed(
-        reason: "\(input.lastPathComponent) comes out at \(size.formatted(.byteCount(style: .file))), over the "
-          + "\(Int64(ceiling).formatted(.byteCount(style: .file))) asked for, and "
+        reason: "\(input.lastPathComponent) comes out at \(size.sizeText), over the "
+          + "\(Int64(ceiling).sizeText) asked for, and "
           + "\((FormatCatalog.fileExtension(for: outputType) ?? "this format").uppercased()) cannot be made smaller."
       )
     }
