@@ -148,7 +148,7 @@ extension Tool {
       case .border: return "A frame round it, in white or black"
       case .mark: return "Words in the corner"
       case .digest: return "SHA-256 or Base64, as text"
-      case .without: return "The GPS position, the serial numbers, the date or the author"
+      case .without: return "The GPS position, the serial numbers, the camera’s name, the date or the author"
       case .roughGPS: return "The GPS position to within so many kilometers"
       case .wave: return "A video of its waveform, to post where only videos go"
       case .enhance: return "Better light and colors, chosen by macOS"
@@ -462,6 +462,7 @@ extension Tool.Without {
     switch self {
     case .gps: return "Without the GPS position"
     case .serial: return "Without the serial numbers"
+    case .camera: return "Without the camera’s name"
     case .date: return "Without the date"
     case .author: return "Without the author"
     }

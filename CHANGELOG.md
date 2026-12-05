@@ -41,6 +41,11 @@ the commits; this is what somebody using it would notice.
   there are sixteen, and is a block in the preset editor. For pictures. The
   Store's `_igpost`, `_story` and `_email` now include it; a copy installed
   before is not changed.
+- **`_nocamera`.** A picture without what its camera and its lens are
+  called: the make, the model, the lens's name and the maker's own notes.
+  The serial numbers, the date and the place stay, each with a word of its
+  own; `_privacy` takes all of it as before. From a name, a folder's name,
+  `--do nocamera`, the MCP server, and as a block in the preset editor.
 - **`_privacy` in four words.** `_nogps`, `_noserial`, `_nodate` and
   `_noauthor` each take one thing out of a picture and leave the rest, and
   they add up: `holiday_800px_nogps_noserial.jpg` has no place and no serial

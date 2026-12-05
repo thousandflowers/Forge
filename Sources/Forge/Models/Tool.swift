@@ -117,7 +117,7 @@ enum Tool: Hashable, Sendable {
   /// One thing a picture says about where, with what, when and by whom it
   /// was made. Each is its own word, and the word says the one thing it takes.
   enum Without: String, CaseIterable, Sendable {
-    case gps = "nogps", serial = "noserial", date = "nodate", author = "noauthor"
+    case gps = "nogps", serial = "noserial", camera = "nocamera", date = "nodate", author = "noauthor"
   }
 
   enum Division: Hashable, Sendable {

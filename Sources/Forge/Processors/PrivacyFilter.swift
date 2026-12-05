@@ -116,6 +116,10 @@ enum PrivacyFilter {
     kCGImagePropertyTIFFDocumentName as String,
   ]
 
+  /// How the block a maker keeps its own notes in is called: `{MakerApple}`,
+  /// `{MakerCanon}`. The maker is in the name.
+  private static let makersOwn = "{Maker"
+
   /// The properties to write, given the ones that were read.
   static func filter(
     _ properties: [CFString: Any],
@@ -139,7 +143,7 @@ enum PrivacyFilter {
       // A maker note is whatever the camera felt like writing, under a key
       // named after the camera. Listing the cameras would be a list nobody can
       // finish; the shape of the key is the rule.
-      if name.hasPrefix("{Maker") { continue }
+      if name.hasPrefix(makersOwn) { continue }
 
       if name == kCGImagePropertyExifDictionary as String {
         kept[key] = strip(identifyingExif, from: value)
@@ -151,7 +155,7 @@ enum PrivacyFilter {
         kept[key] = value
       }
     }
-    // And whatever one of the four words takes, all of it takes: a serial
+    // And whatever one of the words takes, all of it takes: a serial
     // number in a block no list here names, as a DNG's is.
     // Of all of it, that is: asked only about the place, only the place goes.
     return policy == .stripAll ? filter(kept, without: Set(Tool.Without.allCases)) : kept
@@ -165,6 +169,18 @@ enum PrivacyFilter {
   /// The place has no line here because it is a block of its own, and the
   /// serial numbers have a rule beside their list: see `filter(_:without:)`.
   private static let taken: [Tool.Without: [String: Set<String>]] = [
+    // What the camera is called. Its serial numbers are another word's, and
+    // how long and how fast its lens is are numbers, and no name.
+    .camera: [
+      kCGImagePropertyTIFFDictionary as String: [
+        kCGImagePropertyTIFFMake as String,
+        kCGImagePropertyTIFFModel as String,
+        // Where a phone says what it is a second time: "iPhone 15 Pro".
+        kCGImagePropertyTIFFHostComputer as String,
+      ],
+      kCGImagePropertyExifDictionary as String: [kCGImagePropertyExifMakerNote as String],
+      kCGImagePropertyExifAuxDictionary as String: [kCGImagePropertyExifAuxLensID as String],
+    ],
     .date: [
       kCGImagePropertyExifDictionary as String: [
         kCGImagePropertyExifDateTimeOriginal as String,
@@ -218,8 +234,10 @@ enum PrivacyFilter {
   ]
 
   /// What a tag's name says, where it is not on a list: `CameraSerialNumber`,
-  /// `LensSerialNo`, `OwnerName`.
-  private static let said: [Tool.Without: String] = [.serial: "serial", .author: "ownername"]
+  /// `LensSerialNo`, `OwnerName`, `UniqueCameraModel`, `LensModel`.
+  private static let said: [Tool.Without: [String]] = [
+    .serial: ["serial"], .author: ["ownername"], .camera: ["cameramodel", "lensmodel", "lensmake"],
+  ]
 
   /// The words in a chain that each take one thing.
   static func parts(in operations: [Operation]) -> Set<Tool.Without> {
@@ -234,6 +252,8 @@ enum PrivacyFilter {
       let name = key as String
       // The position: the whole block but its clock, which is a date.
       if parts.contains(.gps), locationBlocks.contains(name) { continue }
+      // The maker's notes, filed under the maker's name.
+      if parts.contains(.camera), name.hasPrefix(makersOwn) { continue }
       guard let block = value as? [CFString: Any] else {
         kept[key] = value
         continue
@@ -243,7 +263,7 @@ enum PrivacyFilter {
       // choosing, in the maker's own block: what the name says is the rule,
       // as it is for the maker notes above. In any capitals, and read the
       // same way whatever language the Mac is in.
-      let named = said.filter { parts.contains($0.key) }.map(\.value)
+      let named = said.filter { parts.contains($0.key) }.flatMap(\.value)
       let isNamed: (String) -> Bool = { tag in named.contains { tag.lowercased().contains($0) } }
       kept[key] = block.filter { !listed.contains($0.key as String) && !isNamed($0.key as String) }
     }

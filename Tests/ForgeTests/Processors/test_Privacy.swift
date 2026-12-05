@@ -564,8 +564,8 @@ final class PrivacyTests: BaseTestCase {
   }
 }
 
-/// `_privacy` in four words, each of which says the one thing it takes:
-/// `_nogps`, `_noserial`, `_nodate`, `_noauthor`.
+/// `_privacy` in five words, each of which says the one thing it takes:
+/// `_nogps`, `_noserial`, `_nocamera`, `_nodate`, `_noauthor`.
 final class PrivacyWordTests: BaseTestCase {
   private typealias Tags = [CFString: Any]
 
@@ -582,6 +582,9 @@ final class PrivacyWordTests: BaseTestCase {
       kCGImagePropertyTIFFDictionary: [
         kCGImagePropertyTIFFMake: "Fake",
         kCGImagePropertyTIFFModel: "Camera One",
+        // Where a phone writes what it is called a second time.
+        kCGImagePropertyTIFFHostComputer: "Camera One",
+        kCGImagePropertyTIFFSoftware: "1.0",
         kCGImagePropertyTIFFArtist: "Mario Rossi",
         kCGImagePropertyTIFFDateTime: "2026:09:05 12:00:00",
       ] as Tags,
@@ -590,6 +593,8 @@ final class PrivacyWordTests: BaseTestCase {
         kCGImagePropertyExifBodySerialNumber: "SN-000000",
         kCGImagePropertyExifLensSerialNumber: "LENS-111",
         kCGImagePropertyExifCameraOwnerName: "Mario Rossi",
+        kCGImagePropertyExifLensMake: "Fake",
+        kCGImagePropertyExifLensModel: "Lens One 50mm",
         kCGImagePropertyExifFNumber: 2.8,
       ] as Tags,
       kCGImagePropertyIPTCDictionary: [
@@ -630,7 +635,16 @@ final class PrivacyWordTests: BaseTestCase {
     var hasAnAuthor: Bool {
       tiff[kCGImagePropertyTIFFArtist] != nil || exif[kCGImagePropertyExifCameraOwnerName] != nil || iptc[kCGImagePropertyIPTCByline] != nil
     }
-    var hasTheCamera: Bool { tiff[kCGImagePropertyTIFFMake] != nil }
+    /// What the camera and the lens are called, in any of the places.
+    var cameraNames: [String] {
+      [tiff[kCGImagePropertyTIFFMake], tiff[kCGImagePropertyTIFFModel], tiff[kCGImagePropertyTIFFHostComputer],
+       exif[kCGImagePropertyExifLensMake], exif[kCGImagePropertyExifLensModel]].compactMap { $0 as? String }
+    }
+    /// Any of them, for what is to take them all.
+    var hasTheCamera: Bool { !cameraNames.isEmpty }
+    /// Every one, for what is to leave them alone.
+    var hasEveryCameraName: Bool { cameraNames.count == 5 }
+    var hasTheSoftware: Bool { tiff[kCGImagePropertyTIFFSoftware] != nil }
     var hasTheCity: Bool { iptc[kCGImagePropertyIPTCCity] != nil }
     var hasTheExposure: Bool { exif[kCGImagePropertyExifFNumber] != nil }
   }
@@ -651,6 +665,8 @@ final class PrivacyWordTests: BaseTestCase {
     XCTAssertEqual(Tool(word: "nogps"), .without(.gps))
     XCTAssertEqual(Tool(word: "noserial"), .without(.serial))
     XCTAssertEqual(Tool(word: "nodate"), .without(.date))
+    XCTAssertEqual(Tool(word: "nocamera"), .without(.camera))
+    XCTAssertEqual(Tool.without(.camera).title, "Without the camera’s name")
     XCTAssertEqual(Tool(word: "noauthor"), .without(.author))
     XCTAssertEqual(Tool(word: "NoGPS"), .without(.gps))
     for part in Tool.Without.allCases { XCTAssertEqual(Tool(word: Tool.without(part).word), .without(part)) }
@@ -665,33 +681,42 @@ final class PrivacyWordTests: BaseTestCase {
   /// The photo the tests start from says all of it.
   func test_thePhotoSaysEverything() throws {
     let said = try Said(try photograph("a.jpg"))
-    XCTAssertTrue(said.hasThePoint && said.hasSerials && said.hasADate && said.hasAnAuthor && said.hasTheCamera && said.hasTheCity)
+    XCTAssertTrue(said.hasThePoint && said.hasSerials && said.hasADate && said.hasAnAuthor && said.hasEveryCameraName && said.hasTheCity)
   }
 
   func test_nogps_takesThePoint_andNothingElse() async throws {
     let said = try await made(of: "a_nogps.jpg")
     XCTAssertNil(said.gps, "no GPS at all: not the point, the altitude or the GPS time")
-    XCTAssertTrue(said.hasSerials && said.hasADate && said.hasAnAuthor && said.hasTheCamera && said.hasTheExposure)
+    XCTAssertTrue(said.hasSerials && said.hasADate && said.hasAnAuthor && said.hasEveryCameraName && said.hasTheExposure)
     XCTAssertTrue(said.hasTheCity, "the name of the place is not GPS")
   }
 
   func test_noserial_takesTheSerialNumbers_andNothingElse() async throws {
     let said = try await made(of: "a_noserial.jpg")
     XCTAssertFalse(said.hasSerials)
-    XCTAssertTrue(said.hasThePoint && said.hasADate && said.hasAnAuthor && said.hasTheCamera && said.hasTheExposure)
+    XCTAssertTrue(said.hasThePoint && said.hasADate && said.hasAnAuthor && said.hasEveryCameraName && said.hasTheExposure)
+  }
+
+  /// The make, the model and what the lens is called: the serial numbers
+  /// have a word of their own, and how the picture was exposed is no name.
+  func test_nocamera_takesWhatTheCameraAndTheLensAreCalled_andNothingElse() async throws {
+    let said = try await made(of: "a_nocamera.jpg")
+    XCTAssertEqual(said.cameraNames, [])
+    XCTAssertTrue(said.hasThePoint && said.hasSerials && said.hasADate && said.hasAnAuthor && said.hasTheCity && said.hasTheExposure)
+    XCTAssertTrue(said.hasTheSoftware, "which version wrote it is not which camera")
   }
 
   /// A date is written in four places, and the GPS block has one of them.
   func test_nodate_takesEveryDate_andNothingElse() async throws {
     let said = try await made(of: "a_nodate.jpg")
     XCTAssertFalse(said.hasADate)
-    XCTAssertTrue(said.hasThePoint && said.hasSerials && said.hasAnAuthor && said.hasTheCamera && said.hasTheCity && said.hasTheExposure)
+    XCTAssertTrue(said.hasThePoint && said.hasSerials && said.hasAnAuthor && said.hasEveryCameraName && said.hasTheCity && said.hasTheExposure)
   }
 
   func test_noauthor_takesThePerson_andNothingElse() async throws {
     let said = try await made(of: "a_noauthor.jpg")
     XCTAssertFalse(said.hasAnAuthor)
-    XCTAssertTrue(said.hasThePoint && said.hasSerials && said.hasADate && said.hasTheCamera && said.hasTheCity && said.hasTheExposure)
+    XCTAssertTrue(said.hasThePoint && said.hasSerials && said.hasADate && said.hasEveryCameraName && said.hasTheCity && said.hasTheExposure)
   }
 
   /// What somebody asked for: smaller, with no place and no serial number,
@@ -701,7 +726,7 @@ final class PrivacyWordTests: BaseTestCase {
     XCTAssertEqual(said.width, 800)
     XCTAssertFalse(said.hasThePoint)
     XCTAssertFalse(said.hasSerials)
-    XCTAssertTrue(said.hasADate && said.hasTheCamera)
+    XCTAssertTrue(said.hasADate && said.hasEveryCameraName)
   }
 
   /// `_privacy` is all four and the camera's name too, as it was.
@@ -742,7 +767,7 @@ final class PrivacyWordTests: BaseTestCase {
     XCTAssertNil(said.gps?[kCGImagePropertyGPSAltitude], "how high gives the spot away")
     XCTAssertNil(said.gps?[kCGImagePropertyGPSImgDirection])
     XCTAssertNotNil(said.gps?[kCGImagePropertyGPSDateStamp], "the satellites' clock is a date, and has a word of its own")
-    XCTAssertTrue(said.hasSerials && said.hasADate && said.hasAnAuthor && said.hasTheCamera && said.hasTheCity && said.hasTheExposure)
+    XCTAssertTrue(said.hasSerials && said.hasADate && said.hasAnAuthor && said.hasEveryCameraName && said.hasTheCity && said.hasTheExposure)
   }
 
   func test_roughgps_isGps10km() async throws {
@@ -830,6 +855,82 @@ final class PrivacyWordTests: BaseTestCase {
     XCTAssertNotNil(block(all, kCGImagePropertyCIFFDictionary)[firmware])
   }
 
+  /// A camera is named in more places than the two a list would have: in
+  /// the notes its maker files under the maker's own name, in a DNG's block,
+  /// beside the lens in the auxiliary one. `_nocamera` takes those, and
+  /// leaves the numbers that are not a name.
+  func test_whereElseACameraIsNamed() {
+    let model = "UniqueCameraModel" as CFString, local = "LocalizedCameraModel" as CFString, serial = "CameraSerialNumber" as CFString
+    let before: Tags = [
+      "{MakerApple}" as CFString: ["1" as CFString: 14] as Tags,
+      kCGImagePropertyMakerCanonDictionary: [kCGImagePropertyMakerCanonLensModel: "EF50mm"] as Tags,
+      kCGImagePropertyDNGDictionary: [model: "Fake Camera One", local: "Camera One", serial: "D-1", "DNGVersion" as CFString: "1.4"] as Tags,
+      // A maker's block that is not called a maker's: in the capitals it likes.
+      kCGImagePropertyCIFFDictionary: ["UNIQUECAMERAMODEL" as CFString: "Fake Camera One", "LensModel" as CFString: "EF50mm", "Firmware" as CFString: "1.0"] as Tags,
+      kCGImagePropertyExifAuxDictionary: [
+        kCGImagePropertyExifAuxLensModel: "Lens One 50mm",
+        kCGImagePropertyExifAuxLensID: 42,
+        kCGImagePropertyExifAuxLensInfo: [50, 50, 1.8, 1.8],
+        kCGImagePropertyExifAuxSerialNumber: "SN-000000",
+      ] as Tags,
+      kCGImagePropertyExifDictionary: [
+        kCGImagePropertyExifMakerNote: "Fake's own notes",
+        kCGImagePropertyExifFNumber: 2.8,
+        kCGImagePropertyExifLensSpecification: [50, 50, 1.8, 1.8],
+      ] as Tags,
+      kCGImagePropertyTIFFDictionary: [
+        kCGImagePropertyTIFFMake: "Fake", kCGImagePropertyTIFFHostComputer: "Camera One", kCGImagePropertyTIFFSoftware: "1.0",
+      ] as Tags,
+      kCGImagePropertyColorModel: kCGImagePropertyColorModelRGB,
+    ]
+    func block(_ all: Tags, _ name: CFString) -> Tags { all[name] as? Tags ?? [:] }
+
+    let made = PrivacyFilter.filter(before, without: [.camera])
+
+    XCTAssertNil(made["{MakerApple}" as CFString], "the block is called by the maker's name")
+    XCTAssertNil(made[kCGImagePropertyMakerCanonDictionary])
+    XCTAssertNil(block(made, kCGImagePropertyExifDictionary)[kCGImagePropertyExifMakerNote])
+    XCTAssertNil(block(made, kCGImagePropertyDNGDictionary)[model])
+    XCTAssertNil(block(made, kCGImagePropertyDNGDictionary)[local])
+    XCTAssertNil(block(made, kCGImagePropertyExifAuxDictionary)[kCGImagePropertyExifAuxLensModel])
+    XCTAssertNil(block(made, kCGImagePropertyExifAuxDictionary)[kCGImagePropertyExifAuxLensID])
+    XCTAssertNil(block(made, kCGImagePropertyTIFFDictionary)[kCGImagePropertyTIFFMake])
+    XCTAssertNil(block(made, kCGImagePropertyTIFFDictionary)[kCGImagePropertyTIFFHostComputer], "a phone says what it is there too")
+    XCTAssertNil(block(made, kCGImagePropertyCIFFDictionary)["UNIQUECAMERAMODEL" as CFString], "in any capitals")
+    XCTAssertNil(block(made, kCGImagePropertyCIFFDictionary)["LensModel" as CFString])
+    XCTAssertNotNil(block(made, kCGImagePropertyCIFFDictionary)["Firmware" as CFString])
+
+    XCTAssertNotNil(block(made, kCGImagePropertyDNGDictionary)[serial], "the serial numbers have their own word")
+    XCTAssertNotNil(block(made, kCGImagePropertyExifAuxDictionary)[kCGImagePropertyExifAuxSerialNumber])
+    XCTAssertNotNil(block(made, kCGImagePropertyDNGDictionary)["DNGVersion" as CFString])
+    XCTAssertNotNil(block(made, kCGImagePropertyExifAuxDictionary)[kCGImagePropertyExifAuxLensInfo], "how long and how fast is not a name")
+    XCTAssertNotNil(block(made, kCGImagePropertyExifDictionary)[kCGImagePropertyExifLensSpecification])
+    XCTAssertNotNil(block(made, kCGImagePropertyExifDictionary)[kCGImagePropertyExifFNumber])
+    XCTAssertNotNil(block(made, kCGImagePropertyTIFFDictionary)[kCGImagePropertyTIFFSoftware])
+    XCTAssertNotNil(made[kCGImagePropertyColorModel], "what the colours are is not what the camera is")
+
+    // The other words leave all of it where it was.
+    for other in Tool.Without.allCases where other != .camera {
+      let left = PrivacyFilter.filter(before, without: [other])
+      XCTAssertNotNil(left["{MakerApple}" as CFString], other.rawValue)
+      XCTAssertNotNil(left[kCGImagePropertyMakerCanonDictionary], other.rawValue)
+      XCTAssertEqual(block(left, kCGImagePropertyDNGDictionary).count, other == .serial ? 3 : 4, other.rawValue)
+      XCTAssertEqual(block(left, kCGImagePropertyCIFFDictionary).count, 3, other.rawValue)
+      XCTAssertEqual(block(left, kCGImagePropertyTIFFDictionary).count, 3, other.rawValue)
+      XCTAssertNotNil(block(left, kCGImagePropertyExifDictionary)[kCGImagePropertyExifMakerNote], other.rawValue)
+      XCTAssertNotNil(block(left, kCGImagePropertyExifAuxDictionary)[kCGImagePropertyExifAuxLensModel], other.rawValue)
+      XCTAssertNotNil(block(left, kCGImagePropertyExifAuxDictionary)[kCGImagePropertyExifAuxLensID], other.rawValue)
+    }
+
+    // And all of it takes what the one word takes, wherever it is written.
+    let all = PrivacyFilter.filter(before, to: .stripAll)
+    XCTAssertNil(block(all, kCGImagePropertyDNGDictionary)[model])
+    XCTAssertNil(block(all, kCGImagePropertyDNGDictionary)[local])
+    XCTAssertNil(block(all, kCGImagePropertyCIFFDictionary)["UNIQUECAMERAMODEL" as CFString])
+    XCTAssertNil(block(all, kCGImagePropertyTIFFDictionary)[kCGImagePropertyTIFFHostComputer])
+    XCTAssertNotNil(block(all, kCGImagePropertyDNGDictionary)["DNGVersion" as CFString])
+  }
+
   /// Asked for no position and for a rough one: none.
   func test_nogpsWithARoughPosition_isNoPosition() async throws {
     let said = try await made(of: "a_gps10km_nogps.jpg")
@@ -857,9 +958,55 @@ final class PrivacyWordTests: BaseTestCase {
     return try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? Tags)
   }
 
+  // MARK: - Every way of saying `_nocamera`
+
+  private func ask(_ arguments: [String: Any]) async throws -> (text: String, isError: Bool) {
+    let server = MCPServer(presets: { [] }, coordinator: coordinator())
+    let answer = await server.answer(["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": "convert", "arguments": arguments]])
+    let result = try XCTUnwrap(answer?["result"] as? [String: Any])
+    return (try XCTUnwrap((result["content"] as? [[String: String]])?.first?["text"]), try XCTUnwrap(result["isError"] as? Bool))
+  }
+
+  /// `forge convert --do nocamera`.
+  func test_nocamera_fromTheCommandLine() throws {
+    let preset = try ForgeCommand.Convert.parse(["a.jpg", "--do", "nocamera"]).recipe.resolve(saved: [])
+    XCTAssertEqual(preset.actions.tools, [.without(.camera)])
+  }
+
+  /// The assistant's `do`.
+  func test_nocamera_fromTheMCPServer() async throws {
+    let made = try await ask(["files": [try photograph("shot.jpg").path], "do": ["nocamera"], "out": path("out").path])
+    XCTAssertFalse(made.isError, made.text)
+    let said = try Said(URL(fileURLWithPath: made.text))
+    XCTAssertEqual(said.cameraNames, [])
+    XCTAssertTrue(said.hasSerials && said.hasADate)
+  }
+
+  /// On a folder's name, for every picture in it.
+  func test_nocamera_onAFoldersName() async throws {
+    let root = try folder("Trip_nocamera")
+    try FileManager.default.moveItem(at: try photograph("photo.jpg"), to: root.appendingPathComponent("photo.jpg"))
+    let made = try await ask(["files": [root.path]])
+    XCTAssertFalse(made.isError, made.text)
+    let out = path("Trip (Forge)")
+    let name = try XCTUnwrap(contents(of: out).first { $0.hasSuffix(".jpg") }, "\(contents(of: out))")
+    let said = try Said(out.appendingPathComponent(name))
+    XCTAssertEqual(said.cameraNames, [])
+    XCTAssertTrue(said.hasThePoint)
+  }
+
+  /// A preset keeps it, and reads it back; and it is a picture's word.
+  func test_nocamera_inAPreset_andForPicturesOnly() throws {
+    let preset = RulePreset(name: "anon", description: "", category: .image, actions: [.tool(.without(.camera))])
+    XCTAssertEqual(try JSONDecoder().decode(RulePreset.self, from: JSONEncoder().encode(preset)), preset)
+    XCTAssertTrue(Tool.without(.camera).suits(.jpeg) && Tool.without(.camera).suits(.heic))
+    XCTAssertFalse(Tool.without(.camera).suits(.mpeg4Movie))
+    XCTAssertFalse(Tool.without(.camera).suits(.pdf))
+  }
+
   func test_theWordsAreInTheList() {
     let listed = Set(Vocabulary.words(for: .image).map(\.word))
-    XCTAssertTrue(listed.isSuperset(of: ["nogps", "noserial", "nodate", "noauthor"]))
+    XCTAssertTrue(listed.isSuperset(of: ["nogps", "noserial", "nocamera", "nodate", "noauthor"]))
     XCTAssertFalse(Vocabulary.words(for: .audio).contains { $0.word == "nogps" })
   }
 }
