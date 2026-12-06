@@ -9,7 +9,9 @@ import SwiftUI
 struct MenuBarView: View {
   static let windowID = "forge.main"
   private static let width: CGFloat = 340
-  private static let padding: CGFloat = 8
+  /// How far everything sits from the window's sides: header, rows, words and
+  /// footer line up on it. A row brings its own `Row.padding`.
+  private static let inset: CGFloat = 14
 
   @EnvironmentObject private var model: AppModel
   @ObservedObject var running: Running
@@ -33,8 +35,8 @@ struct MenuBarView: View {
           return model.choose(entry, for: [])
         }
           .onAppear { finderRefuses = FinderSelection.isRefusedAlready() }
-          .padding(.horizontal, Self.padding + 2)
-          .padding(.bottom, Self.padding)
+          .padding(.horizontal, Self.inset)
+          .padding(.bottom, Row.padding)
       } else if recent.isEmpty, running.jobs.isEmpty {
         nothing
       } else {
@@ -42,8 +44,8 @@ struct MenuBarView: View {
           ForEach(running.jobs.prefix(Recent.most)) { RunningRow(job: $0) }
           ForEach(recent) { RecentRow(entry: $0, opening: openings) }
         }
-        .padding(.horizontal, Self.padding)
-        .padding(.bottom, Self.padding)
+        .padding(.horizontal, Self.inset - Row.padding)
+        .padding(.bottom, Row.padding)
       }
       Divider()
       footer
@@ -58,14 +60,15 @@ struct MenuBarView: View {
       Text(showsWords ? "Words" : running.jobs.isEmpty ? "Recent" : "Converting").font(.headline)
       if running.jobs.count > 1, !showsWords { Tag(text: "\(running.jobs.count)", tint: .accentColor) }
       Spacer()
-      MenuBarButton(symbol: showsWords ? "clock.arrow.circlepath" : "textformat.abc", name: showsWords ? "Recent" : "Words") { showsWords.toggle() }
+      // Not a second clock beside History's.
+      MenuBarButton(symbol: showsWords ? "tray.full" : "textformat.abc", name: showsWords ? "Recent" : "Words") { showsWords.toggle() }
       MenuBarButton(symbol: "clock", name: "History") {
         // The editor covers the window, and is not left without being asked.
         if model.presetEditor == nil { model.section = .history }
         openForge()
       }
     }
-    .padding(.horizontal, Self.padding + 6)
+    .padding(.horizontal, Self.inset)
     .padding(.top, 10)
     .padding(.bottom, 6)
   }
@@ -82,9 +85,10 @@ struct MenuBarView: View {
   private var footer: some View {
     HStack(spacing: 4) {
       Menu {
-        if model.usablePresets.isEmpty { Text("No presets turned on") }
+        if model.usablePresets.isEmpty { Text("No presets are in Convert") }
         ForEach(model.usablePresets) { preset in
-          Button(preset.name) { convert(with: preset) }.disabled(!model.canDeliver(preset))
+          // Two Open panels come before anything is converted.
+          Button(preset.name + "…") { convert(with: preset) }.disabled(!model.canDeliver(preset))
         }
       } label: {
         Text("Convert")
@@ -93,14 +97,16 @@ struct MenuBarView: View {
       .buttonStyle(.bordered)
       .fixedSize()
       Spacer()
-      MenuBarButton(symbol: model.dropZone.isShown ? "rectangle.slash" : "arrow.down.doc", name: model.dropZone.isShown ? "Hide Drop Zone" : "Show Drop Zone") {
+      MenuBarButton(symbol: model.dropZone.isShown ? "rectangle.slash" : "arrow.down.doc", name: model.dropZone.isShown ? "Hide drop zone" : "Show drop zone") {
         model.dropZone.toggle()
       }
       settings
       MenuBarButton(symbol: "macwindow", name: "Open Forge", action: openForge)
       MenuBarButton(symbol: "power", name: "Quit Forge") { NSApp.terminate(nil) }.keyboardShortcut("q")
     }
-    .padding(.horizontal, Self.padding + 4)
+    // The buttons' faces are wider than their symbols: the Convert button is
+    // what lines up.
+    .padding(.horizontal, Self.inset)
     .padding(.vertical, 8)
   }
 
@@ -141,7 +147,7 @@ struct MenuBarView: View {
     let destination = NSOpenPanel()
     destination.canChooseDirectories = true
     destination.canChooseFiles = false
-    destination.prompt = "Save Into"
+    destination.prompt = "Save into"
     destination.message = "Choose the folder the converted files go into."
     guard destination.runModal() == .OK, let folder = destination.url else { return }
 
@@ -219,6 +225,9 @@ private struct RecentRow: View {
   @State private var recent: Recent?
   @State private var isInside = false
 
+  /// How much of the row's buttons shows before the pointer comes.
+  private static let atRest = 0.4
+
   private var file: URL { recent?.outputs.first ?? entry.fileURL }
   private var isNext: Bool { model.nextUndo == entry.id }
   private var isHere: Bool { !(recent?.outputs.isEmpty ?? true) }
@@ -234,14 +243,18 @@ private struct RecentRow: View {
         detail.font(.caption.monospacedDigit()).lineLimit(1).truncationMode(.tail)
       }
       Spacer(minLength: 4)
-      // The one ⌘Z would put back says so without being pointed at.
-      if let recent, isHere, isInside || isNext {
-        if recent.canUndo {
-          Button(isNext ? "Undo ⌘Z" : "Undo") { model.undo(entry) }
-            .controlSize(.small)
-            .keyboardShortcut(isNext ? KeyboardShortcut("z") : nil)
+      // Always there, for the keyboard and VoiceOver too; dimmed until the
+      // pointer comes, except the one ⌘Z would put back, which says so.
+      if let recent, isHere {
+        HStack(spacing: 4) {
+          if recent.canUndo {
+            Button(isNext ? "Undo ⌘Z" : "Undo") { model.undo(entry) }
+              .controlSize(.small)
+              .keyboardShortcut(isNext ? KeyboardShortcut("z") : nil)
+              .opacity(isInside || isNext ? 1 : Self.atRest)
+          }
+          ResultActions(urls: recent.outputs).opacity(isInside ? 1 : Self.atRest)
         }
-        if isInside { ResultActions(urls: recent.outputs) }
       }
     }
     .padding(Row.padding)
@@ -249,7 +262,7 @@ private struct RecentRow: View {
     .contentShape(Rectangle())
     .onHover { isInside = $0 }
     .modifier(DraggedOut(file: isHere ? file : nil))
-    .help(entry.status == .failed ? entry.errorMessage ?? "" : isHere ? "Drag it anywhere" : "")
+    .help(entry.status == .failed ? entry.errorMessage ?? "" : isHere ? "Drag \(file.lastPathComponent) anywhere" : "")
     .accessibilityElement(children: .contain)
     .task(id: Moment(opening: opening, undoneAt: entry.undoneAt)) {
       let entry = entry
@@ -263,14 +276,14 @@ private struct RecentRow: View {
   }
 
   private var detail: Text {
-    if entry.status == .failed { return Text(entry.errorMessage ?? entry.status.displayName).foregroundColor(.red) }
+    if entry.status == .failed { return Text(entry.errorMessage ?? entry.status.displayName).foregroundColor(.failure) }
     if entry.isUndone { return Text("Undone").foregroundColor(.secondary) }
     guard let recent else { return Text(" ") }
     guard let after = recent.after else { return Text("No longer there").foregroundColor(.secondary) }
-    let size = after.formatted(.byteCount(style: .file))
+    let size = after.sizeText
     guard let before = recent.before else { return Text(size).foregroundColor(.secondary) }
     let percent = ResultCard.percent(from: before, to: after).map { "  \($0)" } ?? ""
-    return Text("\(before.formatted(.byteCount(style: .file))) → \(size)").foregroundColor(.secondary)
+    return Text("\(before.sizeText) → \(size)").foregroundColor(.secondary)
       + Text(percent).foregroundColor(.lighter).fontWeight(.semibold)
   }
 }

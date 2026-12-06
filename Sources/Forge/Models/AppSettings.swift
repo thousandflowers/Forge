@@ -36,9 +36,9 @@ struct AppSettings: Codable, Sendable, Equatable {
   // All off until somebody turns them on: these work on files nobody handed
   // over.
 
-  /// Make a picture that is copied lighter before it is pasted.
+  /// Make a picture that is copied smaller before it is pasted.
   var lighterClipboard: Bool = false
-  /// Make screen recordings lighter when they finish.
+  /// Make screen recordings smaller when they finish.
   var lighterRecordings: Bool = false
   /// Turn HEIC, WebP and AVIF downloads into JPEGs.
   var friendlyDownloads: Bool = false
@@ -77,6 +77,16 @@ struct AppSettings: Codable, Sendable, Equatable {
       case .menuBar: return "The hammer in the menu bar"
       case .notch: return "The notch"
       case .both: return "Both"
+      }
+    }
+
+    /// What the choice does, said under it.
+    var caption: String {
+      switch self {
+      case .notch: return "The notch shows a hammer while Forge works, then a check for what was done or a cross for what was not."
+      case .menuBar: return "The hammer in the menu bar strikes while Forge works, then shows a check for what was done or a cross for what was not."
+      case .both: return "The notch and the hammer in the menu bar both show it: a hammer while Forge works, then a check or a cross."
+      case .nowhere: return "Nothing shows while Forge works."
       }
     }
 

@@ -49,12 +49,13 @@ struct FolderSheet: View {
         } else if isRunning {
           Spacer()
           Button("Stop") { stopping.withLock { $0 = true } }
+            .keyboardShortcut(.cancelAction)
         } else {
           Spacer()
           Button("Cancel", role: .cancel) { dismiss() }
             .keyboardShortcut(.cancelAction)
           if let plan, plan.toConvert > 0 {
-            Button(plan.toConvert == 1 ? "Convert 1 File" : "Convert \(plan.toConvert) Files") { start(plan) }
+            Button(plan.toConvert == 1 ? "Convert 1 file" : "Convert \(plan.toConvert) files") { start(plan) }
               .keyboardShortcut(.defaultAction)
               .buttonStyle(.borderedProminent)
           }
@@ -65,17 +66,25 @@ struct FolderSheet: View {
     .frame(width: 520)
     .translucentSheet()
     .interactiveDismissDisabled(isRunning)
+    // Done, Esc closes it as Return does: there is nothing left to stop.
+    .onExitCommand(perform: outcome == nil ? nil : { dismiss() })
     .task { load() }
   }
 
   private var groups: some View {
     VStack(alignment: .leading, spacing: 10) {
       if let problem {
-        Text(problem).foregroundStyle(.secondary)
+        Label(problem, systemImage: "exclamationmark.triangle.fill")
+          .foregroundStyle(Color.heavier)
+          .fixedSize(horizontal: false, vertical: true)
       } else if let plan {
         let all = FolderPlan.groups(of: outcome?.lines ?? plan.lines)
         ForEach(all.prefix(Self.mostLines), id: \.self) { group in
-          Label(group.text, systemImage: icon(for: group))
+          Label {
+            Text(group.text)
+          } icon: {
+            Image(systemName: icon(for: group)).foregroundStyle(isWarning(group) ? Color.heavier : .secondary)
+          }
         }
         if all.count > Self.mostLines {
           let rest = all.dropFirst(Self.mostLines).reduce(0) { $0 + $1.count }
@@ -110,7 +119,7 @@ struct FolderSheet: View {
       return outcome.done(into: into)
     }
     guard plan.toConvert > 0 else {
-      return "Nothing in its name or its folders' names asks for anything. Drop it on a preset, or name it for what it wants, like \(plan.root.lastPathComponent)_privacy."
+      return "Nothing in its name or its folders’ names asks for anything. Drop it on a preset, or name it for what it wants, like \(plan.root.lastPathComponent)\(WordMark.word("privacy"))."
     }
     let count = plan.items.count == 1 ? "1 file" : "\(plan.items.count) files"
     return "\(count), into \(into) beside it. The original is not touched."
@@ -120,6 +129,11 @@ struct FolderSheet: View {
     if group.what == FolderPlan.copied { return "doc.on.doc" }
     if group.what.hasPrefix("→") { return "arrow.right.circle" }
     return group.what == "stopped" ? "stop.circle" : "exclamationmark.triangle"
+  }
+
+  /// What could not be done, in the warning colour; the rest is said plainly.
+  private func isWarning(_ group: FolderPlan.Group) -> Bool {
+    icon(for: group) == "exclamationmark.triangle"
   }
 
   private func load() {
