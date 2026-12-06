@@ -284,7 +284,7 @@ struct PresetEditorView: View {
   /// What is wrong with the chain itself, whatever it is called.
   var unsound: String? {
     if !keysAreSound { return "Every question needs its own name" }
-    let kept = steps.keeping(applicableTo: category)
+    let kept = keptSteps
     let hasSplit = kept.contains { if case .split = $0.operation { return true } else { return false } }
     let hasJoinOrMerge = kept.contains { if case .join = $0.operation { return true }; if case .merge = $0.operation { return true }; return false }
     if hasJoinOrMerge && !hasSplit { return "A join or a merge needs a split before it" }
@@ -315,13 +315,19 @@ struct PresetEditorView: View {
   /// The formats chosen that this kind of preset can write. The others stay
   /// on the canvas, dimmed, in case the kind changes back.
   var keptFormats: [OutputFormat] {
+    guard document.hasChangedKind else { return state.formats }
     let offered = Set(offeredFormats)
     return state.formats.filter(offered.contains)
   }
 
+  /// The steps Save keeps: all of them, unless the kind changed.
+  var keptSteps: [Action] {
+    document.hasChangedKind ? steps.keeping(applicableTo: category) : steps
+  }
+
   /// How many blocks Save would leave out for doing nothing for this kind.
   var leftOutCount: Int {
-    steps.countNotApplying(to: category) + state.formats.count - keptFormats.count
+    (document.hasChangedKind ? steps.countNotApplying(to: category) : 0) + state.formats.count - keptFormats.count
   }
 
   private var leftOutQuestion: String {
@@ -348,7 +354,7 @@ struct PresetEditorView: View {
   /// left out, unless `keepingAll`, which is for telling whether it changed.
   func draft(keepingAll: Bool = false) -> RulePreset {
     let formats = keepingAll ? state.formats : keptFormats
-    let chain = keepingAll ? steps : steps.keeping(applicableTo: category)
+    let chain = keepingAll ? steps : keptSteps
     var preset = RulePreset(
       id: existing?.id ?? UUID(),
       name: name.trimmingCharacters(in: .whitespaces),

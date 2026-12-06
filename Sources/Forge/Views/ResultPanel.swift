@@ -150,8 +150,9 @@ private struct MoreCard: View {
         .contentShape(Capsule())
     }
     .buttonStyle(.plain)
-    .help(count == 1 ? "Show the other one in History" : "Show the other \(count) in History")
-    .accessibilityLabel(Text(count == 1 ? "1 more result, in History" : "\(count) more results, in History"))
+    // Conversions are in History; a copied picture made smaller never was.
+    .help("Open History")
+    .accessibilityLabel(Text(count == 1 ? "1 more result. Opens History" : "\(count) more results. Opens History"))
   }
 }
 

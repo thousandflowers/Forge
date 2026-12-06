@@ -116,25 +116,32 @@ struct DestinationPicker: View {
     case .replace:
       mode = .overwrite
     case .folder:
+      guard url == nil else {
+        if mode == .overwrite { mode = .copyTo }
+        return
+      }
+      let before = mode
       if mode == .overwrite { mode = .copyTo }
-      if url == nil {
-        isChoosing = true
-        // After this update: a panel run from inside one holds it open.
-        DispatchQueue.main.async {
-          pickFolder()
-          isChoosing = false
-        }
+      isChoosing = true
+      // After this update: a panel run from inside one holds it open.
+      DispatchQueue.main.async {
+        // Cancelled: where it was before, Replace included.
+        if !pickFolder() { mode = before }
+        isChoosing = false
       }
     }
   }
 
-  private func pickFolder() {
+  @discardableResult
+  private func pickFolder() -> Bool {
     let panel = NSOpenPanel()
     panel.canChooseDirectories = true
     panel.canChooseFiles = false
     panel.canCreateDirectories = true
     panel.allowsMultipleSelection = false
     panel.prompt = "Choose"
-    if panel.runModal() == .OK { url = panel.url }
+    guard panel.runModal() == .OK, let chosen = panel.url else { return false }
+    url = chosen
+    return true
   }
 }

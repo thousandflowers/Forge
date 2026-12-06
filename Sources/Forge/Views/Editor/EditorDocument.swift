@@ -46,9 +46,22 @@ final class EditorDocument: ObservableObject {
   private var lastRun: (action: String, at: Date)?
   private static let runLength: TimeInterval = 1.5
 
+  /// The kind it opened as. What does nothing for the kind is only judged
+  /// once the kind has changed: the table of what suits what is rougher than
+  /// the processors (a size limit does work on a video), and a preset that
+  /// was opened and saved must come out with every step it went in with.
+  let openedCategory: PresetCategory
+
   init(_ state: EditorState) {
     self.state = state
+    openedCategory = state.category
   }
+
+  var hasChangedKind: Bool { state.category != openedCategory }
+
+  /// Whether Save keeps this step: always, unless the kind changed and the
+  /// step does nothing for the new one.
+  func keeps(_ action: Action) -> Bool { !hasChangedKind || action.applies(to: state.category) }
 
   /// Makes an edit and registers its undo. `coalescing` folds a quick run of
   /// edits with the same name - typing a number, dragging it - into one step.

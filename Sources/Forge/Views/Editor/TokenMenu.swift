@@ -109,6 +109,9 @@ struct TokenField: View {
   /// Between the first key and the end of the typing: what the field shows is
   /// what was typed, not what it was turned into.
   @State private var isTyping = false
+  /// What `finish` put back in the field itself: that write is not typing,
+  /// and must not be handed on again as if it were.
+  @State private var putBack: String?
   @FocusState private var isFocused: Bool
   @Environment(\.accessibilityReduceMotion) private var isStill
 
@@ -123,8 +126,9 @@ struct TokenField: View {
       .animation(Motion.unlessStill(Motion.quick, isStill), value: isFocused)
       .onAppear { typed = text }
       // From elsewhere - an undo, say - but never under the keys.
-      .onChange(of: text) { if !isTyping { typed = $0 } }
+      .onChange(of: text) { if !isTyping { putBack = nil; typed = $0 } }
       .onChange(of: typed) { now in
+        if now == putBack { putBack = nil; return }
         guard isFocused, now != text else { return }
         isTyping = true
         _ = take(now, false)
@@ -137,6 +141,7 @@ struct TokenField: View {
   private func finish() {
     isTyping = false
     if typed != text, !take(typed, true) { NSSound.beep() }
+    if typed != text { putBack = text }
     typed = text
   }
 }

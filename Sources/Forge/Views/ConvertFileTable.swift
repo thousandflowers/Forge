@@ -88,7 +88,8 @@ struct ConvertFileTable<RowMenu: View>: View {
         status.label
       }
       // One file taking too long is a file, not a batch.
-      if vm.isProcessing, status == .processing || status == nil {
+      // Only for a file in this batch: rows left out of it are not stopped.
+      if vm.isProcessing, vm.isInFlight(file.id) {
         IconButton("stop.circle.fill", help: "Stop converting \(file.fileName)") { stop(file) }
       }
     }

@@ -112,7 +112,7 @@ final class BatchViewModel: ObservableObject {
     if files.isEmpty, !isProcessing { clear() }
   }
 
-  private func isInFlight(_ id: UUID) -> Bool {
+  func isInFlight(_ id: UUID) -> Bool {
     let status = statusMap[id]
     return (status == .processing || status == nil) && (running?.contains(id) ?? true)
   }

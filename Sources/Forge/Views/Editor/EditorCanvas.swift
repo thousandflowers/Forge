@@ -358,7 +358,7 @@ extension PresetEditorView {
     let action = step.wrappedValue
     return BlockCard(title: action.title, symbol: action.symbol, tint: action.tint, remove: { remove(action.id) },
                      inline: action.kind != .film, isSelected: selection == .step(action.id),
-                     note: dimmedNote(applies: action.applies(to: category)), onSelect: { select(.step(action.id)) }) {
+                     note: dimmedNote(applies: document.keeps(action)), onSelect: { select(.step(action.id)) }) {
       ActionRow(action: step)
     }
     .contextMenu { blockMenu(.step(action.id)) }

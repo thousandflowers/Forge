@@ -69,9 +69,15 @@ final class StoreState: ObservableObject {
   /// stays where it is for the session instead of jumping away from the pointer.
   @Published private(set) var shelves: [String: Capability.Status.Kind] = [:]
 
+  /// The first time with a spinner; after that, quietly, keeping what is shown
+  /// until the new list is in: a tool installed since can bring presets with it.
   func loadIfNeeded() async {
-    guard !hasLoaded, !loading else { return }
-    await load()
+    guard !loading else { return }
+    guard hasLoaded else { return await load() }
+    if let fresh = try? await PresetGallery().entries() {
+      let next = ReadyWords.entries + ReadyTools.entries + fresh
+      if next.map(\.id) != entries.map(\.id) { entries = next }
+    }
   }
 
   func load() async {
@@ -86,11 +92,11 @@ final class StoreState: ObservableObject {
     loading = false
   }
 
-  /// Puts every tool not yet placed on the shelf it is on now.
+  /// Puts every tool on the shelf it is on now. Called each time Tools is
+  /// shown, so a tool stays put while it is being looked at and is where it
+  /// belongs the next time.
   func place(_ capabilities: [Capability]) {
-    let unplaced = capabilities.filter { shelves[$0.id] == nil }
-    guard !unplaced.isEmpty else { return }
-    shelves = shelves.merging(unplaced.map { ($0.id, $0.status.kind) }) { placed, _ in placed }
+    shelves = Dictionary(capabilities.map { ($0.id, $0.status.kind) }, uniquingKeysWith: { first, _ in first })
   }
 
   func shelf(of capability: Capability) -> Capability.Status.Kind {
