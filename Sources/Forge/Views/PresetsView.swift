@@ -52,7 +52,7 @@ struct PresetsView: View {
     } message: {
       Text("It cannot be brought back. Share it first to keep a copy.")
     }
-    .navigationTitle(model.presetEditor == nil ? "Presets" : (model.presetEditor?.preset?.name ?? "New preset"))
+    .navigationTitle(model.editorTitle ?? "Presets")
     // The editor covers the screen, so the screen's own buttons step aside
     // rather than sit above it doing things to a list nobody can see.
     .toolbar {

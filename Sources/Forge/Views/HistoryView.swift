@@ -30,7 +30,7 @@ struct HistoryView: View {
         }
       }
     }
-    .navigationTitle("History")
+    .navigationTitle(model.editorTitle ?? "History")
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
         Button(role: .destructive) { confirmingClear = true } label: { Label("Clear history…", systemImage: "trash") }

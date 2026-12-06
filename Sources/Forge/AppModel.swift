@@ -66,6 +66,8 @@ final class AppModel: ObservableObject {
   /// The preset being written, when the editor is up. It covers the whole
   /// window, so the window owns it rather than the Presets screen.
   @Published var presetEditor: PresetEditorRequest?
+  /// What the window is called while the editor covers it: the preset's name.
+  @Published var editorTitle: String?
 
   let coordinator: ProcessingCoordinator
   private let persistence: PersistenceManager
@@ -141,7 +143,11 @@ final class AppModel: ObservableObject {
         }
         for preset in presets { try await persistence.savePreset(preset) }
       } else {
-        presets = Self.ordered(loadedPresets)
+        let reworded = loadedPresets.map(Self.reworded)
+        presets = Self.ordered(reworded)
+        for (was, now) in zip(loadedPresets, reworded) where was.description != now.description {
+          try await persistence.savePreset(now)
+        }
       }
       let saved = try await persistence.loadMonitoredFolders()
       // The lesson's is not written down: read again, it was swept away.
@@ -1459,6 +1465,28 @@ final class AppModel: ObservableObject {
   }
 
   // MARK: - Default presets (first run)
+
+  /// The presets Forge begins with once said things like "Re-encode video to
+  /// 1280×720 H.264". One still worded exactly as it was is given the plain
+  /// words new copies get; one somebody changed is left as they made it.
+  static let rewordings: [(was: (name: String, description: String), now: (name: String, description: String))] = [
+    (("Web JPEG", "Optimized JPEG for the web (quality 80)."), ("Web JPEG", "A smaller JPEG for websites.")),
+    (("Instagram Square", "1080×1080 JPEG, center-cropped."), ("Instagram square", "A 1080 × 1080 JPEG, cropped from the middle.")),
+    (("PNG → JPEG", "Convert PNG images to compact JPEG."), ("PNG → JPEG", "Turns PNG pictures into smaller JPEGs.")),
+    (("Video 720p (MP4)", "Re-encode video to 1280×720 H.264."), ("Video 720p (MP4)", "An MP4 at 1280 × 720 that plays everywhere.")),
+    (("Audio → M4A", "Convert audio tracks to AAC in an M4A container."), ("Audio → M4A", "Turns sound into an M4A that plays on any Apple device.")),
+    (("PDF → JPEG", "Export every PDF page as a JPEG image."), ("PDF → JPEG", "Every page of a PDF as a JPEG picture.")),
+  ]
+
+  static func reworded(_ preset: RulePreset) -> RulePreset {
+    guard let match = rewordings.first(where: { $0.was.name == preset.name && $0.was.description == preset.description }) else {
+      return preset
+    }
+    var plain = preset
+    plain.name = match.now.name
+    plain.description = match.now.description
+    return plain
+  }
 
   static var defaultPresets: [RulePreset] {
     [

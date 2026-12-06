@@ -196,8 +196,14 @@ struct PresetEditorView: View {
     .onAppear {
       // A new preset starts at its name; the reason it cannot be saved waits.
       if existing == nil, conversion == nil { DispatchQueue.main.async { focus = .name } }
+      model.editorTitle = windowTitle
     }
-    .onDisappear { document.forget(undo) }
+    // The screen under the editor names the window too, and would win.
+    .onChange(of: windowTitle) { model.editorTitle = $0 }
+    .onDisappear {
+      document.forget(undo)
+      model.editorTitle = nil
+    }
   }
 
   private var windowTitle: String {

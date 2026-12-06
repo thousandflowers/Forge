@@ -92,7 +92,7 @@ struct BatchProcessingView: View {
     }
     .onChange(of: model.pending) { pending in if let pending { take(pending) } }
     .onChange(of: model.opened) { _ in takeOpened() }
-    .navigationTitle("Convert")
+    .navigationTitle(model.editorTitle ?? "Convert")
     .toolbar { toolbar }
     .modifier(sheets)
     .confirmationDialog(summaryTitle, isPresented: $confirming) {

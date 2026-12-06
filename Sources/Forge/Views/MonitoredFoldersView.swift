@@ -28,7 +28,7 @@ struct MonitoredFoldersView: View {
         }
       }
     }
-    .navigationTitle("Folders")
+    .navigationTitle(model.editorTitle ?? "Folders")
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
         Button { showAdd = true } label: { Label("Add folder…", systemImage: "plus") }

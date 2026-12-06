@@ -7,6 +7,7 @@ struct StoreView: View {
     case presets = "Presets", tools = "Tools"
   }
 
+  @EnvironmentObject private var model: AppModel
   @AppStorage("storeShelf") private var shelf = Shelf.presets
   @ObservedObject private var installer = ToolInstaller.shared
 
@@ -20,7 +21,7 @@ struct StoreView: View {
     // What comes from somewhere else is said once, with where from and how
     // much, before it is fetched. Once for both shelves.
     .confirmsToolInstalls(with: installer)
-    .navigationTitle("Store")
+    .navigationTitle(model.editorTitle ?? "Store")
   }
 }
 

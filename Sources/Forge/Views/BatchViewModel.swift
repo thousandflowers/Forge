@@ -265,10 +265,11 @@ final class BatchViewModel: ObservableObject {
 
     if model.settings.notifyWhenFinished, !cancellation.withLock({ $0 }) {
       let ended = statusMap.filter { isRunning($0.key) }.values
-      await Notifier.batchFinished(
-        converted: ended.filter { $0 == .completed }.count,
-        failed: ended.filter { $0 == .failed }.count
-      )
+      let converted = ended.filter { $0 == .completed }.count
+      let failed = ended.filter { $0 == .failed }.count
+      // Not waited for: the first time macOS asks whether Forge may notify,
+      // and the batch is not left looking unfinished until that is answered.
+      Task { await Notifier.batchFinished(converted: converted, failed: failed) }
     }
     // Stopped by hand is not finished.
     if !cancellation.withLock({ $0 }) { model.settings.whenFinished.run(outputs) }
