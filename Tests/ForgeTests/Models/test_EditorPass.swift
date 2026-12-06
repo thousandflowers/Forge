@@ -59,6 +59,22 @@ final class EditorDocumentTests: XCTestCase {
     XCTAssertFalse(undo.canUndo)
   }
 
+  func test_quickEditsOnTwoStepsAreTwoUndos() {
+    let first = Action(.quality(level: 80))
+    let second = Action(.quality(level: 60))
+    let document = EditorDocument(blankState([first, second]))
+    let undo = manager()
+    let set = { (index: Int, level: Int) in
+      document.change("Change Step", undo: undo, coalescing: true) { $0.steps[index].operation = .quality(level: level) }
+    }
+    edit(undo) { set(0, 70) }
+    edit(undo) { set(1, 50) }
+    undo.undo()
+    XCTAssertEqual(document.state.steps.map(\.operation), [.quality(level: 70), .quality(level: 60)])
+    undo.undo()
+    XCTAssertEqual(document.state.steps.map(\.operation), [.quality(level: 80), .quality(level: 60)])
+  }
+
   func test_closingTheEditorLeavesNothingInTheEditMenu() {
     let document = EditorDocument(blankState())
     let undo = manager()

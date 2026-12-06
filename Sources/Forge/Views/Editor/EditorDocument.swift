@@ -41,9 +41,10 @@ struct EditorState: Equatable {
 /// what Redo is.
 final class EditorDocument: ObservableObject {
   @Published private(set) var state: EditorState
-  /// The last edit that may be folded into the next one of the same name: a
-  /// number typed or dragged is one Undo, not one per digit.
-  private var lastRun: (action: String, at: Date)?
+  /// The last edit that may be folded into the next one of the same name on
+  /// the same step: a number typed or dragged is one Undo, not one per digit,
+  /// and a value changed on another step right after is an Undo of its own.
+  private var lastRun: (key: String, at: Date)?
   private static let runLength: TimeInterval = 1.5
 
   /// The kind it opened as. What does nothing for the kind is only judged
@@ -74,12 +75,13 @@ final class EditorDocument: ObservableObject {
     // A text field undoing its own typing writes through here too; that write
     // is the undo itself, not an edit to register.
     guard let undo, !undo.isUndoing, !undo.isRedoing else { return }
-    if coalescing, let lastRun, lastRun.action == action, Date().timeIntervalSince(lastRun.at) < Self.runLength {
-      self.lastRun = (action, Date())
+    let key = action + "@" + before.spot(of: next)
+    if coalescing, let lastRun, lastRun.key == key, Date().timeIntervalSince(lastRun.at) < Self.runLength {
+      self.lastRun = (key, Date())
       return
     }
     register(before, action, undo)
-    lastRun = coalescing ? (action, Date()) : nil
+    lastRun = coalescing ? (key, Date()) : nil
   }
 
   /// A binding whose writes are edits, folded into runs.
@@ -103,6 +105,35 @@ final class EditorDocument: ObservableObject {
       document.register(current, action, undo)
     }
     undo.setActionName(action)
+  }
+}
+
+// MARK: - Where an edit landed
+
+extension EditorState {
+  /// Which steps and questions an edit touched, so two quick edits fold into
+  /// one Undo only when they are on the same one.
+  func spot(of next: EditorState) -> String {
+    var touched = Self.touched(steps, next.steps)
+    let was = Dictionary(questions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    touched.formUnion(next.questions.filter { was[$0.id] != $0 }.map(\.id))
+    touched.formUnion(Set(questions.map(\.id)).subtracting(next.questions.map(\.id)))
+    let order = steps.map(\.id) != next.steps.map(\.id) || questions.map(\.id) != next.questions.map(\.id)
+    return touched.map(\.uuidString).sorted().joined(separator: ",") + (order ? "+order" : "")
+  }
+
+  /// The steps, at any depth, that were added, removed or changed themselves.
+  static func touched(_ old: [Action], _ new: [Action]) -> Set<UUID> {
+    let was = Dictionary(old.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    var found = Set(old.map(\.id)).subtracting(new.map(\.id))
+    for step in new {
+      guard let before = was[step.id] else { found.insert(step.id); continue }
+      guard before != step else { continue }
+      let shape = { (action: Action) in action.branches.map { "\($0.id)\($0.name)" } }
+      if before.operation != step.operation || shape(before) != shape(step) { found.insert(step.id) }
+      for (a, b) in zip(before.branches, step.branches) { found.formUnion(touched(a.actions, b.actions)) }
+    }
+    return found
   }
 }
 
