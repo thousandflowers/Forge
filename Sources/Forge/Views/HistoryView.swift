@@ -6,18 +6,27 @@ struct HistoryView: View {
   @EnvironmentObject private var model: AppModel
 
   @State private var confirmingClear = false
+  /// The row a clicked card is about, selected and scrolled to.
+  @State private var selected: UUID?
+
   var body: some View {
     Group {
       if model.history.isEmpty {
         EmptyStateView(icon: "clock", title: "No history yet",
                        message: "Files you convert will show up here.")
       } else {
-        List {
-          ForEach(HistoryDay.days(of: model.history)) { day in
-            Section(day.title) {
-              ForEach(day.entries) { HistoryRow(entry: $0) }
+        ScrollViewReader { proxy in
+          List(selection: $selected) {
+            ForEach(HistoryDay.days(of: model.history)) { day in
+              Section(day.title) {
+                ForEach(day.entries) { HistoryRow(entry: $0).id($0.id) }
+              }
             }
           }
+          .onAppear { focus(proxy) }
+          .onChange(of: model.historyFocus) { _ in focus(proxy) }
+          // The card can be clicked before its row has been read from disk.
+          .onChange(of: model.history.count) { _ in focus(proxy) }
         }
       }
     }
@@ -37,6 +46,14 @@ struct HistoryView: View {
       Text("Every past conversion goes, with what failed and why. The converted files stay where they are.")
     }
     .task { await model.refreshHistory() }
+  }
+
+  /// Selects and shows the row a clicked card asked for, once it is there.
+  private func focus(_ proxy: ScrollViewProxy) {
+    guard let id = model.historyFocus, model.history.contains(where: { $0.id == id }) else { return }
+    selected = id
+    model.historyFocus = nil
+    DispatchQueue.main.async { proxy.scrollTo(id, anchor: .center) }
   }
 }
 
