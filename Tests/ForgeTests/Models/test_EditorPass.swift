@@ -195,3 +195,40 @@ final class EditorLibraryTests: XCTestCase {
     }
   }
 }
+
+/// Save keeps what the preset went in with: steps are only judged against the
+/// kind once the kind has changed.
+final class EditorKeepsStepsTests: XCTestCase {
+  private func state(_ category: PresetCategory, _ steps: [Action]) -> EditorState {
+    EditorState(category: category, formats: [], steps: steps, questions: [], nameTemplate: "",
+                showsFormats: false, showsTemplate: false, inputFormats: [], nameTrigger: "", gate: nil)
+  }
+
+  func test_aVideoPresetKeepsItsSizeLimitWhenTheKindIsUnchanged() {
+    let limit = Action(.limitSize(bytes: 16_000_000))
+    let document = EditorDocument(state(.video, [limit]))
+
+    XCTAssertFalse(document.hasChangedKind)
+    XCTAssertTrue(document.keeps(limit))
+  }
+
+  func test_anAudioPresetKeepsItsQualityWhenTheKindIsUnchanged() {
+    let quality = Action(.quality(level: 60))
+    let document = EditorDocument(state(.audio, [quality]))
+
+    XCTAssertTrue(document.keeps(quality))
+  }
+
+  func test_aStepThatDoesNothingForTheNewKindIsLeftOutOnlyAfterTheKindChanges() {
+    let crop = Action(.resize(width: 1080, height: 1080, fitMode: .cropCenter))
+    let document = EditorDocument(state(.image, [crop]))
+    XCTAssertTrue(document.keeps(crop))
+
+    document.change("Change Kind", undo: nil) { $0.category = .audio }
+    XCTAssertTrue(document.hasChangedKind)
+    XCTAssertFalse(document.keeps(crop))
+
+    document.change("Change Kind", undo: nil) { $0.category = .image }
+    XCTAssertTrue(document.keeps(crop))
+  }
+}
