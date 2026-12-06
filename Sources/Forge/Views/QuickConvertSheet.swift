@@ -32,8 +32,15 @@ struct QuickConvertSheet: View {
   let onMore: ([ProcessableFile]) -> Void
   let onConvert: ([ProcessableFile]) -> Void
 
-  /// Above this the fields scroll, so the footer is never pushed off a screen.
-  private static var tallest: CGFloat { max(320, (NSScreen.main?.visibleFrame.height ?? 900) - 300) }
+  /// Above this the fields scroll, so the sheet stays inside its window and
+  /// the footer is never pushed off the screen.
+  private static var tallest: CGFloat {
+    let screen = (NSScreen.main?.visibleFrame.height ?? 900) - 300
+    let window = (NSApp.mainWindow?.contentLayoutRect.height ?? .infinity) - chrome
+    return max(240, min(screen, window))
+  }
+  /// The header, the footer and their dividers, around the fields.
+  private static let chrome: CGFloat = 190
 
   /// The files the sheet is about now.
   private var shown: [ProcessableFile] {

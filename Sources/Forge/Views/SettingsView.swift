@@ -28,6 +28,7 @@ struct SettingsView: View {
       .scrollDisabled(true)
       .frame(width: Self.width)
       .fixedSize(horizontal: false, vertical: true)
+      .background(GeometryReader { WindowFits(height: $0.size.height) })
   }
 
   /// Under a group rather than in it: in it, it looked like a row of its own.
@@ -380,5 +381,40 @@ extension Bundle {
       return nil
     }
     return info["CFBundleShortVersionString"] as? String
+  }
+}
+
+/// SwiftUI sized the Settings window to the tab shown before the one picked,
+/// so a tab came up cut or with a gap under it. Once the tab is laid out the
+/// window is made its height, keeping its top where it was.
+private struct WindowFits: NSViewRepresentable {
+  let height: CGFloat
+
+  func makeNSView(context: Context) -> Fitter { Fitter() }
+
+  func updateNSView(_ view: Fitter, context: Context) {
+    view.height = height
+    view.fit()
+  }
+
+  final class Fitter: NSView {
+    var height: CGFloat = 0
+
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      fit()
+    }
+
+    func fit() {
+      DispatchQueue.main.async { [weak self] in
+        guard let self, let window = self.window, self.height > 0 else { return }
+        let now = window.contentLayoutRect.height
+        guard abs(now - self.height) > 0.5 else { return }
+        var frame = window.frame
+        frame.origin.y += now - self.height
+        frame.size.height += self.height - now
+        window.setFrame(frame, display: true, animate: !Motion.isStill)
+      }
+    }
   }
 }

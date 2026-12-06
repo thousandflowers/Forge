@@ -10,7 +10,7 @@ struct TemplateField: View {
   @Binding var template: String
   /// What the sample file is converted to, so the preview says `.jpeg` rather
   /// than guessing.
-  var sampleExtension: String = "jpeg"
+  var sampleExtension: String = "jpg"
   /// The size the example pretends the file came out at. A preset that
   /// resizes to 800 was shown `holiday_v1920.jpeg`: the example was a number
   /// of its own, and read like a promise.

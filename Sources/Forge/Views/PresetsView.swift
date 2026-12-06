@@ -61,8 +61,11 @@ struct PresetsView: View {
         // Sharing hangs off each card: a single button up here could only
         // ever mean "all of them", which is never what somebody handing a
         // preset to a friend wants.
-        Button { importPresets() } label: { Label("Import presets…", systemImage: "square.and.arrow.down") }.help("Import presets from a file")
-        Button { openEditor(nil) } label: { Label("New preset…", systemImage: "plus") }.help("New preset")
+        // Words beside the icons, as on Convert: an arrow into a tray says little.
+        Button { importPresets() } label: { Label("Import…", systemImage: "square.and.arrow.down") }
+          .labelStyle(.titleAndIcon).help("Import presets from a file")
+        Button { openEditor(nil) } label: { Label("New preset…", systemImage: "plus") }
+          .labelStyle(.titleAndIcon).help("New preset (⌘N)")
         }
       }
     }

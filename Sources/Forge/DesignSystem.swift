@@ -451,9 +451,20 @@ struct ItemCard<Header: View, Footer: View>: View {
             .frame(width: 30, height: 30)
             .background(tint.gradient, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
             .accessibilityHidden(true)
-          Text(title).font(.headline).lineLimit(1).help(title)
-          Spacer(minLength: 4)
-          header
+          // A long name and a long word do not fit side by side: the word
+          // goes under the name rather than cutting it.
+          ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+              Text(title).font(.headline).lineLimit(1).fixedSize()
+              Spacer(minLength: 4)
+              header
+            }
+            VStack(alignment: .leading, spacing: 2) {
+              Text(title).font(.headline).lineLimit(1).truncationMode(.middle)
+              header
+            }
+          }
+          .help(title)
         }
         Text(detail)
           .font(.callout)
