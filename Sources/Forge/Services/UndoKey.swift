@@ -90,8 +90,13 @@ final class UndoKey {
       event?.flags = .maskCommand
       event?.post(tap: .cghidEventTap)
     }
-    changed()
+    // Asked again only once the Finder has had its press: taken back sooner,
+    // and the question about its typing slow to answer, the key would catch
+    // its own press.
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.giveBackDelay) { [weak self] in self?.changed() }
   }
+
+  private nonisolated static let giveBackDelay: TimeInterval = 0.3
 
   private func letGo() {
     if let key { UnregisterEventHotKey(key) }

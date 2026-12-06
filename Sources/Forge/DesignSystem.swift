@@ -502,14 +502,17 @@ struct ListRow<Leading: View, Trailing: View>: View {
   let title: String
   let detail: String
   var detailColor: Color = .secondary
+  /// A reason why something failed gets a second line; the rest keep to one.
+  var detailLines = 1
   let leading: Leading
   let trailing: Trailing
 
-  init(title: String, detail: String, detailColor: Color = .secondary,
+  init(title: String, detail: String, detailColor: Color = .secondary, detailLines: Int = 1,
        @ViewBuilder leading: () -> Leading, @ViewBuilder trailing: () -> Trailing) {
     self.title = title
     self.detail = detail
     self.detailColor = detailColor
+    self.detailLines = detailLines
     self.leading = leading()
     self.trailing = trailing()
   }
@@ -519,7 +522,7 @@ struct ListRow<Leading: View, Trailing: View>: View {
       leading
       VStack(alignment: .leading, spacing: 2) {
         Text(title).font(.system(size: Metrics.bodyText, weight: .medium)).lineLimit(1).truncationMode(.middle).help(title)
-        Text(detail).font(.callout).foregroundStyle(detailColor).lineLimit(1).truncationMode(.tail).help(detail)
+        Text(detail).font(.callout).foregroundStyle(detailColor).lineLimit(detailLines).truncationMode(.tail).help(detail)
       }
       Spacer(minLength: 8)
       trailing

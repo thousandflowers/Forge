@@ -45,7 +45,11 @@ struct MonitoredFoldersView: View {
 
 extension MonitoredFolder {
   /// Copies or moves with nowhere to put them: watched, and nothing can come of it.
-  var lacksDestination: Bool { destinationMode != .overwrite && destinationURL == nil }
+  /// A folder that only renames writes beside the file whatever it says, so
+  /// it never lacks one.
+  var lacksDestination: Bool {
+    ruleId != AppModel.noPreset && destinationMode != .overwrite && destinationURL == nil
+  }
 }
 
 extension AppModel {
@@ -80,12 +84,17 @@ private struct FolderRow: View {
   @State private var confirmingRemoval = false
 
   private var isBroken: Bool { folder.lacksDestination }
+  /// Its preset was deleted: it still watches, and converts nothing.
+  private var lacksPreset: Bool {
+    folder.ruleId != AppModel.noPreset && !model.presets.contains { $0.id == folder.ruleId }
+  }
+  private var needsCare: Bool { isBroken || lacksPreset }
   private var detail: String { folder.detail(presetName: model.presetName(for: folder.ruleId)) }
 
   var body: some View {
-    ListRow(title: folder.arrivalSentence, detail: detail, detailColor: isBroken ? .heavier : .secondary) {
-      BlockIcon(symbol: isBroken ? "exclamationmark.triangle.fill" : "folder.fill",
-                tint: isBroken ? .heavier : folder.isActive ? .accentColor : .gray,
+    ListRow(title: folder.arrivalSentence, detail: detail, detailColor: needsCare ? .heavier : .secondary) {
+      BlockIcon(symbol: needsCare ? "exclamationmark.triangle.fill" : "folder.fill",
+                tint: needsCare ? .heavier : folder.isActive ? .accentColor : .gray,
                 size: Metrics.thumbnail)
         .accessibilityHidden(true)
     } trailing: {

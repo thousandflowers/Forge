@@ -110,12 +110,18 @@ final class ResultCenter: ObservableObject {
   }
 
   /// Past three the oldest that may go goes, and is counted: never one under
-  /// the pointer, and never one that asks.
+  /// the pointer, and never one that asks. One with no row in History that
+  /// can still be put back goes last: its card is the only way back.
   private func makeRoom() {
-    while cards.count > Self.most, let oldest = cards.dropLast().first(where: { !held.contains($0.id) && !$0.asks }) {
+    while cards.count > Self.most, let oldest = oldestThatMayGo {
       close(oldest.id)
       more += 1
     }
+  }
+
+  private var oldestThatMayGo: ResultCard? {
+    let mayGo = cards.dropLast().filter { !held.contains($0.id) && !$0.asks }
+    return mayGo.first { $0.entry != nil || !$0.hasUndo } ?? mayGo.first
   }
 
   func close(_ id: UUID) {

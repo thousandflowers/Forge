@@ -94,6 +94,15 @@ final class ResultCornerTests: BaseTestCase {
     XCTAssertEqual(center.more, 2)
   }
 
+  func test_aClipboardCardThatCanBeUndone_isPushedOutLast() {
+    let center = ResultCenter(shows: false)
+    center.show(card("clip", entry: nil))
+    for name in ["b", "c", "d"] { center.show(card(name)) }
+    XCTAssertEqual(center.cards.map(\.title), ["clip", "c", "d"])
+    XCTAssertTrue(center.undoLast())
+    XCTAssertTrue(center.undoLast(), "the clipboard is still there to put back")
+  }
+
   func test_theOneUnderThePointer_isNeverPushedOut() {
     let center = ResultCenter(shows: false), held = card("a")
     center.show(held)

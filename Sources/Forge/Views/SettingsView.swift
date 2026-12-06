@@ -213,6 +213,8 @@ struct SettingsView: View {
   private var wordMark: some View {
     let mark = model.settings.mark
     let isValid = WordMark.from(model.settings.wordMark) != nil
+    // Empty is where a new sign is typed: nothing is wrong yet.
+    let isWrong = !isValid && !model.settings.wordMark.isEmpty
     return Section {
       LabeledContent("Words in a file\u{2019}s name begin with") {
         // One sign: what is typed takes the place of what was there.
@@ -221,8 +223,8 @@ struct SettingsView: View {
           .multilineTextAlignment(.center).frame(width: 44)
           .accessibilityLabel(Text("Sign that begins a word"))
       }
-      if !isValid {
-        warning("Use one sign that names can hold: not a letter, a number, a space, a dot, a slash or a colon.")
+      if isWrong {
+        warning("Use one sign that names can hold: not a letter, a number, a space, a dot, a slash, a colon or a brace.")
       }
     } header: {
       Text("Words in names")
@@ -240,14 +242,16 @@ private struct NumberField: View {
   let title: String
   @Binding var value: Int
   let range: ClosedRange<Int>
-  @State private var draft = 0
+  /// What is in the field, read as a number when it is left. A string, so
+  /// leaving the field reads what was typed, and digits stay plain 0–9.
+  @State private var draft = ""
   @FocusState private var isTyping: Bool
 
   private static let width: CGFloat = 48
 
   var body: some View {
     HStack(spacing: 2) {
-      TextField(title, value: $draft, format: .number)
+      TextField(title, text: $draft)
         .labelsHidden().textFieldStyle(.roundedBorder)
         .multilineTextAlignment(.trailing).monospacedDigit()
         .frame(width: Self.width)
@@ -255,14 +259,16 @@ private struct NumberField: View {
         .onSubmit(commit)
       Stepper(title, value: $value, in: range).labelsHidden()
     }
-    .onAppear { draft = value }
-    .onChange(of: value) { draft = $0 }
+    .onAppear { draft = String(value) }
+    .onChange(of: value) { draft = String($0) }
     .onChange(of: isTyping) { if !$0 { commit() } }
   }
 
   private func commit() {
-    let kept = min(max(draft, range.lowerBound), range.upperBound)
-    draft = kept
+    // Not a number: what was there stays.
+    let typed = Int(draft.trimmingCharacters(in: .whitespaces)) ?? value
+    let kept = min(max(typed, range.lowerBound), range.upperBound)
+    draft = String(kept)
     if kept != value { value = kept }
   }
 }

@@ -305,7 +305,7 @@ enum WordMark {
   /// is made with.
   static func from(_ text: String) -> Character? {
     guard text.count == 1, let sign = text.first, !sign.isLetter, !sign.isNumber, !sign.isWhitespace,
-          !"./:".contains(sign), sign.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }) else { return nil }
+          !"./:{}".contains(sign), sign.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }) else { return nil }
     return sign
   }
 

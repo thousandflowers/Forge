@@ -618,8 +618,9 @@ final class AppModel: ObservableObject {
 
   /// From a card that was clicked: at its row, where it has one.
   func showHistory(at entry: UUID? = nil) {
-    historyFocus = entry
-    // The editor covers the window, and is not left without being asked.
+    // The editor covers the window, and is not left without being asked: a
+    // row asked for now would be shown, out of nowhere, much later.
+    historyFocus = presetEditor == nil ? entry : nil
     if presetEditor == nil { section = .history }
     NSApp?.activate(ignoringOtherApps: true)
     showWindow?()

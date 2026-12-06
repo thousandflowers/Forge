@@ -45,7 +45,12 @@ struct HistoryView: View {
     } message: {
       Text("Every past conversion goes, with what failed and why. The converted files stay where they are.")
     }
-    .task { await model.refreshHistory() }
+    .task {
+      await model.refreshHistory()
+      // A card whose row is gone (cleared, or pruned) asks for nothing.
+      if let id = model.historyFocus, !model.history.contains(where: { $0.id == id }) { model.historyFocus = nil }
+    }
+    .onDisappear { model.historyFocus = nil }
   }
 
   /// Selects and shows the row a clicked card asked for, once it is there.
@@ -113,7 +118,8 @@ private struct HistoryRow: View {
   }
 
   private var row: some View {
-    ListRow(title: entry.fileURL.lastPathComponent, detail: detail, detailColor: detailColor) {
+    ListRow(title: entry.fileURL.lastPathComponent, detail: detail, detailColor: detailColor,
+            detailLines: entry.status == .completed ? 1 : 2) {
       leading
     } trailing: {
       VStack(alignment: .trailing, spacing: 2) {
