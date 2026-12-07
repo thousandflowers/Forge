@@ -179,7 +179,7 @@ struct ToolOfferRow: View {
     case .running, .installed:
       EmptyView()
     case .failed:
-      Button("Try Again") { installer.ask(tool, then: then) }.controlSize(.small)
+      Button("Try again") { installer.ask(tool, then: then) }.controlSize(.small)
     case .idle:
       Button("Download, \(tool.weight)…") { installer.ask(tool, then: then) }.controlSize(.small)
     }

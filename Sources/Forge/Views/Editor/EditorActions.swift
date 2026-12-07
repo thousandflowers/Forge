@@ -134,6 +134,44 @@ extension Array where Element == Action {
     }
   }
 
+  /// Moves a step one place up or down inside the chain it lives in, at any
+  /// depth. False when it is already at that end of its chain.
+  @discardableResult
+  mutating func moveStep(id: UUID, by offset: Int) -> Bool {
+    if let index = firstIndex(where: { $0.id == id }) {
+      guard indices.contains(index + offset) else { return false }
+      swapAt(index, index + offset)
+      return true
+    }
+    for i in indices {
+      for b in self[i].branches.indices where self[i].branches[b].actions.moveStep(id: id, by: offset) {
+        return true
+      }
+    }
+    return false
+  }
+
+  /// Whether the step can move one place that way in its own chain.
+  func canMoveStep(id: UUID, by offset: Int) -> Bool {
+    var copy = self
+    return copy.moveStep(id: id, by: offset)
+  }
+
+  /// Changes the step with this id, wherever it is in the tree.
+  @discardableResult
+  mutating func updateStep(id: UUID, _ edit: (inout Action) -> Void) -> Bool {
+    if let index = firstIndex(where: { $0.id == id }) {
+      edit(&self[index])
+      return true
+    }
+    for i in indices {
+      for b in self[i].branches.indices where self[i].branches[b].actions.updateStep(id: id, edit) {
+        return true
+      }
+    }
+    return false
+  }
+
   func step(_ id: UUID) -> Action? {
     for action in self {
       if action.id == id { return action }
@@ -171,17 +209,22 @@ extension Action {
     }
   }
 
-  /// The colour of the group this step is filed under.
+  /// The colour of the group this step is filed under in the library.
   var tint: Color {
     switch operation {
     case .convertFormat: return LibraryEntry.Group.output.color
-    case .resize, .filter, .recognizeText, .tool: return LibraryEntry.Group.transform.color
-    case .quality, .limitSize, .encode, .film: return LibraryEntry.Group.encode.color
-    case .stripMetadata: return LibraryEntry.Group.privacy.color
-    case .when, .split, .join, .merge: return LibraryEntry.Group.logic.color
+    case .tool(let tool): return tool.kind.libraryGroup.color
+    default: return (kind?.libraryGroup ?? .transform).color
     }
   }
 
+  /// The picture the library gives this step, so a block looks the same in
+  /// the library and on the canvas.
+  var symbol: String {
+    switch operation {
+    case .convertFormat: return "arrow.triangle.2.circlepath"
+    case .tool(let tool): return tool.kind.symbol
+    default: return kind?.symbol ?? operation.symbol
+    }
+  }
 }
-
-/// One row: what the action is, and the few settings it needs.

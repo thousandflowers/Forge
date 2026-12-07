@@ -74,7 +74,7 @@ final class ForYouMenuTests: ToolTestCase {
     XCTAssertFalse(session.questions.contains(.forYou))
     session.suggest = { _ in [web] }
     XCTAssertEqual(session.questions.first, .forYou)
-    XCTAssertEqual(session.choices(for: .forYou).map(\.label), ["Make lighter", "Web"])
+    XCTAssertEqual(session.choices(for: .forYou).map(\.label), ["Compress", "Web"])
     session.choose(.format(.heic), for: .format)
     session.choose(.preset(web), for: .forYou)
     XCTAssertEqual(session.answers.count, 1, "a preset is the whole recipe")

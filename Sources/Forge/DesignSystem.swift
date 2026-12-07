@@ -30,9 +30,9 @@ extension ProcessingStatus {
   var color: Color {
     switch self {
     case .pending, .cancelled, .skipped: return .secondary
-    case .processing: return .orange
-    case .completed: return .green
-    case .failed: return .red
+    case .processing: return .heavier
+    case .completed: return .lighter
+    case .failed: return .failure
     }
   }
 
@@ -54,34 +54,48 @@ extension ProcessingStatus {
   }
 }
 
-/// Reusable empty state (a light stand-in for ContentUnavailableView, macOS 13 compatible).
+/// One empty state for every screen: the symbol in a tinted circle, what it is,
+/// what to do, and up to two ways to do it.
 struct EmptyStateView: View {
   let icon: String
   let title: String
   let message: String
   var actionTitle: String? = nil
   var action: (() -> Void)? = nil
+  var secondaryTitle: String? = nil
+  var secondaryAction: (() -> Void)? = nil
 
   var body: some View {
     VStack(spacing: 12) {
       Image(systemName: icon)
-        .font(.system(size: 44, weight: .light))
-        .foregroundStyle(.secondary)
+        .font(.system(size: 26, weight: .medium))
+        .foregroundStyle(Color.accentColor)
+        .frame(width: 64, height: 64)
+        .background(Circle().fill(Color.accentColor.opacity(0.12)))
+        .accessibilityHidden(true)
       Text(title)
         .font(.title3.weight(.semibold))
+        .multilineTextAlignment(.center)
       Text(message)
         .font(.callout)
         .foregroundStyle(.secondary)
         .multilineTextAlignment(.center)
-        .frame(maxWidth: 340)
-      if let actionTitle, let action {
-        Button(actionTitle, action: action)
-          .controlSize(.large)
-          .padding(.top, 4)
+        .frame(maxWidth: 380)
+      if actionTitle != nil || secondaryTitle != nil {
+        HStack(spacing: 10) {
+          if let actionTitle, let action {
+            Button(actionTitle, action: action).buttonStyle(.borderedProminent)
+          }
+          if let secondaryTitle, let secondaryAction {
+            Button(secondaryTitle, action: secondaryAction)
+          }
+        }
+        .controlSize(.large)
+        .padding(.top, 6)
       }
     }
+    .padding(40)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .padding()
   }
 }
 
@@ -108,6 +122,11 @@ enum Motion {
   static let quick = Animation.easeOut(duration: 0.14)
   static let move = Animation.spring(response: 0.34, dampingFraction: 0.92)
   static let arrive = Animation.spring(response: 0.36, dampingFraction: 0.7)
+
+  /// Whether the Mac asks for less movement, for code that has no environment.
+  static var isStill: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+  /// `animation`, unless the Mac asks for less movement.
+  static func unlessStill(_ animation: Animation, _ still: Bool = isStill) -> Animation? { still ? nil : animation }
 }
 
 /// A few words on a card: a format, a size, what it is about.
@@ -217,6 +236,48 @@ enum Metrics {
   static let bodyText: CGFloat = 13
   static let blockRadius: CGFloat = 20
   static let cardRadius: CGFloat = 16
+  /// The smallest a thing that can be clicked is, whatever it draws.
+  static let hitTarget: CGFloat = 24
+  /// Around the content of a sheet, a pane, a list.
+  static let inset: CGFloat = 20
+  static let gap: CGFloat = 12
+  static let cardPadding: CGFloat = 14
+  /// Every card in a grid is this tall: Presets, Store and Tools alike.
+  static let cardHeight: CGFloat = 140
+  static let gridMinimum: CGFloat = 260
+  static let gridSpacing: CGFloat = 16
+  static let rowHeight: CGFloat = 44
+  static let thumbnail: CGFloat = 28
+  static let chipHeight: CGFloat = 30
+}
+
+/// Every corner Forge draws, from the smallest to the largest.
+enum Radius {
+  /// A word inside a sentence: a value, a trigger word.
+  static let token: CGFloat = 5
+  /// Buttons, chips, fields, rows.
+  static let control: CGFloat = 8
+  static let card: CGFloat = Metrics.cardRadius
+  /// Panels that float: corner cards, the Shift menu, the help list.
+  static let panel: CGFloat = 18
+  static let block: CGFloat = Metrics.blockRadius
+
+  /// The corner of something inset by `inset` inside a shape with `outer`
+  /// corners, so the two curves run side by side.
+  static func inside(_ outer: CGFloat, inset: CGFloat) -> CGFloat { max(2, outer - inset) }
+}
+
+/// Sizes the way the app speaks: in English, whatever the Mac's region, so a
+/// list never says "31 byte" or "1,6 MB" beside English words.
+extension Int64 {
+  var sizeText: String { formatted(.byteCount(style: .file).locale(Locale(identifier: "en_US"))) }
+}
+
+extension Color {
+  /// The system's red is too pale to be read on a light panel; see `lighter`.
+  static let failure = Color(nsColor: NSColor(name: nil) {
+    $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .systemRed : NSColor(red: 0.74, green: 0.12, blue: 0.12, alpha: 1)
+  })
 }
 
 extension View {
@@ -252,4 +313,282 @@ private struct ForgeCard: ViewModifier {
       .onHover { isUnder = lifts && $0 }
       .animation(isStill ? nil : Motion.quick, value: isUnder)
   }
+}
+
+/// A small button drawn as a symbol: always a 24 pt target, always a tooltip
+/// and a name for VoiceOver.
+struct IconButton: View {
+  let symbol: String
+  let help: String
+  /// What VoiceOver says, where it needs more than the tooltip.
+  var name: String? = nil
+  var role: ButtonRole? = nil
+  let action: () -> Void
+
+  init(_ symbol: String, help: String, name: String? = nil, role: ButtonRole? = nil, action: @escaping () -> Void) {
+    self.symbol = symbol
+    self.help = help
+    self.name = name
+    self.role = role
+    self.action = action
+  }
+
+  var body: some View {
+    Button(role: role, action: action) {
+      Image(systemName: symbol)
+        .font(.system(size: 12, weight: .semibold))
+        .foregroundStyle(.secondary)
+        .frame(width: Metrics.hitTarget, height: Metrics.hitTarget)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.borderless)
+    .help(help)
+    .accessibilityLabel(name ?? help)
+  }
+}
+
+/// The ⋯ on a card or a row: 24 pt, and named after what it is for.
+struct MoreMenu<Items: View>: View {
+  let name: String
+  let items: Items
+
+  init(for name: String, @ViewBuilder items: () -> Items) {
+    self.name = name
+    self.items = items()
+  }
+
+  var body: some View {
+    Menu { items } label: { Image(systemName: "ellipsis.circle").font(.system(size: 15)) }
+      .menuStyle(.borderlessButton)
+      .menuIndicator(.hidden)
+      .fixedSize()
+      .frame(width: Metrics.hitTarget, height: Metrics.hitTarget)
+      .contentShape(Rectangle())
+      .help("More for \(name)")
+      .accessibilityLabel("More for \(name)")
+  }
+}
+
+/// One chip for formats, presets and filters. Chosen is filled blue with a
+/// check; nothing else is filled blue.
+struct ChipStyle: ButtonStyle {
+  var isChosen: Bool
+
+  func makeBody(configuration: ButtonStyleConfiguration) -> some View {
+    ChipBody(configuration: configuration, isChosen: isChosen)
+  }
+
+  private struct ChipBody: View {
+    let configuration: ButtonStyleConfiguration
+    let isChosen: Bool
+    @State private var isUnder = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+      HStack(spacing: 5) {
+        if isChosen { Image(systemName: "checkmark").font(.caption.weight(.bold)) }
+        configuration.label
+      }
+      .font(.callout.weight(isChosen ? .semibold : .regular))
+      .lineLimit(1)
+      .foregroundStyle(isChosen ? Color.white : Color.primary)
+      .padding(.horizontal, 12)
+      .frame(height: Metrics.chipHeight)
+      .background(
+        RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
+          .fill(isChosen ? Color.accentColor : Color.primary.opacity(isUnder ? 0.10 : 0.06)))
+      .opacity(configuration.isPressed ? 0.7 : isEnabled ? 1 : 0.45)
+      .contentShape(Rectangle())
+      .onHover { isUnder = $0 }
+      .accessibilityAddTraits(isChosen ? .isSelected : [])
+    }
+  }
+}
+
+/// Status in words with a coloured dot: readable on any background, where
+/// coloured text on a tint was not.
+struct StatusTag: View {
+  let text: String
+  var color: Color = .secondary
+
+  var body: some View {
+    HStack(spacing: 5) {
+      Circle().fill(color).frame(width: 7, height: 7).accessibilityHidden(true)
+      Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+    }
+  }
+}
+
+/// One card for Presets, Store and Tools: same height, padding, corners and
+/// shadow. What is turned off dims its words, never its controls.
+struct ItemCard<Header: View, Footer: View>: View {
+  let icon: String
+  let tint: Color
+  let title: String
+  let detail: String
+  var isDimmed = false
+  let header: Header
+  let footer: Footer
+
+  init(icon: String, tint: Color, title: String, detail: String, isDimmed: Bool = false,
+       @ViewBuilder header: () -> Header, @ViewBuilder footer: () -> Footer) {
+    self.icon = icon
+    self.tint = tint
+    self.title = title
+    self.detail = detail
+    self.isDimmed = isDimmed
+    self.header = header()
+    self.footer = footer()
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      VStack(alignment: .leading, spacing: 8) {
+        HStack(spacing: 10) {
+          Image(systemName: icon)
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: 30, height: 30)
+            .background(tint.gradient, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+            .accessibilityHidden(true)
+          // A long name and a long word do not fit side by side: the word
+          // goes under the name rather than cutting it.
+          ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+              Text(title).font(.headline).lineLimit(1).fixedSize()
+              Spacer(minLength: 4)
+              header
+            }
+            VStack(alignment: .leading, spacing: 2) {
+              Text(title).font(.headline).lineLimit(1).truncationMode(.middle)
+              header
+            }
+          }
+          .help(title)
+        }
+        Text(detail)
+          .font(.callout)
+          .foregroundStyle(.secondary)
+          .lineLimit(2)
+          .fixedSize(horizontal: false, vertical: true)
+          .help(detail)
+      }
+      .opacity(isDimmed ? 0.5 : 1)
+      Spacer(minLength: 0)
+      footer
+    }
+    .padding(Metrics.cardPadding)
+    .frame(maxWidth: .infinity, minHeight: Metrics.cardHeight, maxHeight: Metrics.cardHeight, alignment: .topLeading)
+    .forgeCard(lifts: true)
+  }
+}
+
+extension ItemCard where Header == EmptyView {
+  init(icon: String, tint: Color, title: String, detail: String, isDimmed: Bool = false,
+       @ViewBuilder footer: () -> Footer) {
+    self.init(icon: icon, tint: tint, title: title, detail: detail, isDimmed: isDimmed, header: { EmptyView() }, footer: footer)
+  }
+}
+
+/// A trigger word, drawn the same everywhere, with the sign chosen in Settings.
+struct WordToken: View {
+  let word: String
+
+  var body: some View {
+    let written = "\(WordMark.current)\(word)"
+    Text(written)
+      .font(.system(.callout, design: .monospaced).weight(.medium))
+      .lineLimit(1)
+      .foregroundStyle(Color.accentColor)
+      .padding(.horizontal, 6).padding(.vertical, 2)
+      .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: Radius.token, style: .continuous))
+      .fixedSize()
+      .help("Add \(written) to a file's name and Forge does this")
+      .accessibilityLabel("Word \(written)")
+  }
+}
+
+/// One row for Folders and History: same type, same spacing.
+struct ListRow<Leading: View, Trailing: View>: View {
+  let title: String
+  let detail: String
+  var detailColor: Color = .secondary
+  /// A reason why something failed gets a second line; the rest keep to one.
+  var detailLines = 1
+  let leading: Leading
+  let trailing: Trailing
+
+  init(title: String, detail: String, detailColor: Color = .secondary, detailLines: Int = 1,
+       @ViewBuilder leading: () -> Leading, @ViewBuilder trailing: () -> Trailing) {
+    self.title = title
+    self.detail = detail
+    self.detailColor = detailColor
+    self.detailLines = detailLines
+    self.leading = leading()
+    self.trailing = trailing()
+  }
+
+  var body: some View {
+    HStack(spacing: 10) {
+      leading
+      VStack(alignment: .leading, spacing: 2) {
+        Text(title).font(.system(size: Metrics.bodyText, weight: .medium)).lineLimit(1).truncationMode(.middle).help(title)
+        Text(detail).font(.callout).foregroundStyle(detailColor).lineLimit(detailLines).truncationMode(.tail).help(detail)
+      }
+      Spacer(minLength: 8)
+      trailing
+    }
+    .padding(.vertical, 6)
+    .frame(minHeight: Metrics.rowHeight)
+  }
+}
+
+/// What a question is called, wherever it is asked: the Convert sheet's cards
+/// and the menu beside the pointer put the same picture before the same words.
+struct QuestionTitle: View {
+  let title: String
+  let symbol: String
+  let tint: Color
+
+  var body: some View {
+    HStack(spacing: 8) {
+      BlockIcon(symbol: symbol, tint: tint, size: Metrics.iconSize)
+      Text(title).font(.headline)
+    }
+  }
+}
+
+extension AskRequest.Question {
+  /// The picture in front of the question, the same in the sheet and the menu.
+  var symbol: String {
+    switch self {
+    case .format: return "arrow.triangle.2.circlepath"
+    case .tool, .cut: return "wand.and.stars"
+    case .join: return ActionKind.merge.symbol
+    case .forYou: return AppSection.presets.icon
+    case .language: return "text.bubble"
+    case .privacy: return ActionKind.privacy.symbol
+    case .size, .width, .quality, .parameter:
+      switch kind {
+      case .maxFileSize: return ActionKind.limitSize.symbol
+      case .width: return ActionKind.resize.symbol
+      case .quality: return ActionKind.quality.symbol
+      default: return LibraryEntry.Group.ask.symbol
+      }
+    }
+  }
+
+  var tint: Color {
+    switch self {
+    case .format: return LibraryEntry.Group.output.color
+    case .tool, .cut: return LibraryEntry.Group.transform.color
+    case .forYou, .join: return .gray
+    case .language: return PresetCategory.data.tint
+    case .privacy: return LibraryEntry.Group.privacy.color
+    case .size, .width, .quality, .parameter: return LibraryEntry.Group.ask.color
+    }
+  }
+
+  /// Drawn as a title above its choices; the privacy one is a checkbox that says it.
+  var heading: QuestionTitle { QuestionTitle(title: title, symbol: symbol, tint: tint) }
 }

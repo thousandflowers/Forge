@@ -181,7 +181,7 @@ struct HelpView: View {
     }
     .padding(14)
     .frame(width: HelpPanel.width, alignment: .leading)
-    .floatingGlass(radius: 18)
+    .floatingGlass()
     .padding(Floating.room)
   }
 }

@@ -19,7 +19,7 @@ final class ResultPanel {
     self.room = room
     host.sizingOptions = []
     panel = NSPanel(contentRect: .zero, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
-    panel.title = "Forge did this"
+    panel.title = "Forge results"
     panel.level = .floating
     panel.isFloatingPanel = true
     panel.hidesOnDeactivate = false
@@ -40,6 +40,16 @@ final class ResultPanel {
     var height: CGFloat = 0 {
       didSet { if height != oldValue { changed() } }
     }
+  }
+
+  /// Said to VoiceOver: the panel never has the keyboard, so nothing in it
+  /// would be read otherwise.
+  static func announce(_ text: String) {
+    guard let app = NSApp else { return }
+    NSAccessibility.post(
+      element: app, notification: .announcementRequested,
+      userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue]
+    )
   }
 
   func appear() {
@@ -100,24 +110,49 @@ private struct ResultCards: View {
 
   var body: some View {
     // The one that comes is at the bottom, and those before it move up.
-    VStack(spacing: 10) {
+    VStack(alignment: .trailing, spacing: 10) {
+      if center.more > 0 { MoreCard(count: center.more, open: center.showMore).transition(.opacity) }
       ForEach(center.cards) { card in
         ResultCardView(
           card: card, isUndone: center.undone.contains(card.id), isTooLate: center.tooLate.contains(card.id),
-          isNext: center.nextCard == card.id, undo: { center.undo(card.id) }, choose: { center.choose($0, on: card.id) },
-          open: center.open, close: { center.close(card.id) }
+          couldNotUndo: center.couldNotUndo[card.id], isNext: center.isKeyHeld && center.nextCard == card.id,
+          undo: { center.undo(card.id) }, choose: { center.choose($0, on: card.id) },
+          open: { center.open(card.entry) }, close: { center.close(card.id) }
         ) { inside in
           if inside { center.held.insert(card.id) } else { center.held.remove(card.id) }
         }
         .transition(coming)
       }
     }
-    .animation(isStill ? nil : Motion.move.delay(center.isLeaving ? Self.going : 0), value: center.cards.map(\.id))
+    .animation(Motion.unlessStill(Motion.move.delay(center.isLeaving ? Self.going : 0), isStill), value: center.cards.map(\.id))
+    .animation(Motion.unlessStill(Motion.quick, isStill), value: center.more)
     .padding(Floating.room)
     .background(GeometryReader { proxy in
       Color.clear.onAppear { room.height = proxy.size.height }.onChange(of: proxy.size.height) { room.height = $0 }
     })
     .frame(maxHeight: .infinity, alignment: .bottom)
+  }
+}
+
+/// Those a newer card pushed out, said rather than dropped: they are in History.
+private struct MoreCard: View {
+  let count: Int
+  let open: () -> Void
+
+  var body: some View {
+    Button(action: open) {
+      Text("+\(count) more")
+        .font(.callout.weight(.medium))
+        .padding(.horizontal, 14)
+        .frame(height: 30)
+        .background(.regularMaterial, in: Capsule())
+        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08)))
+        .contentShape(Capsule())
+    }
+    .buttonStyle(.plain)
+    // Conversions are in History; a copied picture made smaller never was.
+    .help("Open History")
+    .accessibilityLabel(Text(count == 1 ? "1 more result. Opens History" : "\(count) more results. Opens History"))
   }
 }
 
@@ -144,7 +179,9 @@ private struct ResultCardView: View {
   /// Put back: it says so, and then it goes.
   let isUndone: Bool
   let isTooLate: Bool
-  /// The one ⌘Z would put back.
+  /// Why putting it back went wrong, when it did.
+  let couldNotUndo: String?
+  /// The one ⌘Z from the Finder would put back, while the key is Forge's.
   let isNext: Bool
   let undo: () -> Void
   let choose: (String) -> Void
@@ -154,19 +191,27 @@ private struct ResultCardView: View {
   @State private var inside = false
   @Environment(\.accessibilityReduceMotion) private var isStill
 
+  private static let padding: CGFloat = 12
+  /// The same width whatever the card says, so that its name never moves.
+  private static let trailing = Metrics.hitTarget * 2 + 4
+  private static let faded = 0.45
+  /// The ✕ at rest: there, and quiet.
+  private static let resting = 0.45
+
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       top
       if !card.words.isEmpty { rows } else if !card.lines.isEmpty || !card.choices.isEmpty { asked }
     }
-    .padding(12)
+    .padding(Self.padding)
     .frame(width: ResultCards.width, alignment: .leading)
-    .floatingGlass(radius: 18)
+    .floatingGlass()
     // Anywhere on it that is not a button: where it is kept.
     .contentShape(Rectangle())
     .onTapGesture(perform: open)
+    .accessibilityElement(children: .contain)
     .accessibilityAction(named: Text("Show in History"), open)
-    .animation(isStill ? nil : .easeOut(duration: 0.2), value: isUndone)
+    .animation(Motion.unlessStill(.easeOut(duration: 0.2), isStill), value: isUndone)
     .onHover { inside = $0; hover($0) }
   }
 
@@ -197,7 +242,7 @@ private struct ResultCardView: View {
     VStack(alignment: .leading, spacing: 8) {
       Divider().opacity(0.5)
       ForEach(card.lines, id: \.self) { line in
-        Text(line).font(.callout).fixedSize(horizontal: false, vertical: true)
+        Text(line).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       }
       if !card.choices.isEmpty {
         HStack(spacing: 6) {
@@ -210,68 +255,89 @@ private struct ResultCardView: View {
   }
 
   private var top: some View {
-    HStack(spacing: 12) {
+    HStack(alignment: .top, spacing: 12) {
       PreviewImage(url: card.file, maxPixels: 160)
         .frame(width: 60, height: 46)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        // Its corner follows the card's, the padding in.
+        .clipShape(RoundedRectangle(cornerRadius: Radius.inside(Radius.panel, inset: Self.padding), style: .continuous))
         .saturation(isUndone ? 0 : 1)
         .opacity(isUndone ? Self.faded : 1)
-        .onDrag { NSItemProvider(object: card.file as NSURL) }
-        .help("Drag it anywhere")
+        // A failure made nothing to drag.
+        .onDrag { card.failure == nil ? NSItemProvider(object: card.file as NSURL) : NSItemProvider() }
+        .help(card.failure == nil ? "Drag it anywhere" : "")
       VStack(alignment: .leading, spacing: 2) {
-        // On two lines it breaks where the words join, and not inside one.
-        Text(card.title.replacingOccurrences(of: String(WordMark.current), with: "\(WordMark.current)\u{200B}"))
-          .font(.callout.weight(.semibold)).lineLimit(2).truncationMode(.middle)
-          .fixedSize(horizontal: false, vertical: true)
-          .accessibilityLabel(Text(card.title))
-          .strikethrough(isUndone)
-        if let note = card.note {
-          Text(note).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        } else if card.hasUndo {
-          HStack(spacing: 6) {
-            Text(card.isSomethingElse ? size(card.after) : "\(size(card.before)) → \(size(card.after))").foregroundStyle(.secondary)
-            if !card.isSomethingElse, let percent = ResultCard.percent(from: card.before, to: card.after) {
-              Text(percent).fontWeight(.semibold).foregroundStyle(Color.lighter)
-            }
-          }
-          .font(.callout).monospacedDigit()
-          .lineLimit(1).minimumScaleFactor(0.75)
+        Group {
+          // On two lines it breaks where the words join, and not inside one.
+          Text(card.title.replacingOccurrences(of: String(WordMark.current), with: "\(WordMark.current)\u{200B}"))
+            .font(.callout.weight(.semibold)).lineLimit(2).truncationMode(.middle)
+            .fixedSize(horizontal: false, vertical: true)
+            .help(card.title)
+            .accessibilityLabel(Text(card.title))
+            .strikethrough(isUndone)
+          detail
+        }
+        .opacity(isUndone ? Self.faded : 1)
+        state
+      }
+      Spacer(minLength: 4)
+      trailing
+    }
+  }
+
+  /// What it weighs now, or what is said in its place.
+  @ViewBuilder private var detail: some View {
+    if let note = card.note {
+      Text(note).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    } else if card.hasUndo {
+      HStack(spacing: 6) {
+        Text(card.isSomethingElse ? card.after.sizeText : "\(card.before.sizeText) → \(card.after.sizeText)").foregroundStyle(.secondary)
+        if !card.isSomethingElse, let percent = ResultCard.percent(from: card.before, to: card.after) {
+          Text(percent).fontWeight(.semibold).foregroundStyle(Color.lighter)
         }
       }
-      .opacity(isUndone ? Self.faded : 1)
-      Spacer(minLength: 4)
-      if !card.hasUndo {
-        closeButton
-      } else if isUndone {
-        Label("Undone", systemImage: "arrow.uturn.backward").font(.callout.weight(.medium)).foregroundStyle(.secondary)
+      .font(.callout).monospacedDigit()
+      .lineLimit(1).minimumScaleFactor(0.75)
+    }
+  }
+
+  /// Where it stands: what went wrong, or whether it can still be undone.
+  @ViewBuilder private var state: some View {
+    if let failure = card.failure {
+      Text(failure).font(.caption).foregroundStyle(Color.failure).fixedSize(horizontal: false, vertical: true)
+      Button("Show in History", action: open).controlSize(.small).padding(.top, 4)
+    } else if card.hasUndo {
+      if isUndone {
+        Label("Undone", systemImage: "arrow.uturn.backward")
+          .font(.caption.weight(.medium)).foregroundStyle(.secondary).padding(.top, 4)
           .transition(.opacity)
+      } else if isTooLate {
+        Text("Too late to undo").font(.caption).foregroundStyle(.secondary).padding(.top, 4)
       } else {
-        ResultActions(urls: [card.file])
-        if isTooLate {
-          Text("Too late to undo").font(.caption).foregroundStyle(.secondary)
-        } else {
-          Button(action: undo) {
-            HStack(spacing: 4) {
-              Text("Undo")
-              if isNext { Text("⌘Z").foregroundStyle(.secondary) }
-            }
-          }
-          .controlSize(.small)
-          .help(isNext ? "⌘Z puts it back, here and in the Finder" : "")
+        if let couldNotUndo {
+          Text("Couldn't undo: \(couldNotUndo)").font(.caption).foregroundStyle(Color.failure)
+            .fixedSize(horizontal: false, vertical: true).padding(.top, 4)
         }
-        closeButton
+        HStack(spacing: 6) {
+          Button("Undo", action: undo).controlSize(.small)
+          if isNext {
+            Text("⌘Z").font(.caption.monospaced()).foregroundStyle(.secondary)
+              .help("⌘Z in the Finder undoes it too")
+              .accessibilityLabel(Text("Command Z in the Finder undoes it too"))
+          }
+        }
+        .padding(.top, 4)
       }
     }
   }
 
-  private var closeButton: some View {
-    Button(action: close) { Image(systemName: "xmark").font(.caption.weight(.bold)) }
-      .buttonStyle(.plain).foregroundStyle(.secondary)
-      .opacity(inside ? 1 : 0.4)
-      .accessibilityLabel(Text("Close"))
+  /// What to do with what was made, and the ✕: always there, and always as
+  /// wide.
+  private var trailing: some View {
+    HStack(spacing: 4) {
+      if card.hasUndo, card.failure == nil, !isUndone { ResultActions(urls: [card.file]) }
+      IconButton("xmark", help: "Close", action: close)
+        .opacity(inside ? 1 : Self.resting)
+    }
+    .frame(width: Self.trailing, alignment: .trailing)
   }
-
-  private static let faded = 0.45
-
-  private func size(_ bytes: Int64) -> String { bytes.formatted(.byteCount(style: .file)) }
 }

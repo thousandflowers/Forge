@@ -64,16 +64,26 @@ private extension CGPath {
 /// in a straight line where the panel ends.
 enum Floating {
   static let room: CGFloat = 34
+  /// How much of the window's colour lies over the glass: enough for grey chips
+  /// and small type to be read over any picture behind.
+  static let veil: CGFloat = 0.6
 }
 
 extension View {
-  /// A panel's own look: glass, one hairline just inside its edge, and a shadow
-  /// that follows its shape. The panel leaves room for the shadow and has none
-  /// of its own: the system's is drawn round a square.
-  func floatingGlass(radius: CGFloat) -> some View {
+  /// What every panel that floats is made of, the menu beside the pointer as
+  /// much as a card in the corner: veiled glass and one hairline just inside
+  /// its edge.
+  func floatingSurface(radius: CGFloat = Radius.panel) -> some View {
     let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-    return background(BehindGlass(radius: radius))
+    return background(BehindGlass(radius: radius).overlay(shape.fill(Color(nsColor: .windowBackgroundColor).opacity(Floating.veil))))
       .overlay(shape.strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
+  }
+
+  /// The surface with a shadow that follows its shape. The panel leaves room
+  /// for the shadow and has none of its own.
+  func floatingGlass(radius: CGFloat = Radius.panel) -> some View {
+    let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+    return floatingSurface(radius: radius)
       .background(shape.fill(Color.black).blur(radius: 11).opacity(0.28).offset(y: 5))
   }
 }

@@ -18,7 +18,7 @@ struct InputFormatsPopover: View {
             VStack(alignment: .leading, spacing: 6) {
               HStack(spacing: 6) {
                 Image(systemName: group.kind.icon).foregroundStyle(.secondary)
-                Text(group.kind.plural.capitalized).font(.callout.weight(.semibold))
+                Text(group.kind.plural.prefix(1).uppercased() + group.kind.plural.dropFirst()).font(.callout.weight(.semibold))
                 Spacer()
                 Button(group.extensions.allSatisfy(chosen.contains) ? "None" : "All") {
                   if group.extensions.allSatisfy(chosen.contains) {

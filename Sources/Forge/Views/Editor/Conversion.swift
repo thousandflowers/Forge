@@ -60,7 +60,7 @@ struct ConversionBar: View {
 
   var body: some View {
     HStack(spacing: 16) {
-      Button("‹ Quick convert", action: back)
+      Button(action: back) { Label("Quick convert", systemImage: "chevron.left") }
         .keyboardShortcut(escGoesBack ? .cancelAction : nil)
         .accessibilityLabel(Text("Back to Quick convert"))
       Spacer()
@@ -74,7 +74,7 @@ struct ConversionBar: View {
       .frame(maxWidth: 440)
       Spacer()
       if let blocked { Text(blocked).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-      Button("Save as Preset…") { name = suggestedName; naming = true }
+      Button("Save as preset…") { name = suggestedName; naming = true }
         .keyboardShortcut("s", modifiers: .command)
         .disabled(unsound != nil)
       Button("Convert", action: convert)
@@ -92,6 +92,8 @@ struct ConversionBar: View {
         save(kept)
         saved = kept
       }
+      // Return with no name used to close the alert and keep nothing.
+      .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
       Button("Cancel", role: .cancel) {}
     } message: {
       Text("It shows in Presets and in Quick convert.")
@@ -129,14 +131,7 @@ struct InsertButton: View {
 
   var body: some View {
     Menu {
-      ForEach(LibraryEntry.Group.allCases, id: \.self) { group in
-        let inGroup = entries.filter { $0.group == group }
-        if !inGroup.isEmpty {
-          Section(group.rawValue) {
-            ForEach(inGroup) { entry in Button(entry.title) { insert(entry) } }
-          }
-        }
-      }
+      LibraryMenu(entries: entries, choose: insert)
     } label: {
       Image(systemName: "plus")
         .font(.system(size: 10, weight: .semibold))

@@ -32,7 +32,7 @@ extension Tool {
       case .removeBackground: return "Remove background"
       case .pages: return "Keep pages"
       case .dropPages: return "Remove pages"
-      case .lighter: return "Make lighter"
+      case .lighter: return "Compress"
       case .sync: return "Move the sound"
       case .adjust: return "Adjust"
       case .border: return "Border"

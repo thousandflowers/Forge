@@ -17,7 +17,7 @@ struct FileFan: View {
   nonisolated static func offers() -> [PresetCategory: [String]] {
     Dictionary(uniqueKeysWithValues: kinds.map { category in
       guard let kind = ConvertKind(rawValue: category.rawValue) else { return (category, []) }
-      return (category, kind.leading(of: kind.outputGroups.flatMap(\.formats)).filter { $0.type != nil }.map { $0.label.lowercased() })
+      return (category, kind.leading(of: kind.outputGroups.flatMap(\.formats)).filter { $0.type != nil }.map(\.label))
     })
   }
 
@@ -79,7 +79,7 @@ private struct FileTile: View {
 
   private func face(_ format: String?) -> some View {
     ZStack {
-      RoundedRectangle(cornerRadius: size * 0.28).fill(kind.tint)
+      RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).fill(kind.tint)
       if let format {
         Text(format)
           .font(.system(size: size * 0.34, weight: .semibold, design: .rounded))

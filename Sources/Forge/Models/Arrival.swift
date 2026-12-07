@@ -291,9 +291,7 @@ enum AskOptions {
   private static func plain(_ question: AskRequest.Question, kind: ConvertKind, files: [ProcessableFile]) -> [Choice] {
     switch question {
     case .format:
-      let own = Set(files.map(\.fileType))
-      return kind.leading(of: kind.outputGroups(for: files).flatMap(\.formats))
-        .filter { format in format.type.map { !own.contains($0) } ?? false }
+      return kind.leading(of: kind.offeredGroups(for: files).flatMap(\.formats))
         .compactMap { format in format.type.map { Choice(label: format.label, value: .format($0)) } }
     case .privacy:
       return [Choice(label: question.title, value: .flag(true))]
@@ -350,7 +348,7 @@ enum AskOptions {
 
   static func label(_ value: Double, for kind: PresetParameter.Kind) -> String {
     switch kind {
-    case .maxFileSize: return Int64(value * 1_000_000).formatted(.byteCount(style: .file))
+    case .maxFileSize: return Int64(value * 1_000_000).sizeText
     case .width: return String(format: "%g px", value)
     case .quality: return String(format: "%g %%", value)
     }

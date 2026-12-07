@@ -282,7 +282,7 @@ struct Presets: AsyncParsableCommand {
       case .tool(let tool):
         return tool.word
       case .limitSize(let bytes):
-        return "under \(Int64(bytes).formatted(.byteCount(style: .file)))"
+        return "under \(Int64(bytes).sizeText)"
       case .when(let condition, _, _):
         return "if \(condition.summary)"
       case .split(let branches):

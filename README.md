@@ -42,6 +42,7 @@ Choose a folder to watch, and rename a file in it:
 | `Letter.md` → `Letter.pdf` | A PDF |
 | `clip.mov` → `clip.gif` | An animated GIF |
 | `holiday.jpg` → `holiday_max2MB.jpg` | The same photo, under 2 MB, at the best quality that fits; only where quality is not enough does it get fewer pixels. `_max500KB` works too, and so does `_2MB` without the `max`, in capitals or not |
+| `holiday.jpg` → `holiday_q80.jpg` | The same photo written at quality 80 |
 | `holiday.jpg` → `holiday_800px_privacy.jpg` | 800 pixels wide, without the place, the date, the camera's name and serial numbers, or yours. [What it takes out and what it leaves](#what-leaves-with-your-files) |
 | `sheet.jpg` → `sheet_scan.jpg` | The sheet in the photo, straightened and lit |
 | `shot.png` → `shot_1x.png` | A Retina screenshot at half its pixels: 2400 wide becomes 1200, marked 72 DPI |
@@ -80,7 +81,7 @@ Drop some files, and Forge asks what they should become: a photo is asked about 
 
 ## What it does to a file
 
-Each is a block in a preset, a word in a name, and `--do` on the command line.
+Fifty things, each one a block in a preset, a word in a name, and `--do` on the command line.
 
 | | |
 | --- | --- |

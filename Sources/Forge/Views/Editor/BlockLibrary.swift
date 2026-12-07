@@ -15,17 +15,34 @@ struct LibraryEntry: Identifiable {
     case privacy = "Privacy"
     case logic = "Logic"
 
-    /// One colour per group, the way Shortcuts colours its actions.
+    /// A group for one kind of file takes that kind's colour, the one its
+    /// presets wear; the groups for any file are gray. A colour never means
+    /// two things.
     var color: Color {
       switch self {
-      // The system's own colours, the ones Shortcuts paints its actions
-      // with: alive on the small icon squares, and they follow light and dark.
-      case .logic: return .indigo
-      case .output: return .blue
-      case .ask: return .purple
-      case .transform, .pictures, .film, .sound, .pages, .text: return .orange
-      case .encode: return .green
-      case .privacy: return .pink
+      case .pictures: return PresetCategory.image.tint
+      case .film: return PresetCategory.video.tint
+      case .sound: return PresetCategory.audio.tint
+      case .pages: return PresetCategory.document.tint
+      case .text: return PresetCategory.data.tint
+      case .output, .ask, .transform, .encode, .privacy, .logic: return .gray
+      }
+    }
+
+    /// The group's own picture, on its button in the library.
+    var symbol: String {
+      switch self {
+      case .output: return "tray.and.arrow.down"
+      case .ask: return "questionmark.bubble"
+      case .transform: return "wand.and.rays"
+      case .pictures: return "photo"
+      case .film: return "film"
+      case .sound: return "waveform"
+      case .pages: return "doc.on.doc"
+      case .text: return "text.alignleft"
+      case .encode: return "dial.medium"
+      case .privacy: return "hand.raised"
+      case .logic: return "arrow.triangle.branch"
       }
     }
   }
@@ -57,7 +74,7 @@ struct LibraryEntry: Identifiable {
       LibraryEntry(kind: .template, group: .output, title: "Names files", symbol: "textformat", summary: "What the finished files are called"),
     ]
     entries += PresetParameter.Kind.allCases.map {
-      LibraryEntry(kind: .question($0), group: .ask, title: $0.blockTitle, symbol: "questionmark.circle", summary: "Asked every time the preset runs")
+      LibraryEntry(kind: .question($0), group: .ask, title: $0.blockTitle, symbol: $0.symbol, summary: "Asked every time the preset runs")
     }
     entries += ActionKind.allCases.filter { $0.suits(category) }.map {
       LibraryEntry(kind: .step($0), group: $0.libraryGroup, title: $0.title, symbol: $0.symbol, summary: $0.summary)
@@ -136,26 +153,28 @@ enum ActionKind: String, CaseIterable, Identifiable {
     case .encode: return "Codec"
     case .film: return "Video settings"
     case .privacy: return "Remove metadata"
-    case .when: return "If…"
+    case .when: return "If"
     case .split: return "Split into copies"
     case .join: return "Join the paths"
     case .merge: return "Merge into one file"
     }
   }
 
+  /// Each its own: none shares a picture with a tool in the library ("Crop"
+  /// and "Crop to a shape" used to be the same square).
   var symbol: String {
     switch self {
-    case .crop: return "crop"
+    case .crop: return "viewfinder"
     case .resize: return "aspectratio"
     case .quality: return "dial.medium"
-    case .limitSize: return "arrow.down.right.and.arrow.up.left"
+    case .limitSize: return "scalemass"
     case .filter: return "camera.filters"
     case .recognizeText: return "text.viewfinder"
     case .encode: return "cpu"
-    case .film: return "film"
-    case .privacy: return "eye.slash"
+    case .film: return "slider.horizontal.below.rectangle"
+    case .privacy: return "hand.raised"
     case .when: return "arrow.triangle.branch"
-    case .split: return "square.split.2x1"
+    case .split: return "square.on.square"
     case .join: return "arrow.triangle.merge"
     case .merge: return "doc.on.doc"
     }

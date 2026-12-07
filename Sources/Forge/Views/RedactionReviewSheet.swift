@@ -39,7 +39,7 @@ struct RedactionReviewSheet: View {
       Text(
         "Forge found what it could in \(file.fileName). It misses things — a face turned away, "
           + "handwriting, a name in a reflection — so this is a starting point, not a guarantee "
-          + "that the file is anonymous. Nothing is covered until you tick it."
+          + "that the file is anonymous. Nothing is covered until you check it."
       )
       .font(.callout)
       .foregroundStyle(.secondary)

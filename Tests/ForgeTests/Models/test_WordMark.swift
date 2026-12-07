@@ -20,7 +20,7 @@ final class WordMarkTests: XCTestCase {
     for sign in ["@", "-", "+", "~", "#", "_", "!"] {
       XCTAssertEqual(WordMark.from(sign), Character(sign), sign)
     }
-    for sign in ["", "ab", "@@", "a", "7", " ", ".", "/", ":", "\n"] {
+    for sign in ["", "ab", "@@", "a", "7", " ", ".", "/", ":", "\n", "{", "}"] {
       XCTAssertNil(WordMark.from(sign), "“\(sign)”")
     }
   }

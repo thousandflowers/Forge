@@ -10,6 +10,9 @@ struct ResultCard: Identifiable {
   let after: Int64
   /// Said where nothing was made, in place of what it weighs.
   var note: String?
+  /// Why it could not be done, where it went wrong: said in the failure
+  /// colour, with the way to History.
+  var failure: String?
   /// What was made is not the file in another form, and is not weighed against it.
   var isSomethingElse = false
   /// The row of History it is about, where there is one.
@@ -29,6 +32,17 @@ struct ResultCard: Identifiable {
   let undo: @MainActor () -> Bool
   /// When the card has gone, whichever way it went.
   var gone: @MainActor () -> Void = {}
+
+  /// A card that asks waits for its answer: it is never pushed out, and
+  /// never goes by itself.
+  var asks: Bool { !choices.isEmpty }
+
+  /// What VoiceOver says when it comes up: its name, and the one thing to know.
+  var spoken: String {
+    let weighed = isSomethingElse ? after.sizeText : "\(before.sizeText) to \(after.sizeText)"
+    let detail = failure ?? note ?? lines.first ?? (hasUndo ? weighed : nil)
+    return [title, detail].compactMap { $0 }.joined(separator: ", ")
+  }
 
   struct Choice: Identifiable {
     let title: String
@@ -52,6 +66,15 @@ final class ResultCenter: ObservableObject {
   private let linger: UInt64
 
   @Published private(set) var cards: [ResultCard] = []
+  /// How many newer cards pushed out while these were up: said on one card,
+  /// "+N more", that opens History. Counted again from nothing when the
+  /// corner is empty.
+  @Published private(set) var more = 0
+  /// Whether ⌘Z is Forge's in the Finder right now. Only then does a card
+  /// say that the key undoes it.
+  @Published var isKeyHeld = false
+  /// Why an undo that was tried went wrong, by card: the card says so.
+  @Published private(set) var couldNotUndo: [UUID: String] = [:]
   /// Whether the last thing to happen was that one went.
   private(set) var isLeaving = false
   private var panel: ResultPanel?
@@ -73,31 +96,70 @@ final class ResultCenter: ObservableObject {
   func show(_ card: ResultCard) {
     if card.hasUndo { remember(card) }
     cards.append(card)
-    cards.dropLast(Self.most).forEach { close($0.id) }
+    makeRoom()
     isLeaving = false
     if shows {
       if panel == nil { panel = ResultPanel(center: self) }
       panel?.appear()
+      ResultPanel.announce(card.spoken)
     }
     // A question is not gone in seven seconds: it is answered, or closed.
-    if card.choices.isEmpty { leave(card.id) }
+    // What went wrong is given longer to be read.
+    guard !card.asks else { return }
+    countDown(card.id, from: card.failure == nil ? linger : linger * 2, afterLeaving: min(Self.afterLeaving, linger))
+  }
+
+  /// Past three the oldest that may go goes, and is counted: never one under
+  /// the pointer, and never one that asks. One with no row in History that
+  /// can still be put back goes last: its card is the only way back.
+  private func makeRoom() {
+    while cards.count > Self.most, let oldest = oldestThatMayGo {
+      close(oldest.id)
+      more += 1
+    }
+  }
+
+  private var oldestThatMayGo: ResultCard? {
+    let mayGo = cards.dropLast().filter { !held.contains($0.id) && !$0.asks }
+    return mayGo.first { $0.entry != nil || !$0.hasUndo } ?? mayGo.first
   }
 
   func close(_ id: UUID) {
     held.remove(id)
+    left[id] = nil
+    timers.removeValue(forKey: id)?.cancel()
     guard let card = cards.first(where: { $0.id == id }) else { return }
     isLeaving = true
     cards.removeAll { $0.id == id }
+    if cards.isEmpty { more = 0 }
     // With no row in History it is put back only while its card is up: a
     // clipboard an hour later is somebody else's.
     if card.entry == nil { past.removeAll { $0.id == id } }
     undone.remove(id)
     tooLate.remove(id)
+    couldNotUndo[id] = nil
     card.gone()
   }
 
-  /// The one under the pointer waits until the pointer has gone.
-  var held: Set<UUID> = []
+  /// "+N more" was clicked: they are in History.
+  func showMore() {
+    more = 0
+    open(nil)
+  }
+
+  /// The one under the pointer waits until the pointer has gone, and a
+  /// moment more.
+  var held: Set<UUID> = [] {
+    didSet { oldValue.subtracting(held).forEach { left[$0] = DispatchTime.now().uptimeNanoseconds } }
+  }
+
+  /// When the pointer left each card.
+  private var left: [UUID: UInt64] = [:]
+  private var timers: [UUID: Task<Void, Never>] = [:]
+  /// Long enough to come back to it, short enough for it to be gone.
+  private static let afterLeaving: UInt64 = 3_000_000_000
+  /// How often a card under the pointer looks whether it still is.
+  private static let watching: UInt64 = 200_000_000
 
   // MARK: - Put back
 
@@ -105,26 +167,39 @@ final class ResultCenter: ObservableObject {
   private static let farewell: UInt64 = 1_400_000_000
   /// ⌘Z goes back this far and no further.
   private static let remembered = 100
+  /// Said where whoever tried did not say why.
+  static let unknownReason = "it is not where it was, or has changed since."
 
   /// What can still be put back, the newest last, whether or not its card is
-  /// still up: ⌘Z takes them one at a time.
+  /// still up: ⌘Z in Forge takes them one at a time.
   private var past: [ResultCard] = [] {
-    didSet { if next != past.last?.entry { next = past.last?.entry } }
+    didSet {
+      if next != past.last?.entry { next = past.last?.entry }
+      let name = past.last?.file.lastPathComponent
+      if lastName != name { lastName = name }
+    }
   }
+
+  /// The file ⌘Z in Forge puts back next, card on screen or not: what the
+  /// Edit menu names, and whether it can do anything at all.
+  @Published private(set) var lastName: String?
 
   /// Those that were put back, for as long as their card says so.
   @Published private(set) var undone: Set<UUID> = []
   /// Those it was too late for.
   @Published private(set) var tooLate: Set<UUID> = []
-  /// The row of History that ⌘Z would put back next.
+  /// The row of History that ⌘Z in Forge would put back next.
   @Published private(set) var next: UUID?
-  /// The card that ⌘Z would put back next.
-  var nextCard: UUID? { past.last?.id }
+  /// The card ⌘Z from the Finder would put back: the newest on screen that
+  /// can still be. Never one closed, and never one that was never shown.
+  var nextCard: UUID? {
+    cards.last { card in !undone.contains(card.id) && past.contains { $0.id == card.id } && card.isPossible() }?.id
+  }
   /// Whether one that ⌘Z would put back is on screen. Only then is the key
   /// taken from the Finder.
-  var hasCardToUndo: Bool { cards.contains { card in card.isPossible() && past.contains { $0.id == card.id } } }
-  /// A card was clicked.
-  var open: @MainActor () -> Void = {}
+  var hasCardToUndo: Bool { nextCard != nil }
+  /// A card was clicked: History, at its row where it has one.
+  var open: @MainActor (UUID?) -> Void = { _ in }
 
   /// Done without a card, and put back by the key like the rest.
   func remember(_ card: ResultCard) {
@@ -139,24 +214,39 @@ final class ResultCenter: ObservableObject {
     cards.filter { $0.entry == entry }.forEach { bowOut($0.id) }
   }
 
+  /// Putting back the one with this row went wrong: its card says why.
+  /// - Returns: whether a card is up to say it.
+  @discardableResult
+  func undoFailed(entry: UUID, reason: String) -> Bool {
+    let shown = cards.filter { $0.entry == entry && !undone.contains($0.id) }
+    shown.forEach { couldNotUndo[$0.id] = reason }
+    if shows, let card = shown.last { ResultPanel.announce("Couldn't undo \(card.title): \(reason)") }
+    return !shown.isEmpty
+  }
+
   /// By its own button, or by the key.
   @discardableResult
   func undo(_ id: UUID) -> Bool {
     guard let card = past.first(where: { $0.id == id }) else { return false }
+    couldNotUndo[id] = nil
     if card.isPossible(), card.undo() {
       past.removeAll { $0.id == id }
       bowOut(id)
       return true
     }
-    // It could have been and was not: something went wrong, whoever tried
-    // has said so, and the next press is for this one again.
-    guard !card.isPossible() else { return false }
+    // It could have been and was not: something went wrong, the card says
+    // so, and the next press is for this one again.
+    guard !card.isPossible() else {
+      if cards.contains(where: { $0.id == id }), couldNotUndo[id] == nil { couldNotUndo[id] = Self.unknownReason }
+      return false
+    }
     past.removeAll { $0.id == id }
     if cards.contains(where: { $0.id == id }) { tooLate.insert(id) }
     return false
   }
 
-  /// ⌘Z: the newest that can still be put back, passing over what cannot.
+  /// ⌘Z in Forge: the newest that can still be put back, passing over what
+  /// cannot, whether or not its card is up.
   /// - Returns: whether anything was.
   @discardableResult
   func undoLast() -> Bool {
@@ -169,19 +259,40 @@ final class ResultCenter: ObservableObject {
     return false
   }
 
+  /// ⌘Z from the Finder: the card it says it undoes, and nothing else.
+  @discardableResult
+  func undoShown() -> Bool {
+    guard let id = nextCard else { return false }
+    return undo(id)
+  }
+
   /// It does not vanish under the hand: it says what happened to it first.
   private func bowOut(_ id: UUID) {
-    guard cards.contains(where: { $0.id == id }), undone.insert(id).inserted else { return }
-    Task { [weak self] in
-      try? await Task.sleep(nanoseconds: Self.farewell)
+    guard let card = cards.first(where: { $0.id == id }), undone.insert(id).inserted else { return }
+    if shows { ResultPanel.announce("Undone: \(card.title)") }
+    countDown(id, from: Self.farewell, afterLeaving: min(Self.farewell, linger))
+  }
+
+  /// It goes after `wait`, unless the pointer is on it then; and once the
+  /// pointer has left, after `afterLeaving` more.
+  private func countDown(_ id: UUID, from wait: UInt64, afterLeaving: UInt64) {
+    timers[id]?.cancel()
+    timers[id] = Task { [weak self] in
+      try? await Task.sleep(nanoseconds: wait)
+      while !Task.isCancelled, let pause = self?.stays(id, afterLeaving: afterLeaving) {
+        try? await Task.sleep(nanoseconds: pause)
+      }
+      guard !Task.isCancelled else { return }
       self?.close(id)
     }
   }
 
-  private func leave(_ id: UUID) {
-    Task { [weak self] in
-      repeat { try? await Task.sleep(nanoseconds: self?.linger ?? 0) } while self?.held.contains(id) == true
-      self?.close(id)
-    }
+  /// How much longer it stays, or nil when it can go.
+  private func stays(_ id: UUID, afterLeaving: UInt64) -> UInt64? {
+    guard cards.contains(where: { $0.id == id }) else { return nil }
+    if held.contains(id) { return Self.watching }
+    guard let left = left[id] else { return nil }
+    let since = DispatchTime.now().uptimeNanoseconds &- left
+    return since < afterLeaving ? afterLeaving - since : nil
   }
 }

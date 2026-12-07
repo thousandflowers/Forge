@@ -20,11 +20,8 @@ struct ToolRow: View {
       }
     case .divide(let division): divide(division)
     case .speed(let speed):
-      Picker("", selection: Binding(get: { speed }, set: { tool = .speed($0) })) {
-        ForEach(Array(Set(Self.speeds + [speed])).sorted(), id: \.self) { Text("\(Tool.text($0))×").tag($0) }
-      }
-      .labelsHidden().frame(maxWidth: 100, alignment: .leading)
-      .accessibilityLabel(Text("Speed"))
+      TokenMenu("Speed", selection: Binding(get: { speed }, set: { tool = .speed($0) }),
+                options: Array(Set(Self.speeds + [speed])).sorted(), title: { "\(Tool.text($0))×" })
     case .loop(let times):
       HStack(spacing: 6) {
         NumberToken(value: Binding(get: { times }, set: { tool = .loop($0 ?? times) }), placeholder: "2", range: 2...100, startingFrom: times)
@@ -32,11 +29,8 @@ struct ToolRow: View {
         Text("times").foregroundStyle(.secondary)
       }
     case .turn(let turn):
-      Picker("", selection: Binding(get: { turn }, set: { tool = .turn($0) })) {
-        ForEach(Tool.Turn.allCases, id: \.self) { Text($0.title).tag($0) }
-      }
-      .labelsHidden().frame(maxWidth: 200, alignment: .leading)
-      .accessibilityLabel(Text("Turn or mirror"))
+      TokenMenu("Turn or mirror", selection: Binding(get: { turn }, set: { tool = .turn($0) }),
+                options: Tool.Turn.allCases, title: \.title)
     case .crop(let crop): cropping(crop)
     case .pages(let list): pages(list) { tool = .pages($0) }
     case .dropPages(let list): pages(list) { tool = .dropPages($0) }
@@ -52,11 +46,8 @@ struct ToolRow: View {
       }
     case .adjust(let what, let much):
       HStack(spacing: 6) {
-        Picker("", selection: Binding(get: { what }, set: { tool = .adjust($0, min(max(much, $0.range.lowerBound), $0.range.upperBound)) })) {
-          ForEach(Tool.Adjustment.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
-        }
-        .labelsHidden().frame(maxWidth: 120)
-        .accessibilityLabel(Text("Adjust"))
+        TokenMenu("Adjust", selection: Binding(get: { what }, set: { tool = .adjust($0, min(max(much, $0.range.lowerBound), $0.range.upperBound)) }),
+                  options: Tool.Adjustment.allCases, title: { $0.rawValue.capitalized })
         NumberToken(value: Binding(get: { much }, set: { if let value = $0, value != 0 { tool = .adjust(what, value) } }), placeholder: "10", range: what.range, startingFrom: much)
       }
     case .border(let width, let isBlack):
@@ -66,24 +57,18 @@ struct ToolRow: View {
         Toggle("Black", isOn: Binding(get: { isBlack }, set: { tool = .border(width, isBlack: $0) })).toggleStyle(.checkbox)
       }
     case .mark(let text):
-      TypedField(label: "Words", placeholder: "© Your name", text: text, width: 200) { typed in
+      TokenField(label: "Words", placeholder: "© Your name", text: text, width: 200) { typed, _ in
         let tidy = typed.trimmingCharacters(in: .whitespaces)
         guard !tidy.isEmpty else { return false }
         tool = .mark(tidy)
         return true
       }
     case .digest(let digest):
-      Picker("", selection: Binding(get: { digest }, set: { tool = .digest($0) })) {
-        ForEach(Tool.Digest.allCases, id: \.self) { Text(Tool.digest($0).title).tag($0) }
-      }
-      .labelsHidden().frame(maxWidth: 120, alignment: .leading)
-      .accessibilityLabel(Text("Fingerprint"))
+      TokenMenu("Fingerprint", selection: Binding(get: { digest }, set: { tool = .digest($0) }),
+                options: Tool.Digest.allCases, title: { Tool.digest($0).title })
     case .without(let part):
-      Picker("", selection: Binding(get: { part }, set: { tool = .without($0) })) {
-        ForEach(Tool.Without.allCases, id: \.self) { Text(Tool.without($0).title).tag($0) }
-      }
-      .labelsHidden().frame(maxWidth: 220, alignment: .leading)
-      .accessibilityLabel(Text("Leave out"))
+      TokenMenu("Leave out", selection: Binding(get: { part }, set: { tool = .without($0) }),
+                options: Tool.Without.allCases, title: { Tool.without($0).title })
     case .upscale(let times): picked("Times", times, [2, 3, 4], { "\($0)×" }) { tool = .upscale($0) }
     case .scale(let share): typed(share, in: Tool.shares, "% of its size") { tool = .scale($0) }
     case .density(let times): picked("Density", times, Array(Tool.densities), { "\($0)×" }) { tool = .density($0) }
@@ -112,11 +97,8 @@ struct ToolRow: View {
         Text("semitones").foregroundStyle(.secondary)
       }
     case .tidy(let tidying):
-      Picker("", selection: Binding(get: { tidying }, set: { tool = .tidy($0) })) {
-        ForEach(Tool.Tidying.allCases, id: \.self) { Text(Tool.tidy($0).title).tag($0) }
-      }
-      .labelsHidden().frame(maxWidth: 160, alignment: .leading)
-      .accessibilityLabel(Text("Tidy the code"))
+      TokenMenu("Tidy the code", selection: Binding(get: { tidying }, set: { tool = .tidy($0) }),
+                options: Tool.Tidying.allCases, title: { Tool.tidy($0).title })
     case .mute, .normalize, .reverse, .removeBackground, .lighter, .wave, .enhance, .scan, .gray, .srgb, .blurBackground, .layers,
          .voice, .mono, .noSilence, .lock, .unlock, .numbers, .pictures, .tables:
       Text(tool.kind.summary).font(.callout).foregroundStyle(.secondary)
@@ -124,9 +106,10 @@ struct ToolRow: View {
   }
 
   private func moment(_ label: String, _ value: Double?, none: String, set: @escaping (Double?) -> Void) -> some View {
-    TypedField(label: label, placeholder: none, text: value.map(Tool.clock) ?? "", width: 80) { typed in
+    TokenField(label: label, placeholder: none, text: value.map(Tool.clock) ?? "", width: 80) { typed, isFinal in
       let tidy = typed.trimmingCharacters(in: .whitespaces)
-      if tidy.isEmpty { set(nil); return true }
+      // Emptied on the way to another time is not "the start" yet.
+      if tidy.isEmpty { if isFinal { set(nil) }; return isFinal }
       guard let seconds = Tool.seconds(tidy) else { return false }
       set(seconds)
       return true
@@ -142,37 +125,35 @@ struct ToolRow: View {
   }
 
   private func picked(_ label: String, _ value: Int, _ all: [Int], _ title: @escaping (Int) -> String, set: @escaping (Int) -> Void) -> some View {
-    Picker("", selection: Binding(get: { value }, set: set)) {
-      ForEach(Array(Set(all + [value])).sorted(), id: \.self) { Text(title($0)).tag($0) }
-    }
-    .labelsHidden().frame(maxWidth: 100, alignment: .leading)
-    .accessibilityLabel(Text(label))
+    TokenMenu(label, selection: Binding(get: { value }, set: set), options: Array(Set(all + [value])).sorted(), title: title)
   }
 
   private func pages(_ list: PageList, set: @escaping (PageList) -> Void) -> some View {
-    TypedField(label: "Pages", placeholder: "2-5, 8", text: list.text, width: 140) { typed in
+    TokenField(label: "Pages", placeholder: "2-5, 8", text: list.text, width: 140) { typed, _ in
       guard let list = PageList(typed.filter { !$0.isWhitespace }) else { return false }
       set(list)
       return true
     }
   }
 
+  /// "Into [2] parts", "Every [30] seconds", "Every [1] pages", "By chapter":
+  /// the way is a token, and the number sits between its words.
   @ViewBuilder
   private func divide(_ division: Tool.Division) -> some View {
     HStack(spacing: 6) {
-      Picker("", selection: Binding(get: { division.way }, set: { tool = .divide($0.blank) })) {
-        ForEach(Tool.Division.Way.allCases, id: \.self) { Text($0.title).tag($0) }
-      }
-      .labelsHidden().frame(maxWidth: 130)
-      .accessibilityLabel(Text("Divide"))
+      TokenMenu("Divide", selection: Binding(get: { division.way }, set: { tool = .divide($0.blank) }),
+                options: Tool.Division.Way.allCases, title: \.title, shown: \.word)
       switch division {
       case .every(let seconds): moment("Seconds", seconds, none: "30") { if let value = $0, value > 0 { tool = .divide(.every(value)) } }
       case .parts(let count):
         NumberToken(value: Binding(get: { count }, set: { tool = .divide(.parts($0 ?? count)) }), placeholder: "2", range: 2...500, startingFrom: count)
+          .accessibilityLabel(Text("Parts"))
       case .pages(let count):
         NumberToken(value: Binding(get: { count }, set: { tool = .divide(.pages($0 ?? count)) }), placeholder: "1", range: 1...9999, startingFrom: count)
+          .accessibilityLabel(Text("Pages"))
       case .chapters: EmptyView()
       }
+      if let unit = division.way.unit { Text(unit).foregroundStyle(.secondary) }
     }
   }
 
@@ -181,45 +162,14 @@ struct ToolRow: View {
     switch crop {
     case .shape(let across, let down):
       let own = [(across, down)].filter { one in !Self.shapes.contains { $0 == one } }
-      Picker("", selection: Binding(get: { "\(across):\(down)" }, set: { text in
+      TokenMenu("Shape", selection: Binding(get: { "\(across):\(down)" }, set: { text in
         let sides = text.split(separator: ":").compactMap { Int($0) }
         if sides.count == 2 { tool = .crop(.shape(sides[0], sides[1])) }
-      })) {
-        ForEach((Self.shapes + own).map { "\($0.0):\($0.1)" }, id: \.self) { Text($0).tag($0) }
-      }
-      .labelsHidden().frame(maxWidth: 100, alignment: .leading)
-      .accessibilityLabel(Text("Shape"))
+      }), options: (Self.shapes + own).map { "\($0.0):\($0.1)" }, title: { $0 })
     case .box(let x, let y, let width, let height):
       Text("\(width) × \(height) from \(x), \(y)").font(.callout).foregroundStyle(.secondary)
     case .cell: Text(tool.title).font(.callout).foregroundStyle(.secondary)
     }
-  }
-}
-
-/// A field that takes what it understands and gives back what it does not.
-private struct TypedField: View {
-  let label: String
-  let placeholder: String
-  let text: String
-  let width: CGFloat
-  let take: (String) -> Bool
-  @State private var typed = ""
-  @FocusState private var isFocused: Bool
-
-  var body: some View {
-    TextField(placeholder, text: $typed)
-      .focused($isFocused)
-      .frame(width: width)
-      .onAppear { typed = text }
-      .onChange(of: text) { typed = $0 }
-      .onSubmit(commit)
-      .onChange(of: isFocused) { if !$0 { commit() } }
-      .accessibilityLabel(Text(label))
-  }
-
-  private func commit() {
-    guard typed != text else { return }
-    if !take(typed) { NSSound.beep(); typed = text }
   }
 }
 
@@ -230,9 +180,28 @@ extension Tool.Division {
     var title: String {
       switch self {
       case .parts: return "Into parts"
-      case .every: return "Every"
+      case .every: return "Every few seconds"
       case .chapters: return "By chapter"
-      case .pages: return "Every pages"
+      case .pages: return "Every few pages"
+      }
+    }
+
+    /// The word before the number, in the sentence.
+    var word: String {
+      switch self {
+      case .parts: return "Into"
+      case .every, .pages: return "Every"
+      case .chapters: return "By chapter"
+      }
+    }
+
+    /// The word after the number, where there is one.
+    var unit: String? {
+      switch self {
+      case .parts: return "parts"
+      case .every: return "seconds"
+      case .pages: return "pages"
+      case .chapters: return nil
       }
     }
 

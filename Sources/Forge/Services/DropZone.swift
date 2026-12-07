@@ -57,14 +57,14 @@ private struct DropZoneView: View {
   @Environment(\.accessibilityReduceMotion) private var isStill
 
   var body: some View {
-    let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+    let shape = RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
     return VStack(spacing: 6) {
       FileFan(isOpen: isOver, size: 34)
       Text("Drop here").font(.callout.weight(.semibold)).foregroundStyle(isOver ? Color.accentColor : .primary)
     }
     .frame(width: 144, height: 104)
     .background(shape.fill(Color.accentColor.opacity(isOver ? 0.22 : 0)))
-    .floatingGlass(radius: 22)
+    .floatingGlass()
     .overlay(shape.strokeBorder(Color.accentColor, lineWidth: isOver ? 2.5 : 0))
     .scaleEffect(isOver && !isStill ? 1.04 : 1)
     .animation(isStill ? nil : Motion.arrive, value: isOver)

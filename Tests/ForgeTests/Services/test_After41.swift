@@ -117,7 +117,7 @@ final class FileFanTests: BaseTestCase {
     let offers = FileFan.offers()
     for category in FileFan.kinds {
       let kind = try XCTUnwrap(ConvertKind(rawValue: category.rawValue))
-      let labels = Set(kind.outputGroups.flatMap(\.formats).map { $0.label.lowercased() })
+      let labels = Set(kind.outputGroups.flatMap(\.formats).map(\.label))
       let named = try XCTUnwrap(offers[category])
       XCTAssertGreaterThan(named.count, 1, category.rawValue)
       XCTAssertTrue(named.allSatisfy(labels.contains), "\(named)")
