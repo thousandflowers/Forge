@@ -110,6 +110,17 @@ the commits; this is what somebody using it would notice.
 
 ### Changed
 
+- **The menu beside the pointer looks like the Convert sheet.** The menu that
+  comes up while a file is dragged with Shift, or renamed with `_ask`, keeps
+  its large numbered tiles, but its questions have the sheet's titles and
+  icons, what is chosen is blue with a tick, and its button says what it
+  converts ("Convert 1 image"). Both offer the same formats in the same
+  order, without the one every file already is, and the menu's first steps
+  are the sheet's first steps.
+- **One glass for everything that floats.** The menu, the cards in the corner,
+  the `_help` list, the lesson and the drop zone are made of the same veiled
+  glass with the same corners.
+
 - If nothing you typed in a rename is a word Forge can use on that file,
   nothing is converted, and the card says why. A watched folder with a preset
   of its own used to convert the file anyway.
@@ -117,6 +128,16 @@ the commits; this is what somebody using it would notice.
   nothing is said about it.
 
 ### Fixed
+
+- **The finished menu stayed only 5 seconds**, even with the pointer on it
+  while its result was being looked at. It now stays while the pointer is on
+  it and goes 5 seconds after it leaves, as a card in the corner does.
+- **A PNG and a JPEG together could not become JPEG from the menu**: it left
+  out every format any of the files already was. Now it leaves out only one
+  they all are.
+- **Sizes in English everywhere.** On a Mac set to another language, the menu
+  wrote "3,8 MB" beside English words; it now writes 3.8 MB, like the rest of
+  Forge.
 
 - **A hidden Forge came back when a watched folder converted.** Hidden with
   ⌘H, Forge's window returned over the Finder as soon as the sign in the
