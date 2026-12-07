@@ -355,6 +355,18 @@ extension ConvertKind {
   }
 
   /// The ones to show first, out of those these files can really become.
+  /// What these can become that they are not all already: the Convert sheet and
+  /// the menu beside the pointer offer the same. To change only something about
+  /// a file, a step is chosen and no format.
+  func offeredGroups(for files: [ProcessableFile]) -> [OutputGroup] {
+    outputGroups(for: files).map { group in
+      OutputGroup(group.title, group.formats.filter { format in
+        guard let type = format.type else { return true }
+        return !files.allSatisfy { $0.fileType == type }
+      })
+    }
+  }
+
   func leading(of offered: [OutputFormat]) -> [OutputFormat] {
     let first = common.compactMap { label in offered.first { $0.label == label } }
     return first.isEmpty ? offered : first

@@ -143,6 +143,35 @@ final class AskOptionsTests: BaseTestCase {
     XCTAssertEqual(labels, ["800 px", "1080 px"])
   }
 
+  func test_theSheetAndTheMenuOfferTheSameFormatsWithoutItsOwn() throws {
+    // Arrange
+    let file = try photo()
+    // Act
+    let menu = AskOptions.choices(for: .format, files: [file]).compactMap { choice -> UTType? in
+      if case .format(let type) = choice.value { return type } else { return nil }
+    }
+    let sheet = ConvertKind.image.leading(of: ConvertKind.image.offeredGroups(for: [file]).flatMap(\.formats)).compactMap(\.type)
+    // Assert
+    XCTAssertEqual(menu, sheet)
+    XCTAssertFalse(sheet.contains(.png), "it is one already")
+    XCTAssertFalse(ConvertKind.image.offeredGroups(for: [file]).flatMap(\.formats).contains { $0.type == .png }, "nor among all of them")
+  }
+
+  func test_aFormatSomeOfThemAreNotYetIsStillOffered() throws {
+    let both = [try photo(name: "a.png"), try photo(name: "b.jpg")]
+    let menu = AskOptions.choices(for: .format, files: both).map(\.label)
+    XCTAssertTrue(menu.contains("JPEG"), "the PNG can still become one")
+    XCTAssertTrue(menu.contains("PNG"), "and the JPEG")
+  }
+
+  func test_theMenuDoesFirstWhatTheSheetDoesFirst() throws {
+    let file = try photo()
+    let menu = AskOptions.choices(for: .tool, files: [file]).map(\.value)
+    let sheet = Tool.all(for: [file]).prefix(menu.count).map { AskRequest.Answer.tool($0) }
+    XCTAssertFalse(menu.isEmpty)
+    XCTAssertEqual(menu, Array(sheet))
+  }
+
   func test_formatsAreTheUsualOnesWithoutItsOwn() throws {
     let labels = AskOptions.choices(for: .format, files: [try photo()]).map(\.label)
     XCTAssertEqual(labels.first, "JPEG")

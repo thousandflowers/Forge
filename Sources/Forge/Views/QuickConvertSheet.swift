@@ -237,7 +237,7 @@ struct QuickConvertSheet: View {
   }
 
   private func formatCard(for kind: ConvertKind) -> some View {
-    let groups = kind.outputGroups(for: shown).filter { !$0.formats.isEmpty }
+    let groups = kind.offeredGroups(for: shown).filter { !$0.formats.isEmpty }
     let all = groups.flatMap(\.formats)
     let leading = kind.leading(of: all)
     // A format chosen from the long list stays on show once it is folded away.
