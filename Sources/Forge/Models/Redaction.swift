@@ -70,7 +70,7 @@ enum RedactionStyle: String, CaseIterable, Sendable, Hashable {
   var title: String {
     switch self {
     case .blackout: return "Black out"
-    case .pixellate: return "Pixellate"
+    case .pixellate: return "Pixelate"
     }
   }
 }
