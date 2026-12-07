@@ -239,15 +239,15 @@ struct LessonView: View {
     HStack(spacing: 8) {
       switch lesson.step {
       case .hello:
-        Button("Not Now") { lesson.openForge() }.keyboardShortcut(.cancelAction)
-        Button("Open the Folder") { lesson.begin() }.buttonStyle(Prominent()).keyboardShortcut(.defaultAction)
+        Button("Not now") { lesson.openForge() }.keyboardShortcut(.cancelAction)
+        Button("Open the folder") { lesson.begin() }.buttonStyle(Prominent()).keyboardShortcut(.defaultAction)
       case .end:
         Button("Open Forge") { lesson.openForge(.process) }
         Button("Done") { lesson.close() }.buttonStyle(Prominent())
       case .keep:
         Button("Next") { lesson.next() }
       default:
-        if lesson.renaming() != nil, !lesson.isDone { Button("Show Me") { lesson.showHow() } }
+        if lesson.renaming() != nil, !lesson.isDone { Button("Show me") { lesson.showHow() } }
         Button(lesson.isDone ? "Next" : "Skip") { lesson.next() }
       }
     }
