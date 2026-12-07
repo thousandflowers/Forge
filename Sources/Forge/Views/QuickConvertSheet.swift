@@ -36,7 +36,10 @@ struct QuickConvertSheet: View {
   /// the footer is never pushed off the screen.
   private static var tallest: CGFloat {
     let screen = (NSScreen.main?.visibleFrame.height ?? 900) - 300
-    let window = (NSApp.mainWindow?.contentLayoutRect.height ?? .infinity) - chrome
+    // Found by name: opened with files at launch, Forge is not yet the
+    // active app and has no main window to ask.
+    let parent = NSApp.windows.first { $0.identifier?.rawValue == MenuBarView.windowID } ?? NSApp.mainWindow
+    let window = (parent?.contentLayoutRect.height ?? .infinity) - chrome
     return max(240, min(screen, window))
   }
   /// The header, the footer and their dividers, around the fields.
