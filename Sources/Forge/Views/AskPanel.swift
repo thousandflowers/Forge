@@ -265,6 +265,9 @@ struct AskView: View {
   /// Whether the numbers answer yet. The panel comes up over somebody who may
   /// be in the middle of typing one.
   @State private var armed = false
+  /// The pointer on it: made, it stays while it is looked at, as a card in the
+  /// corner does, and goes a while after the pointer has left.
+  @State private var isUnder = false
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -297,13 +300,17 @@ struct AskView: View {
       try? await Task.sleep(nanoseconds: Self.arming)
       armed = true
     }
-    .task(id: outputs) {
+    .onHover { isUnder = $0 }
+    .task(id: Lingering(outputs: outputs, isUnder: isUnder)) {
       guard case .done(let made) = session.state else { return }
       // Somebody listening to it is told, and leaves when they have heard.
       guard !NSWorkspace.shared.isVoiceOverEnabled else {
         if !made.isEmpty { Self.say(made.count == 1 ? "Done: \(made[0].lastPathComponent)" : "Done: \(made.count) files") }
         return
       }
+      // ponytail: hover only; a drag of the result out of it that takes longer
+      // than `linger` after leaving it still loses its source.
+      guard !isUnder else { return }
       try? await Task.sleep(nanoseconds: Self.linger)
       if !Task.isCancelled { close() }
     }
@@ -640,6 +647,13 @@ struct AskView: View {
   private static func weight(of outputs: [URL]) -> Int64 {
     outputs.reduce(Int64(0)) { $0 + (((try? FileManager.default.attributesOfItem(atPath: $1.path)[.size]) as? Int64) ?? 0) }
   }
+}
+
+/// What the time it stays made is counted from: what was made, and whether
+/// the pointer is on it.
+private struct Lingering: Hashable {
+  let outputs: [URL]
+  let isUnder: Bool
 }
 
 /// Glass beside the pointer, and black out of the notch.
