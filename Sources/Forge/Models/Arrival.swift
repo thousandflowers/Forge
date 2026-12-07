@@ -350,7 +350,7 @@ enum AskOptions {
 
   static func label(_ value: Double, for kind: PresetParameter.Kind) -> String {
     switch kind {
-    case .maxFileSize: return Int64(value * 1_000_000).formatted(.byteCount(style: .file))
+    case .maxFileSize: return Int64(value * 1_000_000).sizeText
     case .width: return String(format: "%g px", value)
     case .quality: return String(format: "%g %%", value)
     }

@@ -660,8 +660,8 @@ actor ProcessingCoordinator {
     // over it is not handed over as though it fitted.
     if !preset.onlyIfLighter, let ceiling = ImageProcessor.sizeCeiling(from: operations), result.outputSize > Int64(ceiling) {
       throw ProcessingError.conversionFailed(
-        reason: "\(file.fileName) comes out at \(result.outputSize.formatted(.byteCount(style: .file))), over the "
-          + "\(Int64(ceiling).formatted(.byteCount(style: .file))) asked for, and Forge has no way to make this kind of file smaller."
+        reason: "\(file.fileName) comes out at \(result.outputSize.sizeText), over the "
+          + "\(Int64(ceiling).sizeText) asked for, and Forge has no way to make this kind of file smaller."
       )
     }
 

@@ -71,8 +71,8 @@ final class AskSession: ObservableObject {
 
     /// The shape is said where it is another one.
     func words(from source: ProcessableFile?) -> (short: String, full: String) {
-      guard let bytes else { return ("cannot", "cannot") }
-      let size = bytes.formatted(.byteCount(style: .file))
+      guard let bytes else { return ("Not for this file", "Not for this file") }
+      let size = bytes.sizeText
       guard let shape, shape != source?.dimensions else { return (size, size) }
       return (size, "\(size) · \(shape.width) × \(shape.height)")
     }

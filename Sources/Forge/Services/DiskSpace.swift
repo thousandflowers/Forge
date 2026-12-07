@@ -43,7 +43,7 @@ enum DiskSpace {
   /// Refuse before writing when the disk is as good as full.
   static func refuseIfFull(at folder: URL, for name: String) throws {
     guard let free = free(at: folder), free < margin else { return }
-    let left = free.formatted(.byteCount(style: .file))
+    let left = free.sizeText
     throw ProcessingError.conversionFailed(
       reason: "There is not enough space on \(volume(of: folder, beginning: false)) for \(name): \(left) is free. Nothing was moved or deleted."
     )

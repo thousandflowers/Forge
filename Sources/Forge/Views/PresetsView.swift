@@ -260,7 +260,7 @@ enum PresetChip {
     case .tool(let tool):
       return tool.title
     case .limitSize(let bytes):
-      return "≤\(Int64(bytes).formatted(.byteCount(style: .file)))"
+      return "≤\(Int64(bytes).sizeText)"
     }
   }
 }

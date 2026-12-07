@@ -405,7 +405,7 @@ struct AskView: View {
   /// What it weighs; over a choice, what it would weigh; made, what it does.
   private var detail: Text {
     let now = session.files.reduce(Int64(0)) { $0 + $1.fileSize }
-    let size = now.formatted(.byteCount(style: .file))
+    let size = now.sizeText
     if case .done(let made) = session.state {
       guard !made.isEmpty else { return Text("Left as it is: its folder is no longer watched.").font(.callout) }
       let after = Self.weight(of: made)
@@ -422,10 +422,10 @@ struct AskView: View {
   }
 
   private func change(from before: Int64?, of whole: Int64, to after: Int64, isHeavier: Bool) -> Text {
-    if session.makesSomethingElse { return Text(after.formatted(.byteCount(style: .file))) }
+    if session.makesSomethingElse { return Text(after.sizeText) }
     let percent = ResultCard.percent(from: whole, to: after).map { "  \($0)" } ?? ""
-    return Text(before.map { "\($0.formatted(.byteCount(style: .file))) → " } ?? "").foregroundColor(.secondary)
-      + Text(after.formatted(.byteCount(style: .file))).foregroundColor(isHeavier ? .heavier : .primary)
+    return Text(before.map { "\($0.sizeText) → " } ?? "").foregroundColor(.secondary)
+      + Text(after.sizeText).foregroundColor(isHeavier ? .heavier : .primary)
       + Text(percent).foregroundColor(.lighter)
   }
 
