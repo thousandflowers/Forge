@@ -205,7 +205,7 @@ private struct ResultCardView: View {
     }
     .padding(Self.padding)
     .frame(width: ResultCards.width, alignment: .leading)
-    .floatingGlass(radius: Radius.panel)
+    .floatingGlass()
     // Anywhere on it that is not a button: where it is kept.
     .contentShape(Rectangle())
     .onTapGesture(perform: open)

@@ -137,7 +137,6 @@ struct LessonView: View {
   @Environment(\.accessibilityReduceMotion) private var isStill
 
   static let width: CGFloat = 316, height: CGFloat = 196
-  private static let radius: CGFloat = 20
 
   var body: some View {
     VStack(spacing: 0) {
@@ -155,7 +154,7 @@ struct LessonView: View {
     .padding(18)
     // One size for every step: the panel does not move under the pointer.
     .frame(width: Self.width, height: Self.height, alignment: .topLeading)
-    .floatingGlass(radius: Self.radius)
+    .floatingGlass()
     .padding(Floating.room)
   }
 

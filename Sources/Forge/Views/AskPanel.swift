@@ -651,10 +651,10 @@ private struct Dress: ViewModifier {
     if let notch {
       content.modifier(OutOfTheNotch(reveal: notch))
     } else {
+      // What reaches its edges, More… along the bottom, turns with its corners.
       content
-        .background(BehindGlass(radius: radius).overlay(Color(nsColor: .windowBackgroundColor).opacity(0.6)))
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Color.primary.opacity(0.12)))
+        .floatingSurface(radius: radius)
     }
   }
 }
