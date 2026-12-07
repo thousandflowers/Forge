@@ -244,7 +244,7 @@ struct QuickConvertSheet: View {
     let chosen = all.filter { format in !leading.contains(format) && isChosen(format) }
     let tools = ToolOffers.missing(for: [kind])
 
-    return card(title: "Comes out as", symbol: "arrow.triangle.2.circlepath", tint: LibraryEntry.Group.output.color) {
+    return card(.format) {
       VStack(alignment: .leading, spacing: 10) {
         if showsAllFormats {
           ForEach(groups) { group in
@@ -280,7 +280,7 @@ struct QuickConvertSheet: View {
     // What was chosen stays on show once the rest is folded away.
     let visible = showsAllTools ? all : few + all.dropFirst(Self.fewTools).filter(isChosen)
     if !all.isEmpty {
-      card(title: "Do this to it", symbol: "wand.and.stars", tint: LibraryEntry.Group.transform.color) {
+      card(.tool) {
         VStack(alignment: .leading, spacing: 10) {
           FlowLayout(spacing: 6) {
             ForEach(visible, id: \.word) { tool in
@@ -365,13 +365,14 @@ struct QuickConvertSheet: View {
     }
   }
 
+  /// A question the menu beside the pointer asks too, under the same title.
+  private func card<Content: View>(_ question: AskRequest.Question, @ViewBuilder content: () -> Content) -> some View {
+    card(title: question.title, symbol: question.symbol, tint: question.tint, content: content)
+  }
+
   private func card<Content: View>(title: String, symbol: String, tint: Color, @ViewBuilder content: () -> Content) -> some View {
     VStack(alignment: .leading, spacing: 10) {
-      HStack(spacing: 8) {
-        BlockIcon(symbol: symbol, tint: tint, size: Metrics.iconSize)
-          .accessibilityHidden(true)
-        Text(title).font(.headline)
-      }
+      QuestionTitle(title: title, symbol: symbol, tint: tint)
       content()
     }
     .padding(Metrics.cardPadding)

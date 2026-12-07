@@ -542,3 +542,53 @@ struct ListRow<Leading: View, Trailing: View>: View {
     .frame(minHeight: Metrics.rowHeight)
   }
 }
+
+/// What a question is called, wherever it is asked: the Convert sheet's cards
+/// and the menu beside the pointer put the same picture before the same words.
+struct QuestionTitle: View {
+  let title: String
+  let symbol: String
+  let tint: Color
+
+  var body: some View {
+    HStack(spacing: 8) {
+      BlockIcon(symbol: symbol, tint: tint, size: Metrics.iconSize)
+      Text(title).font(.headline)
+    }
+  }
+}
+
+extension AskRequest.Question {
+  /// The picture in front of the question, the same in the sheet and the menu.
+  var symbol: String {
+    switch self {
+    case .format: return "arrow.triangle.2.circlepath"
+    case .tool, .cut: return "wand.and.stars"
+    case .join: return ActionKind.merge.symbol
+    case .forYou: return AppSection.presets.icon
+    case .language: return "text.bubble"
+    case .privacy: return ActionKind.privacy.symbol
+    case .size, .width, .quality, .parameter:
+      switch kind {
+      case .maxFileSize: return ActionKind.limitSize.symbol
+      case .width: return ActionKind.resize.symbol
+      case .quality: return ActionKind.quality.symbol
+      default: return LibraryEntry.Group.ask.symbol
+      }
+    }
+  }
+
+  var tint: Color {
+    switch self {
+    case .format: return LibraryEntry.Group.output.color
+    case .tool, .cut: return LibraryEntry.Group.transform.color
+    case .forYou, .join: return .gray
+    case .language: return PresetCategory.data.tint
+    case .privacy: return LibraryEntry.Group.privacy.color
+    case .size, .width, .quality, .parameter: return LibraryEntry.Group.ask.color
+    }
+  }
+
+  /// Drawn as a title above its choices; the privacy one is a checkbox that says it.
+  var heading: QuestionTitle { QuestionTitle(title: title, symbol: symbol, tint: tint) }
+}

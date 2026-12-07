@@ -224,11 +224,13 @@ struct AskView: View {
   static let headerHeight: CGFloat = padding + portrait + section
   /// With nothing left to choose.
   static let restingHeight: CGFloat = padding * 2 + portrait
-  /// The corners are concentric: what is inside turns with what is outside.
-  private static let radius: CGFloat = 22
+  /// The corners of every panel that floats, and of every chip inside one.
+  private static let radius: CGFloat = Radius.panel
   private static let padding: CGFloat = 12
   private static let gap: CGFloat = 6
   private static let section: CGFloat = 12
+  /// Between a question's title and its choices, as on the Convert sheet's cards.
+  private static let titleGap: CGFloat = 10
   private static let portrait: CGFloat = 46
   fileprivate static let inset: CGFloat = 10
   /// Two of a row of four are as wide as one of a row of two, so they line up.
@@ -239,13 +241,14 @@ struct AskView: View {
   /// A choice with nothing said under it.
   fileprivate static let plain: CGFloat = 34
   private static let weighed: CGFloat = 44
-  fileprivate static let labelFont = NSFont.systemFont(ofSize: 13, weight: .semibold)
+  /// What a choice is measured in: the chips' size, as wide as when chosen.
+  fileprivate static let labelFont = NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: .callout).pointSize, weight: .semibold)
   /// How long a finished one stays up.
   private static let linger: UInt64 = 5_000_000_000
   private static let bar: CGFloat = 38
   private static let arming: UInt64 = 800_000_000
   private static let patience: UInt64 = 300_000_000
-  private static let quick = Animation.easeOut(duration: 0.12)
+  private static let quick = Motion.quick
 
   @ObservedObject var session: AskSession
   @ObservedObject var tiles: DropTiles
@@ -462,8 +465,8 @@ struct AskView: View {
       .toggleStyle(.checkbox)
       .dropTile(.init(question: question, answer: .flag(true)))
     } else {
-      VStack(alignment: .leading, spacing: Self.gap) {
-        Text(question.title).font(.subheadline.weight(.medium)).foregroundStyle(.secondary).padding(.leading, 2)
+      VStack(alignment: .leading, spacing: Self.titleGap) {
+        question.heading
         grid(question, numbered: question == numbered)
       }
     }
@@ -487,7 +490,7 @@ struct AskView: View {
   private var more: some View {
     Button { session.showsMore = true } label: {
       HStack {
-        Text("More…").font(Font(Self.labelFont))
+        Text("More…").font(.callout)
         Spacer()
         Image(systemName: "chevron.down").font(.callout.weight(.semibold)).foregroundStyle(.secondary)
       }
@@ -579,7 +582,7 @@ struct AskView: View {
 
   private func hint(_ question: AskRequest.Question) -> String {
     switch question.kind {
-    case .maxFileSize: return "300 KB, 1.5 MB"
+    case .maxFileSize: return "300 kB, 1.5 MB"
     case .width: return "640"
     default: return "70"
     }
@@ -589,13 +592,14 @@ struct AskView: View {
     let choice = offer.choice, question = offer.question
     let tile = DropTiles.Tile(question: question, answer: choice.value)
     let isAimed = tiles.over == tile
-    let isLit = isAimed || session.answers[question] == choice.value
+    let isChosen = session.answers[question] == choice.value
+    let isLit = isAimed || isChosen
     let weight = session.measured[choice.value]
     let says = weight?.words(from: session.files.first) ?? (choice.isDefault ? (short: "default", full: "default") : nil)
     let isHeavier = session.isHeavier(weight?.bytes)
     let isWeighed = height > Self.plain && (question != .cut || says != nil)
     let face = ChoiceFace(
-      label: choice.label, says: says, number: offer.number, isLit: isLit, isAimed: isAimed,
+      label: choice.label, says: says, number: offer.number, isLit: isLit, isChosen: isChosen, isAimed: isAimed,
       isHeavier: isHeavier, isWeighed: isWeighed, isFaint: !isLit && (tiles.over != nil || weight.map { $0.bytes == nil } ?? false), isHovered: hovered == tile && !tiles.isLive, isCommand: question == .cut,
       isStill: isStill, isOnBlack: notch != nil, width: width, height: height
     )
@@ -661,6 +665,8 @@ private struct ChoiceFace: View {
   let says: (short: String, full: String)?
   let number: Int?
   let isLit: Bool
+  /// Chosen, not only under the file: ticked, as a chip is.
+  let isChosen: Bool
   let isAimed: Bool
   let isHeavier: Bool
   let isWeighed: Bool
@@ -674,14 +680,15 @@ private struct ChoiceFace: View {
   let width: CGFloat
   let height: CGFloat
 
-  private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: AskView.inset, style: .continuous) }
+  private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Radius.control, style: .continuous) }
   private var fill: Color { isLit ? .accentColor : Color.primary.opacity((isHovered ? 0.13 : isCommand ? 0 : 0.07) * (isOnBlack ? 2.2 : 1)) }
   private var weightColor: Color { isLit ? Color.white.opacity(0.9) : isHeavier ? .heavier : .secondary }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 1) {
-      HStack(spacing: 4) {
-        Text(label).font(Font(AskView.labelFont)).lineLimit(1).minimumScaleFactor(0.7)
+      HStack(spacing: 5) {
+        if isChosen { Image(systemName: "checkmark").font(.caption.weight(.bold)) }
+        Text(label).font(.callout.weight(isLit ? .semibold : .regular)).lineLimit(1).minimumScaleFactor(0.7)
         Spacer(minLength: 0)
         if let number {
           Text("\(number)").font(.caption2.weight(.semibold)).foregroundColor(isLit ? Color.white.opacity(0.8) : .secondary)
