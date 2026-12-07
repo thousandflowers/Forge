@@ -229,7 +229,7 @@ final class NotchZoneTests: BaseTestCase {
   func test_moreToARowInTheNotch() {
     let notch = { AskView.columns(for: $0, shapes: [6, 3], in: AskView.notchWidth) }
     XCTAssertEqual(notch(["JPEG", "HEIC", "WEBP"]), 6)
-    XCTAssertEqual(notch(["Make lighter", "Instagram Square"]), 3)
+    XCTAssertEqual(notch(["Compress", "Instagram Square"]), 3)
   }
 
   func test_whatIsNotAFileDoesNot() {

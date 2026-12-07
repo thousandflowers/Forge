@@ -188,8 +188,8 @@ struct SettingsView: View {
   private var automatic: some View {
     Group {
       Section {
-        Toggle("Make copied pictures smaller", isOn: $model.settings.lighterClipboard)
-        Toggle("Make screen recordings smaller", isOn: $model.settings.lighterRecordings)
+        Toggle("Compress copied pictures", isOn: $model.settings.lighterClipboard)
+        Toggle("Compress screen recordings", isOn: $model.settings.lighterRecordings)
         Toggle("Turn HEIC, WebP and AVIF downloads into JPEGs", isOn: $model.settings.friendlyDownloads)
       } header: {
         Text("Without being asked")

@@ -280,7 +280,7 @@ final class DragMenuLayoutTests: BaseTestCase {
   /// Every choice of a section is as wide as the next, and wide enough to be read.
   func test_asManyColumnsAsTheWordsAllow() {
     XCTAssertEqual(AskView.columns(for: ["JPEG", "HEIC", "WEBP"]), 4)
-    XCTAssertEqual(AskView.columns(for: ["Make lighter", "Instagram Square", "PNG → JPEG"]), 2)
+    XCTAssertEqual(AskView.columns(for: ["Compress", "Instagram Square", "PNG → JPEG"]), 2)
     XCTAssertEqual(AskView.columns(for: []), 4)
   }
 

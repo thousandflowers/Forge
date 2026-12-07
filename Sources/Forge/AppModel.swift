@@ -813,7 +813,7 @@ final class AppModel: ObservableObject {
       } failed: { [weak self] error in
         self?.results.show(ResultCard(
           title: "Copied picture", file: URL(fileURLWithPath: "/dev/null"), before: 0, after: 0,
-          note: "Couldn't make it smaller", failure: error.localizedDescription, hasUndo: false, undo: { false }
+          note: "Couldn't compress it", failure: error.localizedDescription, hasUndo: false, undo: { false }
         ))
       }
     } else {

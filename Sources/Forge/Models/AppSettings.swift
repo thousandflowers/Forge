@@ -38,7 +38,7 @@ struct AppSettings: Codable, Sendable, Equatable {
 
   /// Make a picture that is copied smaller before it is pasted.
   var lighterClipboard: Bool = false
-  /// Make screen recordings smaller when they finish.
+  /// Compress screen recordings when they finish.
   var lighterRecordings: Bool = false
   /// Turn HEIC, WebP and AVIF downloads into JPEGs.
   var friendlyDownloads: Bool = false
