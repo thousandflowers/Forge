@@ -416,6 +416,14 @@ enum Counting {
     "\(count) \(count == 1 ? one : many)"
   }
 
+  /// "2 images", "1 audio file", "4 files": what these are called, the same at
+  /// the top of the Convert sheet, on its button and on the menu's.
+  static func noun(for files: [ProcessableFile]) -> String {
+    let kinds = Set(files.map(\.convertKind))
+    if kinds.count == 1, let kind = kinds.first ?? nil { return kind.counted(files.count) }
+    return counted(files.count, "file", "files")
+  }
+
   /// What a set of files is made of, kind by kind: "2 images · 1 audio file".
   static func kinds(of files: [ProcessableFile]) -> String {
     let byKind = Dictionary(grouping: files) { $0.convertKind }

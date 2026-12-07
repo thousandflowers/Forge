@@ -373,7 +373,7 @@ struct AskView: View {
       .frame(height: 4)
       .offset(y: notch == nil ? Self.padding - 4 : 3)
       .opacity(isSlow ? 1 : 0)
-      .animation(.easeOut(duration: 0.15), value: fraction)
+      .animation(Motion.unlessStill(Motion.quick, isStill), value: fraction)
       .accessibilityElement()
       .accessibilityLabel(Text("Converting"))
       .accessibilityValue(Text("\(Int(fraction * 100))%"))
@@ -453,7 +453,7 @@ struct AskView: View {
     if !questions.isEmpty, !session.answersAtOnce, !tiles.isLive, isAsking {
       HStack {
         Spacer()
-        Button { go() } label: { Text("Convert").frame(minWidth: 76) }
+        Button { go() } label: { Text("Convert \(Counting.noun(for: session.files))").frame(minWidth: 76) }
           .buttonStyle(.borderedProminent)
           .keyboardShortcut(.return, modifiers: .command)
           .disabled(session.answers.values.allSatisfy { $0 == .flag(false) })

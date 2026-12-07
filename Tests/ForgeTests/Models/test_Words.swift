@@ -164,6 +164,15 @@ final class AskOptionsTests: BaseTestCase {
     XCTAssertTrue(menu.contains("PNG"), "and the JPEG")
   }
 
+  func test_theMenuAndTheSheetCallABatchByTheSameName() throws {
+    let two = [try photo(name: "a.png"), try photo(name: "b.jpg")]
+    XCTAssertEqual(Counting.noun(for: two), "2 images")
+    XCTAssertEqual(Counting.noun(for: [two[0]]), "1 image")
+    try "hello".write(to: path("notes.txt"), atomically: true, encoding: .utf8)
+    let notes = try ProcessableFile(url: path("notes.txt"))
+    XCTAssertEqual(Counting.noun(for: [two[0], notes]), "2 files", "different kinds are files")
+  }
+
   func test_theMenuWritesWeightsInEnglishWhateverTheMacsRegion() {
     let weight = AskSession.Weight(bytes: 3_800_000, shape: nil)
     XCTAssertEqual(weight.words(from: nil).full, "3.8 MB", "as the rest of the app does, not 3,8 MB")

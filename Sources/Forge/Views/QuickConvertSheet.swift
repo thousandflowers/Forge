@@ -58,10 +58,7 @@ struct QuickConvertSheet: View {
 
   /// "2 images", "1 audio file", "4 files": the same words at the top and on
   /// the button.
-  private var noun: String {
-    if let kind, shown.allSatisfy({ $0.convertKind == kind }) { return kind.counted(shown.count) }
-    return Counting.counted(shown.count, "file", "files")
-  }
+  private var noun: String { Counting.noun(for: shown) }
 
   /// The presets that take at least one of these files, and whose format every
   /// one of them can become.
