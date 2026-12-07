@@ -164,6 +164,11 @@ final class AskOptionsTests: BaseTestCase {
     XCTAssertTrue(menu.contains("PNG"), "and the JPEG")
   }
 
+  func test_theMenuWritesWeightsInEnglishWhateverTheMacsRegion() {
+    let weight = AskSession.Weight(bytes: 3_800_000, shape: nil)
+    XCTAssertEqual(weight.words(from: nil).full, "3.8 MB", "as the rest of the app does, not 3,8 MB")
+  }
+
   func test_theMenuDoesFirstWhatTheSheetDoesFirst() throws {
     let file = try photo()
     let menu = AskOptions.choices(for: .tool, files: [file]).map(\.value)
