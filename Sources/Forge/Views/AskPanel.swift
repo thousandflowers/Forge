@@ -300,14 +300,14 @@ struct AskView: View {
       try? await Task.sleep(nanoseconds: Self.arming)
       armed = true
     }
+    .task(id: outputs) {
+      // Somebody listening to it is told once, and leaves when they have heard.
+      guard case .done(let made) = session.state, NSWorkspace.shared.isVoiceOverEnabled, !made.isEmpty else { return }
+      Self.say(made.count == 1 ? "Done: \(made[0].lastPathComponent)" : "Done: \(made.count) files")
+    }
     .onHover { isUnder = $0 }
     .task(id: Lingering(outputs: outputs, isUnder: isUnder)) {
-      guard case .done(let made) = session.state else { return }
-      // Somebody listening to it is told, and leaves when they have heard.
-      guard !NSWorkspace.shared.isVoiceOverEnabled else {
-        if !made.isEmpty { Self.say(made.count == 1 ? "Done: \(made[0].lastPathComponent)" : "Done: \(made.count) files") }
-        return
-      }
+      guard case .done = session.state, !NSWorkspace.shared.isVoiceOverEnabled else { return }
       // ponytail: hover only; a drag of the result out of it that takes longer
       // than `linger` after leaving it still loses its source.
       guard !isUnder else { return }
