@@ -704,7 +704,9 @@ private struct ChoiceFace: View {
         if isChosen { Image(systemName: "checkmark").font(.caption.weight(.bold)) }
         Text(label).font(.callout.weight(isLit ? .semibold : .regular)).lineLimit(1).minimumScaleFactor(0.7)
         Spacer(minLength: 0)
-        if let number {
+        // Chosen, the tick takes the number's room: in the notch's six columns
+        // both would squeeze the label.
+        if let number, !isChosen {
           Text("\(number)").font(.caption2.weight(.semibold)).foregroundColor(isLit ? Color.white.opacity(0.8) : .secondary)
         }
       }
