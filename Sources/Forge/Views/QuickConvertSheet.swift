@@ -287,7 +287,7 @@ struct QuickConvertSheet: View {
             }
           }
           if all.count > few.count {
-            Button(showsAllTools ? "Fewer" : "All \(all.count)…") {
+            Button(showsAllTools ? "Fewer changes" : "All \(all.count) changes…") {
               withAnimation(Motion.unlessStill(Motion.move, isStill)) { showsAllTools.toggle() }
             }
             .buttonStyle(.link)

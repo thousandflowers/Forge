@@ -342,7 +342,7 @@ enum Capabilities {
   private static var rawFormats: [String] {
     FormatCatalog.readableImageTypes
       .filter { $0.identifier.hasSuffix("-raw-image") || $0.identifier == "com.adobe.raw-image" }
-      .compactMap { FormatCatalog.fileExtension(for: $0)?.uppercased() }
+      .compactMap { FormatCatalog.name(for: $0) }
       .sorted()
   }
 
@@ -350,7 +350,7 @@ enum Capabilities {
 
   private static func writable(_ types: Set<UTType>) -> String {
     types
-      .compactMap { FormatCatalog.fileExtension(for: $0)?.uppercased() }
+      .compactMap { FormatCatalog.name(for: $0) }
       .sorted()
       .joined(separator: ", ")
   }

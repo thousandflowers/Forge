@@ -377,7 +377,7 @@ final class MediaProcessor: FileProcessor, @unchecked Sendable {
       throw CancellationError()
     } catch {
       throw Self.handedOn(input, to: output) ?? ProcessingError.conversionFailed(
-        reason: "macOS cannot make \(input.lastPathComponent) into \(output.pathExtension.uppercased()) "
+        reason: "macOS cannot make \(input.lastPathComponent) into \(FormatCatalog.name(ofExtension: output.pathExtension)) "
           + "(\(error.localizedDescription)).\(Self.whatWouldRead)"
       )
     }
@@ -719,7 +719,7 @@ final class MediaProcessor: FileProcessor, @unchecked Sendable {
     if let codec = Self.chosenCodec(in: operations), codec != .h264, session.presetName != codec.exportPreset {
       throw ProcessingError.conversionFailed(
         reason: "\(codec.title) does not fit in "
-          + "\((FormatCatalog.fileExtension(for: outputType) ?? outputType.identifier).uppercased()). A MOV holds it."
+          + "\((FormatCatalog.name(for: outputType) ?? outputType.identifier.uppercased())). A MOV holds it."
       )
     }
 
@@ -984,7 +984,7 @@ final class MediaProcessor: FileProcessor, @unchecked Sendable {
     if let chosen, !FormatCatalog.canEncodeAudio(type: outputType, formatID: chosen) {
       throw ProcessingError.conversionFailed(
         reason: "\(Self.chosenCodec(in: operations)?.title ?? "That codec") does not fit in "
-          + "\(FormatCatalog.fileExtension(for: outputType)?.uppercased() ?? outputType.identifier)."
+          + "\(FormatCatalog.name(for: outputType) ?? outputType.identifier)."
       )
     }
 
@@ -1059,7 +1059,7 @@ final class MediaProcessor: FileProcessor, @unchecked Sendable {
     guard ((try? AVAudioFile(forReading: output))?.length ?? 0) > 0 else {
       throw ProcessingError.conversionFailed(
         reason: "\(input.lastPathComponent) is too short to be written as "
-          + "\((FormatCatalog.fileExtension(for: outputType) ?? outputType.identifier).uppercased())."
+          + "\((FormatCatalog.name(for: outputType) ?? outputType.identifier.uppercased()))."
       )
     }
 
@@ -1075,7 +1075,7 @@ final class MediaProcessor: FileProcessor, @unchecked Sendable {
       throw ProcessingError.conversionFailed(
         reason: "\(input.lastPathComponent) comes out at \(size.sizeText), over the "
           + "\(Int64(ceiling).sizeText) asked for, and "
-          + "\((FormatCatalog.fileExtension(for: outputType) ?? "this format").uppercased()) cannot be made smaller."
+          + "\((FormatCatalog.name(for: outputType) ?? "this format")) cannot be made smaller."
       )
     }
 

@@ -141,8 +141,8 @@ final class HistoryRunsTests: XCTestCase {
   func test_oneFile() {
     let said = run(entry("vela.png", at: 1)).sentence(before: 851_000, after: 25_000)
     XCTAssertEqual(said.subject, "vela.png")
-    XCTAssertEqual(said.rest, " became JPEG, 800 wide")
-    XCTAssertEqual(said.line, "In Photos · \(Int64(851_000).sizeText) → \(Int64(25_000).sizeText) · Menu over the file")
+    XCTAssertEqual(said.rest, " became JPEG, 800 px wide")
+    XCTAssertEqual(said.line, "In Photos · \(Int64(851_000).sizeText) → \(Int64(25_000).sizeText) · by the menu over the file")
     XCTAssertEqual(said.problems, [])
   }
 
@@ -150,8 +150,8 @@ final class HistoryRunsTests: XCTestCase {
     let three = run(entry("a.png", at: 1, origin: .convert), entry("b.png", at: 2, origin: .convert), entry("c.png", at: 3, origin: .convert))
     let said = three.sentence(before: 2_500_000, after: 71_000)
     XCTAssertEqual(said.subject, "3 images")
-    XCTAssertEqual(said.rest, " became JPEG, 800 wide")
-    XCTAssertEqual(said.line, "In Photos · \(Int64(2_500_000).sizeText) → \(Int64(71_000).sizeText) · Convert")
+    XCTAssertEqual(said.rest, " became JPEG, 800 px wide")
+    XCTAssertEqual(said.line, "In Photos · \(Int64(2_500_000).sizeText) → \(Int64(71_000).sizeText) · by Convert")
     let mixed = run(entry("a.png", at: 1), entry("b.mov", at: 2, output: "b.mp4"))
     XCTAssertEqual(mixed.sentence(before: nil, after: nil).subject, "2 files")
   }
@@ -172,7 +172,7 @@ final class HistoryRunsTests: XCTestCase {
     WordMark.current = "_"
     let barca = entry("barca_800px_gray.png", at: 1, words: [WordNote(word: "800px", verdict: .done), WordNote(word: "gray", verdict: .unknown)])
     let said = run(barca).sentence(before: nil, after: nil)
-    XCTAssertEqual(said.subject + said.rest, "barca_800px_gray.png became JPEG, 800 wide")
+    XCTAssertEqual(said.subject + said.rest, "barca_800px_gray.png became JPEG, 800 px wide")
     XCTAssertEqual(said.problems, ["_gray wasn’t done: not a word Forge knows."])
   }
 
@@ -181,9 +181,9 @@ final class HistoryRunsTests: XCTestCase {
     // A watched folder's preset asked 1080 × 1080; the name said 800 px, and the name won.
     let square: [Forge.Operation] = [.convertFormat(to: .jpeg), .resize(width: 1080, height: 1080, fitMode: .proportional), .quality(level: 85)]
     let porto = entry("porto_800px.png", at: 1, actions: square, words: [WordNote(word: "800px", verdict: .done)])
-    XCTAssertEqual(run(porto).sentence(before: nil, after: nil).rest, " became JPEG, Q85, 800 wide")
+    XCTAssertEqual(run(porto).sentence(before: nil, after: nil).rest, " became JPEG, Q85, 800 px wide")
     let unread = entry("porto_800px.png", at: 1, actions: square)
-    XCTAssertEqual(run(unread).sentence(before: nil, after: nil).rest, " became JPEG, 1080 × 1080, Q85", "a name nobody read said nothing")
+    XCTAssertEqual(run(unread).sentence(before: nil, after: nil).rest, " became JPEG, 1080 × 1080 px, Q85", "a name nobody read said nothing")
   }
 
   func test_aGroupDoneDifferently_saysWhatTheyShare() {
@@ -202,7 +202,7 @@ final class HistoryRunsTests: XCTestCase {
     var sole = entry("sole.png", at: 1)
     sole.undoneAt = start.addingTimeInterval(120)
     let copy = run(sole).sentence(before: nil, after: nil)
-    XCTAssertEqual(copy.subject + copy.rest, "sole.png became JPEG, 800 wide", "what happened still happened")
+    XCTAssertEqual(copy.subject + copy.rest, "sole.png became JPEG, 800 px wide", "what happened still happened")
     XCTAssertEqual(copy.line, "Undone at \(HistoryDay.time(of: start.addingTimeInterval(120))) · what it made is in the Trash")
     sole.backupURL = URL(fileURLWithPath: "/tmp/backup/sole.png")
     XCTAssertEqual(run(sole).sentence(before: nil, after: nil).line,
@@ -217,7 +217,7 @@ final class HistoryRunsTests: XCTestCase {
     porto.errorMessage = "The file is damaged"
     let barca = entry("barca_gray.png", at: 3, words: [WordNote(word: "gray", verdict: .unknown)])
     let said = run(entry("vela.png", at: 1), porto, barca).sentence(before: nil, after: nil)
-    XCTAssertEqual(said.subject + said.rest, "2 images became JPEG, 800 wide")
+    XCTAssertEqual(said.subject + said.rest, "2 images became JPEG, 800 px wide")
     XCTAssertEqual(said.problems, [
       "porto.png wasn’t converted: The file is damaged.",
       "_gray wasn’t done on barca_gray.jpeg: not a word Forge knows.",
@@ -234,13 +234,13 @@ final class HistoryRunsTests: XCTestCase {
     skipped.errorMessage = "It would not come out smaller."
     let left = run(skipped).sentence(before: nil, after: nil)
     XCTAssertEqual(left.subject + left.rest, "a.png was left as it was")
-    XCTAssertEqual(left.line, "It would not come out smaller. · Menu over the file", "why, in grey: nothing went wrong")
+    XCTAssertEqual(left.line, "It would not come out smaller. · by the menu over the file", "why, in grey: nothing went wrong")
     XCTAssertEqual(left.problems, [])
   }
 
   func test_aChainWithoutAFormat_andOneNotRecorded() {
     let smaller = run(entry("a.png", at: 1, output: "a small.png", actions: [.resize(width: 800, height: nil, fitMode: .proportional)]))
-    XCTAssertEqual(smaller.sentence(before: nil, after: nil).rest, " was converted: 800 wide")
+    XCTAssertEqual(smaller.sentence(before: nil, after: nil).rest, " was converted: 800 px wide")
     var old = entry("a.png", at: 1, origin: nil)
     old.actions = nil
     old.presetName = "Web"
@@ -259,6 +259,6 @@ final class HistoryRunsTests: XCTestCase {
       fileURL: photos.appendingPathComponent("a.png"), timestamp: start, status: .completed, duration: 1,
       outputURL: URL(fileURLWithPath: "/tmp/Esportati/a.jpeg"), actions: jpeg800, origin: .convert
     )
-    XCTAssertEqual(run(elsewhere).sentence(before: nil, after: nil).line, "In Esportati · Convert")
+    XCTAssertEqual(run(elsewhere).sentence(before: nil, after: nil).line, "In Esportati · by Convert")
   }
 }

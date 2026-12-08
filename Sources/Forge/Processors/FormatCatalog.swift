@@ -66,6 +66,16 @@ enum FormatCatalog {
     return type.preferredFilenameExtension
   }
 
+  /// The format as people write it: its extension in capitals, unless it is
+  /// written otherwise.
+  static func name(for type: UTType) -> String? { fileExtension(for: type).map(name(ofExtension:)) }
+
+  static func name(ofExtension pathExtension: String) -> String {
+    writtenOtherwise[pathExtension.lowercased()] ?? pathExtension.uppercased()
+  }
+
+  private static let writtenOtherwise = ["webp": "WebP"]
+
   static func isRasterizableVector(_ type: UTType) -> Bool {
     rasterizableVectorTypes.contains { type == $0 || type.conforms(to: $0) }
   }

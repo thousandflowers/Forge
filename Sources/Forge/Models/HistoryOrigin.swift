@@ -31,8 +31,8 @@ enum HistoryOrigin: Codable, Hashable, Sendable {
   /// Said at the end of a row's line: `· Menu over the file`, `· by Automatic`.
   var said: String {
     switch self {
-    case .menu: return "Menu over the file"
-    case .convert: return "Convert"
+    case .menu: return "by the menu over the file"
+    case .convert: return "by Convert"
     case .automatic: return "by Automatic"
     case .folder(let root): return "by the folder \(root.lastPathComponent)"
     }

@@ -344,7 +344,7 @@ extension ConvertKind {
   /// without a list has few enough formats to show them all.
   private var common: [String] {
     switch self {
-    case .image: return ["JPEG", "PNG", "HEIC", "WEBP", "TIFF", "PDF", "GIF", "AVIF"]
+    case .image: return ["JPEG", "PNG", "HEIC", "WebP", "TIFF", "PDF", "GIF", "AVIF"]
     case .video: return ["MP4", "MOV", "GIF", "MP3", "M4A", "SRT", "TXT", "JPEG"]
     case .audio: return ["M4A", "MP3", "WAV", "FLAC", "TXT", "SRT"]
     case .document: return ["PDF", "DOCX", "EPUB", "RTF", "HTML", "TXT", "JPEG", "PNG", "M4A"]

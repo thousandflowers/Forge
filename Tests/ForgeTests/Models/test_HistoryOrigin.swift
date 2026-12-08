@@ -80,8 +80,8 @@ final class HistoryOriginTests: XCTestCase {
   }
 
   func test_whoDidIt_inWords_andItsSquare() {
-    XCTAssertEqual(HistoryOrigin.menu.said, "Menu over the file")
-    XCTAssertEqual(HistoryOrigin.convert.said, "Convert")
+    XCTAssertEqual(HistoryOrigin.menu.said, "by the menu over the file")
+    XCTAssertEqual(HistoryOrigin.convert.said, "by Convert")
     XCTAssertEqual(HistoryOrigin.automatic(.downloads).said, "by Automatic")
     XCTAssertEqual(HistoryOrigin.folder(photos).said, "by the folder Photos")
     XCTAssertEqual([HistoryOrigin.menu, .convert, .automatic(.captures), .folder(photos)].map(\.symbol),

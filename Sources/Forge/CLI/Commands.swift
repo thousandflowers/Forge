@@ -265,7 +265,7 @@ struct Presets: AsyncParsableCommand {
     static func describe(_ operation: Operation) -> String {
       switch operation {
       case .convertFormat(let to):
-        return (FormatCatalog.fileExtension(for: to) ?? to.identifier).uppercased()
+        return FormatCatalog.name(for: to) ?? to.identifier.uppercased()
       case .resize(let width, let height, let mode):
         let size = "\(width.map(String.init) ?? "auto")×\(height.map(String.init) ?? "auto")"
         return "\(size) \(mode.rawValue)"

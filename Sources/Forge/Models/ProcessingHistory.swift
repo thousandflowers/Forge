@@ -103,7 +103,7 @@ extension ProcessingHistory {
   static func describedName(for source: URL, actions: [Operation]) -> String {
     // Through the type, so .jpg and .JPG both read JPEG.
     let from = UTType(filenameExtension: source.pathExtension)
-      .map { OutputFormat(type: $0).label } ?? source.pathExtension.uppercased()
+      .map { OutputFormat(type: $0).label } ?? FormatCatalog.name(ofExtension: source.pathExtension)
     let formats = actions.compactMap { if case .convertFormat(let to) = $0 { return OutputFormat(type: to).label } else { return nil } }
     let others = actions
       .filter { !$0.isFormat }

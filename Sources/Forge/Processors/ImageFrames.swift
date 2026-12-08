@@ -131,7 +131,7 @@ enum ImageFrames {
       }
     }
 
-    let format = (FormatCatalog.fileExtension(for: type) ?? type.identifier).uppercased()
+    let format = FormatCatalog.name(for: type) ?? type.identifier.uppercased()
     let size = frames.first.map { " at \($0.image.width) × \($0.image.height)" } ?? ""
     throw ProcessingError.conversionFailed(
       reason: "Cannot write \(output.lastPathComponent) as \(format)\(size): macOS refused this image in that format. "

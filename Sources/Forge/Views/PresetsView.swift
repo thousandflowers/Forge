@@ -174,7 +174,7 @@ struct PresetCard<Actions: View>: View {
         if !deliverable {
           Image(systemName: "exclamationmark.triangle.fill")
             .foregroundStyle(Color.heavier)
-            .help("This Mac cannot write \(preset.targetFormat.flatMap(FormatCatalog.fileExtension(for:))?.uppercased() ?? "that format"). Edit or delete this preset.")
+            .help("This Mac cannot write \(preset.targetFormat.flatMap(FormatCatalog.name(for:)) ?? "that format"). Edit or delete this preset.")
             .accessibilityLabel(Text("Cannot be written on this Mac"))
         }
         if let word = preset.triggerWord {
@@ -230,12 +230,12 @@ enum PresetChip {
   static func text(_ action: Operation) -> String {
     switch action {
     case .convertFormat(let to):
-      return (FormatCatalog.fileExtension(for: to) ?? "fmt").uppercased()
+      return FormatCatalog.name(for: to) ?? "FMT"
     case .resize(let width, let height, _):
       switch (width, height) {
-      case let (width?, height?): return "\(width) × \(height)"
-      case let (width?, nil): return "\(width) wide"
-      case let (nil, height?): return "\(height) tall"
+      case let (width?, height?): return "\(width) × \(height) px"
+      case let (width?, nil): return "\(width) px wide"
+      case let (nil, height?): return "\(height) px tall"
       case (nil, nil): return "resize"
       }
     case .stripMetadata(let policy):

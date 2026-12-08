@@ -37,7 +37,8 @@ final class BatchViewModel: ObservableObject {
   /// - Parameter selected: how many rows are selected; fewer than all is said.
   func convertTitle(selected: Int = 0) -> String {
     if selected > 0, selected < files.count { return "Convert \(selected) selected…" }
-    let noun = Counting.counted(files.count, "file", "files")
+    // By kind, as the sheet it opens says: "Convert 1 image".
+    let noun = Counting.noun(for: files)
     return hasConverted ? "Convert \(noun) again…" : "Convert \(noun)…"
   }
 

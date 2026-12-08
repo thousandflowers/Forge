@@ -193,7 +193,7 @@ struct RecipeOptions: ParsableArguments {
     let kinds = Set(files.compactMap { ConvertKind(fileType: $0.fileType) })
     if quality != nil, let target, target.conforms(to: .image),
        [UTType.png, .tiff, .gif, .bmp, .pdf].contains(where: { target.conforms(to: $0) }) {
-      notes.append("--quality does nothing for \(format?.uppercased() ?? "this format"): it keeps every pixel as it is.")
+      notes.append("--quality does nothing for \(format.map(FormatCatalog.name(ofExtension:)) ?? "this format"): it keeps every pixel as it is.")
     }
     if let codec, !kinds.isEmpty, kinds.isDisjoint(with: [.audio, .video]) {
       notes.append("--codec \(codec.rawValue) is for sound and video, and none of these files is either.")

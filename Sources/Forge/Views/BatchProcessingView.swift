@@ -239,7 +239,7 @@ struct BatchProcessingView: View {
     if ids.isEmpty {
       Button("Add files…") { addFiles() }
     } else {
-      Button("Convert \(Counting.counted(ids.count, "file", "files"))…") { openOptions(for: ids) }
+      Button("Convert \(Counting.noun(for: vm.files.filter { ids.contains($0.id) }))…") { openOptions(for: ids) }
         .disabled(vm.isProcessing)
       Button("Remove from list") { remove(ids) }
       if ids.count == 1, let file = vm.files.first(where: { ids.contains($0.id) }) {
