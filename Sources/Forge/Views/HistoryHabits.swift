@@ -6,6 +6,22 @@ struct HabitsActedOn: Equatable {
   var kept: [Habit] = []
   var made: Set<[Operation]> = []
   var watching: Set<[Operation]> = []
+
+  /// Kept on screen. A habit is what it does: counted again, it is the same.
+  mutating func hold(_ habit: Habit) {
+    if !isKept(habit) { kept.append(habit) }
+  }
+
+  mutating func letGo(_ habit: Habit) {
+    kept.removeAll { $0.actions == habit.actions }
+  }
+
+  /// Those acted on first, then those offered that are not them.
+  func shown(offered: [Habit], most: Int) -> [Habit] {
+    Array((kept + offered.filter { !isKept($0) }).prefix(most))
+  }
+
+  private func isKept(_ habit: Habit) -> Bool { kept.contains { $0.actions == habit.actions } }
 }
 
 /// "You do these often": at most two, side by side, and only when there are.
@@ -17,7 +33,7 @@ struct HabitTiles: View {
   static func offered(_ habits: [Habit]) -> [Habit] { Array(habits.prefix(most)) }
 
   var body: some View {
-    let shown = Array((acted.kept + Self.offered(model.habits()).filter { !acted.kept.contains($0) }).prefix(Self.most))
+    let shown = acted.shown(offered: model.habits(), most: Self.most)
     if !shown.isEmpty {
       VStack(alignment: .leading, spacing: 10) {
         Text("You do these often").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary).padding(.leading, 2)
@@ -89,13 +105,11 @@ private struct HabitTile: View {
   }
 
   /// Kept on screen, whatever it is now that something was done about it.
-  private func hold() {
-    if !acted.kept.contains(habit) { acted.kept.append(habit) }
-  }
+  private func hold() { acted.hold(habit) }
 
   private func notNow() {
     model.setAside(habit)
-    acted.kept.removeAll { $0 == habit }
+    acted.letGo(habit)
   }
 
   private func isWatched(_ folder: URL) -> Bool {

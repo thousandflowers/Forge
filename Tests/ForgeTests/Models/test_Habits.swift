@@ -374,3 +374,25 @@ final class EditorKeepsInputFormatsTests: XCTestCase {
     XCTAssertEqual(PresetEditorView.inputFormats(["png", "mp4"], category: .image, existing: nil), ["png"], "a new one, by its kind")
   }
 }
+
+/// A tile acted on stays while History is open. The habit it was about is
+/// worked out again at every change, its count and sample with it: the same
+/// habit by what it does, never a second tile for it.
+final class HabitsActedOnTests: XCTestCase {
+  private func habit(_ actions: [Forge.Operation], times: Int) -> Habit {
+    Habit(actions: actions, times: times, title: "t", into: nil, from: nil, format: nil, extensions: nil,
+          category: .image, sample: URL(fileURLWithPath: "/tmp/a.png"))
+  }
+
+  func test_aHabitCountedAgain_isTheSameTile() {
+    let jpeg: [Forge.Operation] = [.convertFormat(to: .jpeg)], png: [Forge.Operation] = [.convertFormat(to: .png)]
+    var acted = HabitsActedOn()
+    acted.hold(habit(jpeg, times: 3))
+    acted.hold(habit(jpeg, times: 4))
+    XCTAssertEqual(acted.kept.map(\.times), [3], "held once")
+    let shown = acted.shown(offered: [habit(jpeg, times: 5), habit(png, times: 2)], most: 2)
+    XCTAssertEqual(shown.map(\.actions), [jpeg, png])
+    acted.letGo(habit(jpeg, times: 9))
+    XCTAssertEqual(acted.kept, [])
+  }
+}
