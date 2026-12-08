@@ -121,17 +121,24 @@ the commits; this is what somebody using it would notice.
   what is back, and offers Run again. The words of a file's name that were
   done are in the sentence, as the conversion took them. Conversions from
   before this version have no square: who started them was not written
-  down, and it is not guessed. The page scrolls inside the window.
+  down, and it is not guessed. Unlabeled for now too, with no square:
+  conversions from the command line, the MCP server and Shortcuts, and a
+  word clicked in the list. The page scrolls inside the window.
 - **You do these often.** The same steps done by hand five times or more in
   a week show at the top of History, two at most: *PNG → JPEG, 800 wide,
   5 times this week, always into Foto, always by hand.* Make it a preset
-  saves it once; Watch abitudine for it, where all the originals came from
-  the same folder, watches that folder with it. The × sets one aside for
-  good. Steps already saved as a preset are not offered.
+  saves it once, taking only PNGs, as was done, and says every place it is
+  now offered (*in Convert, in Folders and in the menu over the file*).
+  Watch abitudine for it, where all the originals came from the same
+  folder, watches that folder with that preset, made the same way if it
+  was not yet. The × sets one aside for good. Steps already saved as a
+  preset are not offered.
 - **A new preset can start from them.** New preset… (⌘N) offers the same
-  habits in a strip at the top, three at most: one click fills the steps
-  and the name, and nothing is saved until Save. With no habits the editor
-  is as it was.
+  habits in a strip at the top, three at most: one click fills the steps,
+  the name and the formats it takes (*PNG only, like what you did*), and
+  nothing is saved until Save. With no habits the editor is as it was. A
+  preset of a kind that takes only some of its formats keeps them when it
+  is saved from the editor, where they were dropped.
 
 - **Show the result: four ways, and the quietest by default.** Settings ›
   General › When it is done. *Only when something is not done* shows
