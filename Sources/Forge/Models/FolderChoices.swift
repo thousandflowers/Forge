@@ -144,6 +144,16 @@ extension MonitoredFolder {
     return folder.lacksDestination ? folder.going(to: nil) : folder
   }
 
+  /// As it acts. One that does what names say was never asked where: it does
+  /// what is safe now, as `Automatic.mode` says, beside the file.
+  func asItWorks(backsUp: Bool) -> MonitoredFolder {
+    guard ruleId == AppModel.noPreset else { return self }
+    var folder = self
+    folder.destinationMode = Automatic.mode(backsUp: backsUp)
+    folder.destinationURL = nil
+    return folder
+  }
+
   /// Where it goes, in a few words.
   private var whereItGoes: String {
     switch destinationMode {

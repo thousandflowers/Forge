@@ -131,11 +131,12 @@ private struct FolderListItem: View {
 
   var body: some View {
     let trouble = model.trouble(with: folder)
+    let summary = folder.asItWorks(backsUp: model.settings.createBackupBeforeOverwrite).summary(presetName: presetName)
     HStack(spacing: 9) {
       FolderTile(folder: folder, isTroubled: trouble != nil, size: Metrics.thumbnail)
       VStack(alignment: .leading, spacing: 1) {
         Text(folder.displayName).font(.body.weight(.semibold)).lineLimit(1)
-        Text(folder.isActive ? trouble ?? folder.summary(presetName: presetName) : "Paused")
+        Text(folder.isActive ? trouble ?? summary : "Paused")
           .font(.caption)
           .foregroundStyle(trouble != nil && folder.isActive ? Color.heavier : .secondary)
           .lineLimit(1)
@@ -143,7 +144,7 @@ private struct FolderListItem: View {
       }
     }
     .padding(.vertical, 4)
-    .help(folder.isActive ? folder.summary(presetName: presetName) : "Paused")
+    .help(folder.isActive ? summary : "Paused")
     .contextMenu {
       Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([folder.url]) }
       Divider()
@@ -192,7 +193,8 @@ private struct FolderPane: View {
         Divider()
         question("When") { when }
         question("Makes") { makes }
-        question("Goes to") { goesTo }
+        // One that does what names say was never asked where: the example says.
+        if folder.ruleId != AppModel.noPreset { question("Goes to") { goesTo } }
         example
       }
       .padding(Metrics.inset + 2)
@@ -310,7 +312,7 @@ private struct FolderPane: View {
   // MARK: - For example
 
   private var example: some View {
-    let made = folder.example(for: sample, preset: preset)
+    let made = folder.asItWorks(backsUp: model.settings.createBackupBeforeOverwrite).example(for: sample, preset: preset)
     return VStack(alignment: .leading, spacing: 5) {
       Text("For example").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
       HStack(alignment: .firstTextBaseline, spacing: 7) {

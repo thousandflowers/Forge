@@ -81,7 +81,7 @@ enum Automatic {
   }
 
   /// Replaced only where the original is kept.
-  static func mode(for settings: AppSettings) -> DestinationMode {
-    settings.createBackupBeforeOverwrite ? .overwrite : .copyTo
-  }
+  static func mode(for settings: AppSettings) -> DestinationMode { mode(backsUp: settings.createBackupBeforeOverwrite) }
+
+  static func mode(backsUp: Bool) -> DestinationMode { backsUp ? .overwrite : .copyTo }
 }

@@ -153,6 +153,23 @@ final class FolderChoicesTests: XCTestCase {
     XCTAssertEqual(moving.summary(presetName: "Square"), "Put in a named subfolder → Square → moved into Instagram")
   }
 
+  /// A folder that does what names say was never asked where: it replaces
+  /// where Backups keeps the original and writes beside it where not,
+  /// whatever it was stored with.
+  func test_aNamesFolder_saysWhatBackupsMakeIt() {
+    WordMark.current = "_"
+    var stored = folder(.renamed, .none)
+    stored.destinationMode = .overwrite
+    XCTAssertEqual(stored.asItWorks(backsUp: false).summary(presetName: nil), "Renamed → as its name says → next to it")
+    XCTAssertEqual(stored.asItWorks(backsUp: false).example(for: "a.png", preset: nil).result, "800 wide, next to it")
+    stored.destinationMode = .copyTo
+    XCTAssertEqual(stored.asItWorks(backsUp: true).summary(presetName: nil), "Renamed → as its name says → in its place")
+    var preset = folder(.renamed, .none, preset: UUID())
+    preset.destinationMode = .moveTo
+    preset.destinationURL = URL(fileURLWithPath: "/tmp/out")
+    XCTAssertEqual(preset.asItWorks(backsUp: true), preset, "a preset's folder goes where it was told")
+  }
+
   // MARK: - For example
 
   func test_theExample_isWorkedOutFromTheSettings() {
