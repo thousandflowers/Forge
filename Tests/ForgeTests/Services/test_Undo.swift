@@ -85,6 +85,26 @@ final class UndoTests: BaseTestCase {
     XCTAssertTrue(model.lastError?.contains("b.png") ?? false, model.lastError ?? "nothing said")
   }
 
+  /// While a row's Undo puts a file back, the file's own undo waits: two at
+  /// once would trash what the first just put back.
+  @MainActor
+  func test_aFileItsRowIsPuttingBack_isNotUndoneAgain() async throws {
+    let out = try folder("out")
+    let entry = try await convert(try Fixture.image(at: path("a.png")), .copyTo, to: out)
+    let model = AppModel(persistence: store, results: ResultCenter(shows: false))
+    model.discard = { try FileManager.default.removeItem(at: $0) }
+    await model.refreshHistory()
+
+    let row = model.undo([entry])
+    XCTAssertFalse(model.undo(entry, discard: model.discard), "its row is putting it back")
+    XCTAssertTrue(model.results.isBeingUndone(entry.id))
+    await row.value
+
+    XCTAssertNil(model.lastError, model.lastError ?? "")
+    XCTAssertEqual(model.history.filter(\.isUndone).map(\.id), [entry.id])
+    XCTAssertFalse(model.results.isBeingUndone(entry.id))
+  }
+
   /// #87: once it has landed, the same name given again is somebody asking.
   @MainActor
   func test_whatWasPutBackIsForgottenOnceItHasLanded() async throws {
@@ -227,6 +247,23 @@ final class CommandZTests: BaseTestCase {
     XCTAssertEqual(back, ["c", "b", "a"])
     XCTAssertFalse(center.undoLast(), "nothing is left to put back")
     XCTAssertEqual(back.count, 3)
+  }
+
+  /// Its row's Undo is putting it back: the key and the card's button wait,
+  /// and do not run a second undo over the first, nor say it went wrong.
+  func test_whatARowIsPuttingBack_isNotPutBackTwice() {
+    let center = ResultCenter(shows: false), busy = UUID()
+    var back: [String] = []
+    let one = card("a", entry: busy) { back.append("a"); return true }
+    center.show(one)
+    center.isBeingUndone = { $0 == busy }
+    XCTAssertFalse(center.undo(one.id))
+    XCTAssertFalse(center.undoLast())
+    XCTAssertEqual(back, [])
+    XCTAssertNil(center.couldNotUndo[one.id], "nothing went wrong")
+    center.isBeingUndone = { _ in false }
+    XCTAssertTrue(center.undoLast())
+    XCTAssertEqual(back, ["a"])
   }
 
   /// It does not vanish under the hand: it says what happened to it first.

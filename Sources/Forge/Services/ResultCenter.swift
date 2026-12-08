@@ -280,6 +280,9 @@ final class ResultCenter: ObservableObject {
   var hasCardToUndo: Bool { nextCard != nil }
   /// A card was clicked: History, at its row where it has one.
   var open: @MainActor (UUID?) -> Void = { _ in }
+  /// Whether a row's Undo in History is putting this row back right now: its
+  /// card and the key wait rather than undo it a second time.
+  var isBeingUndone: @MainActor (UUID) -> Bool = { _ in false }
 
   /// Done without a card, and put back by the key like the rest.
   func remember(_ card: ResultCard) {
@@ -307,7 +310,7 @@ final class ResultCenter: ObservableObject {
   /// By its own button, or by the key.
   @discardableResult
   func undo(_ id: UUID) -> Bool {
-    guard let card = past.first(where: { $0.id == id }) else { return false }
+    guard let card = past.first(where: { $0.id == id }), card.entry.map(isBeingUndone) != true else { return false }
     couldNotUndo[id] = nil
     if card.isPossible(), card.undo() {
       past.removeAll { $0.id == id }

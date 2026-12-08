@@ -114,6 +114,7 @@ final class AppModel: ObservableObject {
     self.help.presets = { [weak self] in self?.presets ?? [] }
     self.help.choose = { [weak self] entry, file in self?.choose(entry, for: [file].compactMap { $0 }) ?? .copied }
     self.results.open = { [weak self] entry in self?.showHistory(at: entry) }
+    self.results.isBeingUndone = { [weak self] in self?.undoing.contains($0) == true }
     self.results.style = loaded.resultStyle
     self.results.$next.assign(to: &$nextUndo)
   }
@@ -716,6 +717,9 @@ final class AppModel: ObservableObject {
 
   /// - Parameter failed: told what went wrong, where something did.
   private func undo(_ entry: ProcessingHistory, discard: (URL) throws -> Void, failed: (Error) -> Void) -> Bool {
+    // Its row's Undo is putting it back: a second one would trash what that
+    // one just put back.
+    guard !undoing.contains(entry.id) else { return false }
     // Before it lands: to a watched folder an original put back is a file
     // arriving, whose name still asks for what was just undone. Only while it
     // lands: kept for good, the same name typed again was never heard (#87).
