@@ -155,6 +155,9 @@ final class HistoryRunsTests: XCTestCase {
     XCTAssertEqual(said.subject + said.rest, "porto.png couldn’t be converted")
     XCTAssertEqual(said.problems, ["The file is damaged."], "the sentence says what; the line says why")
     XCTAssertEqual(said.line, "In Photos · by the folder cartella-scelte")
+    var there = porto
+    there.origin = .folder(photos)
+    XCTAssertEqual(run(there).sentence(before: nil, after: nil).line, "by the folder Photos", "the folder is said once")
   }
 
   func test_wordsNotDone() {
@@ -163,6 +166,25 @@ final class HistoryRunsTests: XCTestCase {
     let said = run(barca).sentence(before: nil, after: nil)
     XCTAssertEqual(said.subject + said.rest, "barca_800px_gray.png became JPEG, 800 px wide")
     XCTAssertEqual(said.problems, ["_gray wasn’t done: not a word Forge knows."])
+  }
+
+  func test_wordsDone_areInTheChain_asTheConversionTookThem() {
+    WordMark.current = "_"
+    // A watched folder's preset asked 1080 × 1080; the name said 800 px, and the name won.
+    let square: [Forge.Operation] = [.convertFormat(to: .jpeg), .resize(width: 1080, height: 1080, fitMode: .proportional), .quality(level: 85)]
+    let porto = entry("porto_800px.png", at: 1, actions: square, words: [WordNote(word: "800px", verdict: .done)])
+    XCTAssertEqual(run(porto).sentence(before: nil, after: nil).rest, " became JPEG, Q85, 800 px wide")
+    let unread = entry("porto_800px.png", at: 1, actions: square)
+    XCTAssertEqual(run(unread).sentence(before: nil, after: nil).rest, " became JPEG, 1080 × 1080, Q85", "a name nobody read said nothing")
+  }
+
+  func test_aGroupDoneDifferently_saysWhatTheyShare() {
+    WordMark.current = "_"
+    let vela = entry("vela.png", at: 1)
+    let barca = entry("barca_1600px.png", at: 2, words: [WordNote(word: "1600px", verdict: .done)])
+    XCTAssertEqual(run(vela, barca).sentence(before: nil, after: nil).rest, " became JPEG", "800 and 1600 wide: the format is what they share")
+    let tiff = entry("sole.png", at: 3, output: "sole.tiff", actions: [.convertFormat(to: .tiff)])
+    XCTAssertEqual(run(vela, tiff).sentence(before: nil, after: nil).rest, " were converted")
   }
 
   func test_undone_saysWhenAndWhatIsBack() {

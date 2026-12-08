@@ -130,7 +130,12 @@ extension HistoryRun {
   /// ` became JPEG, 800 px wide`: the chain in the words its blocks use.
   private static func becoming(_ done: [ProcessingHistory]) -> String {
     let isOne = done.count == 1
-    let chains = Set(done.map { $0.actions ?? [] })
+    let chains = Set(done.map(chain))
+    // Done differently, each by its own name: what they all became is what is said.
+    let formats = Set(chains.map { $0.filter(\.isFormat) })
+    if chains.count > 1, formats.count == 1, let shared = formats.first, !shared.isEmpty {
+      return " became \(ProcessingHistory.describedChain(shared))"
+    }
     guard chains.count == 1, let chain = chains.first, !chain.isEmpty else {
       let names = Set(done.map(\.presetName))
       let with = names.count == 1 ? names.first.flatMap { $0 }.map { " with “\($0)”" } ?? "" : ""
@@ -138,6 +143,24 @@ extension HistoryRun {
     }
     let words = ProcessingHistory.describedChain(chain)
     return chain.contains(where: \.isFormat) ? " became \(words)" : " \(isOne ? "was" : "were") converted: \(words)"
+  }
+
+  /// What was done to it: the chain recorded, with the words of its name
+  /// that were done, as the conversion took them. Words in the folders' names
+  /// were not recorded, and are not in it.
+  private static func chain(_ entry: ProcessingHistory) -> [Operation] {
+    let actions = entry.actions ?? []
+    let done = (entry.words ?? []).compactMap { note -> String? in
+      switch note.verdict {
+      case .done: return note.word
+      case .readAs(let meant): return meant
+      case .notForThis, .unknown: return nil
+      }
+    }
+    guard !done.isEmpty, !actions.isEmpty else { return actions }
+    // Only those words, read the way the name was: what was passed over stays out.
+    let said = "said" + done.map(WordMark.word).joined() + "." + entry.fileURL.pathExtension
+    return NameTokens.applying(to: actions, from: said, width: NameTokens.widths(said).count < 2)
   }
 
   /// How a run that made nothing ended.
@@ -161,7 +184,10 @@ extension HistoryRun {
     // Left alone on purpose: why, where the place would be.
     let why = done.isEmpty && entries.allSatisfy { $0.status == .skipped } ? newest.errorMessage : nil
     let place = (done.first?.outputURL ?? newest.fileURL).deletingLastPathComponent().lastPathComponent
-    return [why ?? "In \(place)", Self.weight(before: before, after: after), newest.origin?.said].compactMap { $0 }.joined(separator: " · ")
+    // `In cartella-scelte · by the folder cartella-scelte` says the folder twice.
+    let isSaid: Bool = { if case .folder(let root)? = newest.origin { return root.lastPathComponent == place } else { return false } }()
+    let at = isSaid ? nil : "In \(place)"
+    return [why ?? at, Self.weight(before: before, after: after), newest.origin?.said].compactMap { $0 }.joined(separator: " · ")
   }
 }
 
