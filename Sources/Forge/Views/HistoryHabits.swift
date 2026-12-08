@@ -78,7 +78,9 @@ private struct HabitTile: View {
 
   private var line: String {
     if isWatching, let watched = habit.watchedLine { return watched }
-    return isMade ? habit.madeLine : habit.line
+    guard isMade else { return habit.line }
+    let made = model.presets.first { $0.actions == habit.actions }
+    return habit.madeLine(in: made.map { model.places(offering: $0, for: habit.sample) } ?? [])
   }
 
   /// Kept on screen, whatever it is now that something was done about it.

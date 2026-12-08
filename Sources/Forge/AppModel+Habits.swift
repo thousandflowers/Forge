@@ -30,6 +30,15 @@ extension AppModel {
     return folders.first { $0.url.standardizedFileURL.path == path && $0.ruleId == preset.id }
   }
 
+  /// Where a preset is offered, by the names the app gives those places:
+  /// Convert and Folders list every preset switched on; the menu over the
+  /// file, where it is on, offers the ones it would for `file`.
+  func places(offering preset: RulePreset, for file: URL?) -> [String] {
+    let isOn = usablePresets.contains { $0.id == preset.id }
+    let inMenu = isDragMenuOn && (file.flatMap { try? ProcessableFile(url: $0) }.map { suggestions(for: [$0]).contains { $0.id == preset.id } } ?? false)
+    return [("Convert", isOn), ("Folders", isOn), ("the menu over the file", inMenu)].filter(\.1).map(\.0)
+  }
+
   /// Not offered again.
   func setAside(_ habit: Habit) {
     guard !settings.habitsSetAside.contains(habit.actions) else { return }

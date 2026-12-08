@@ -21,6 +21,8 @@ struct Habit: Identifiable, Equatable {
   let extensions: [String]?
   /// The shelf the preset lands on.
   let category: PresetCategory
+  /// The newest original: what the menu over the file would be dragged with.
+  let sample: URL
 
   var id: [Operation] { actions }
 
@@ -30,8 +32,13 @@ struct Habit: Identifiable, Equatable {
       .compactMap { $0 }.joined(separator: ", ") + "."
   }
 
-  /// Where it is once it is a preset.
-  var madeLine: String { "Now a preset, “\(title)”: it’s in Presets and in Convert." }
+  /// Where it is once it is a preset: each place it is offered, by the name
+  /// the app gives it; in Presets, where it is offered nowhere.
+  func madeLine(in places: [String]) -> String {
+    let said = places.map { "in \($0)" }
+    let all = said.count < 2 ? said.first ?? "in Presets" : said.dropLast().joined(separator: ", ") + " and " + (said.last ?? "")
+    return "Now a preset, “\(title)”: it’s \(all)."
+  }
 
   /// What the folder does once it is watched.
   var watchedLine: String? {
@@ -83,7 +90,8 @@ enum Habits {
     return Habit(
       actions: actions, times: runs.count, title: title, into: into, from: from, format: format,
       extensions: format == nil ? nil : Set(entries.map { $0.fileURL.pathExtension.lowercased() }).sorted(),
-      category: UTType(filenameExtension: newest.fileURL.pathExtension).flatMap(ConvertKind.init(fileType:))?.presetCategory ?? .custom
+      category: UTType(filenameExtension: newest.fileURL.pathExtension).flatMap(ConvertKind.init(fileType:))?.presetCategory ?? .custom,
+      sample: newest.fileURL
     )
   }
 

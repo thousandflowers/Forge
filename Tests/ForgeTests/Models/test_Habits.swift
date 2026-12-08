@@ -127,7 +127,12 @@ final class HabitsTests: XCTestCase {
 
   func test_afterwards_theLineSaysWhereItIsNow() throws {
     let habit = try XCTUnwrap(habits(times(5) { entry(hoursAgo: $0) }).first)
-    XCTAssertEqual(habit.madeLine, "Now a preset, “PNG → JPEG, 800 wide”: it’s in Presets and in Convert.")
+    XCTAssertEqual(
+      habit.madeLine(in: ["Convert", "Folders", "the menu over the file"]),
+      "Now a preset, “PNG → JPEG, 800 wide”: it’s in Convert, in Folders and in the menu over the file."
+    )
+    XCTAssertEqual(habit.madeLine(in: ["Convert"]), "Now a preset, “PNG → JPEG, 800 wide”: it’s in Convert.")
+    XCTAssertEqual(habit.madeLine(in: []), "Now a preset, “PNG → JPEG, 800 wide”: it’s in Presets.", "switched off, it is still there")
     XCTAssertEqual(habit.watchedLine, "Photos is watched too: a PNG put there becomes this by itself.")
   }
 }
@@ -206,6 +211,65 @@ final class HabitsInTheAppTests: BaseTestCase {
     XCTAssertEqual(model.folders.count, 1)
   }
 
+  func test_watchAlone_makesAPreset_forWhatWasDoneOnly() throws {
+    let model = fresh()
+    addTeardownBlock { @MainActor in model.folders.forEach { model.toggleFolder($0, active: false) } }
+    let now = Date(), photos = try folder("Photos")
+    habitual(model, in: photos, now: now)
+    let habit = try XCTUnwrap(model.habits(now: now).first)
+    let before = model.presets.count
+    let watched = try XCTUnwrap(model.watch(habit))
+    let preset = try XCTUnwrap(model.presets.first { $0.id == watched.ruleId })
+    XCTAssertEqual(model.presets.count, before + 1)
+    XCTAssertEqual(preset.inputFormats, ["png"], "what was done to PNGs, for PNGs")
+    XCTAssertTrue(preset.accepts(photos.appendingPathComponent("b.png")))
+    XCTAssertFalse(preset.accepts(photos.appendingPathComponent("b.heic")))
+  }
+
+  func test_watchAfterMakeItAPreset_reusesThatPreset() throws {
+    let model = fresh()
+    addTeardownBlock { @MainActor in model.folders.forEach { model.toggleFolder($0, active: false) } }
+    let now = Date(), photos = try folder("Photos")
+    habitual(model, in: photos, now: now)
+    let habit = try XCTUnwrap(model.habits(now: now).first)
+    let made = model.keep(habit)
+    let before = model.presets.count
+    let watched = try XCTUnwrap(model.watch(habit))
+    XCTAssertEqual(watched.ruleId, made.id, "the preset the tile made")
+    XCTAssertEqual(model.presets.count, before, "and no second one")
+  }
+
+  func test_theStrip_startsAPreset_forWhatWasDoneOnly() throws {
+    let model = fresh()
+    let now = Date(), photos = try folder("Photos")
+    habitual(model, in: photos, now: now)
+    let habit = try XCTUnwrap(model.habits(now: now).first)
+    // What the editor is filled with, and what it saves of it.
+    let state = PresetEditorView.start(habit.preset, nil)
+    XCTAssertEqual(state.category, .image)
+    XCTAssertEqual(state.category.keeps(state.inputFormats), ["png"])
+    var saved = habit.preset
+    saved.inputFormats = state.category.keeps(state.inputFormats)
+    XCTAssertTrue(saved.accepts(photos.appendingPathComponent("b.png")))
+    XCTAssertFalse(saved.accepts(photos.appendingPathComponent("b.heic")))
+  }
+
+  func test_madeAPreset_saysEveryPlaceItIsOffered() throws {
+    let model = fresh()
+    let now = Date(), photos = try folder("Photos")
+    habitual(model, in: photos, now: now)
+    try Fixture.image(at: photos.appendingPathComponent("a.png"))
+    model.settings.menuPresets = []
+    let habit = try XCTUnwrap(model.habits(now: now).first)
+    let preset = model.keep(habit)
+    XCTAssertEqual(model.places(offering: preset, for: habit.sample), ["Convert", "Folders"], "the menu over the file is off")
+    model.lendDragMenu(true)
+    defer { model.lendDragMenu(false) }
+    XCTAssertEqual(model.places(offering: preset, for: habit.sample), ["Convert", "Folders", "the menu over the file"])
+    model.settings.menuPresets = [UUID()]
+    XCTAssertEqual(model.places(offering: preset, for: habit.sample), ["Convert", "Folders"], "a menu of chosen presets, not this one")
+  }
+
   func test_notNow_isKeptInSettings() throws {
     let model = fresh()
     let now = Date()
@@ -228,5 +292,16 @@ final class HabitsSetAsideSettingTests: XCTestCase {
     let unreadable = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"habitsSetAside":[[{"nothing":1}]],"defaultQuality":55}"#.utf8))
     XCTAssertEqual(unreadable.habitsSetAside, [], "a chain from another version is not worth the other settings")
     XCTAssertEqual(unreadable.defaultQuality, 55)
+  }
+}
+
+/// The formats a preset takes, as the editor saves them: only those of its kind.
+final class PresetCategoryKeepsTests: XCTestCase {
+  func test_aKindKeepsItsOwnFormats_andNoOthers() {
+    XCTAssertEqual(PresetCategory.image.keeps(["png"]), ["png"])
+    XCTAssertEqual(PresetCategory.image.keeps(["png", "mp4"]), ["png"])
+    XCTAssertNil(PresetCategory.video.keeps(["png"]), "made Video, the PNG it took is gone")
+    XCTAssertEqual(PresetCategory.custom.keeps(["png", "mp4"]), ["mp4", "png"], "a custom one takes what was chosen")
+    XCTAssertNil(PresetCategory.image.keeps([]))
   }
 }
