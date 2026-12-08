@@ -151,8 +151,10 @@ the commits; this is what somebody using it would notice.
   is saved from the editor, where they were dropped; opened and saved
   untouched, it keeps them exactly, in their order, and is not changed.
 
-- **Show the result: four ways, and the quietest by default.** Settings ›
-  General › When it is done. *Only when something is not done* shows
+- **Show the result: four ways, and the quietest on a new Mac.** Settings ›
+  General › What you see › Result. Upgrading from 0.3.2 keeps *A line in the
+  corner*; only a Mac with no Forge settings starts with *Only when
+  something is not done*. *Only when something is not done* shows
   nothing when every word was done, and otherwise a dark line in the corner
   with each word that was not (`✗ _zzz not a word Forge knows`) or what went
   wrong. *A line in the corner* shows the file's name, the words that were

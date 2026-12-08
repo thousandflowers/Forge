@@ -224,8 +224,8 @@ struct AppSettings: Codable, Sendable, Equatable {
 
   private static let settingsKey = "ForgeSettings"
 
-  static func load() -> AppSettings {
-    let stored = UserDefaults.standard.data(forKey: settingsKey).flatMap { try? JSONDecoder().decode(AppSettings.self, from: $0) }
+  static func load(from defaults: UserDefaults = .standard) -> AppSettings {
+    let stored = defaults.data(forKey: settingsKey).flatMap { try? JSONDecoder().decode(AppSettings.self, from: $0) }
     let settings = stored ?? AppSettings()
     settings.takeEffect()
     return settings
@@ -274,7 +274,10 @@ extension AppSettings {
     workSign = try c.decodeIfPresent(WorkSign.self, forKey: .workSign) ?? fresh.workSign
     wordMark = try c.decodeIfPresent(String.self, forKey: .wordMark) ?? fresh.wordMark
     // A style from another version is not worth every other setting.
-    resultStyle = (try? c.decodeIfPresent(ResultStyle.self, forKey: .resultStyle)).flatMap { $0 } ?? fresh.resultStyle
+    // Settings that say nothing of it, or nothing known here, are somebody's
+    // from before, who saw a line in the corner: kept. Only a Mac with no
+    // settings at all starts quiet, with what `AppSettings()` says.
+    resultStyle = (try? c.decodeIfPresent(ResultStyle.self, forKey: .resultStyle)).flatMap { $0 } ?? .corner
     menuPresets = try c.decodeIfPresent([UUID].self, forKey: .menuPresets) ?? fresh.menuPresets
     spokenLanguage = try c.decodeIfPresent(String.self, forKey: .spokenLanguage) ?? fresh.spokenLanguage
     // A chain written by a later version is not worth every other setting.

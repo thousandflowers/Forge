@@ -36,9 +36,23 @@ final class ResultStyleTests: XCTestCase {
     XCTAssertEqual(back.resultStyle, .notch)
   }
 
-  func test_anOlderSettingsFile_getsTheDefault() throws {
+  /// Settings with no word on it were written by 0.3.2, which showed a line
+  /// in the corner: whoever upgrades keeps it. Only a new Mac starts quiet.
+  func test_settingsFromBefore_keepTheCornerCard() throws {
     let back = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"dragMenu":true}"#.utf8))
-    XCTAssertEqual(back.resultStyle, .whenNotDone)
+    XCTAssertEqual(back.resultStyle, .corner)
+  }
+
+  func test_noSettingsAtAll_startsQuiet() throws {
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: "forge.test.\(UUID().uuidString)"))
+    XCTAssertEqual(AppSettings.load(from: defaults).resultStyle, .whenNotDone)
+  }
+
+  func test_aStoredStyle_isItself() throws {
+    for style in AppSettings.ResultStyle.allCases {
+      let json = Data(#"{"resultStyle":"\#(style.rawValue)"}"#.utf8)
+      XCTAssertEqual(try JSONDecoder().decode(AppSettings.self, from: json).resultStyle, style)
+    }
   }
 
   func test_everyChoiceSaysWhatItIs() {

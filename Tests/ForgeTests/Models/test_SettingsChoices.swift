@@ -134,7 +134,7 @@ final class SettingsFromElsewhereTests: XCTestCase {
   func test_aResultStyleNotKnownHere_fallsBack_andTheRestIsKept() throws {
     let json = #"{"resultStyle":"somewhereNew","defaultQuality":42}"#
     let settings = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
-    XCTAssertEqual(settings.resultStyle, AppSettings().resultStyle)
+    XCTAssertEqual(settings.resultStyle, .corner, "a file that was there is somebody's: never the new Mac's quiet")
     XCTAssertEqual(settings.defaultQuality, 42, "one unknown value does not cost the others")
   }
 }
