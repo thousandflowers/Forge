@@ -9,14 +9,17 @@ struct InputBlock: View {
   @Binding var inputFormats: Set<String>
   @Binding var nameTrigger: String
   @Binding var gate: Condition?
+  /// Started from what was done often: a limit it carries says so.
+  var isFromHabit = false
   @State private var choosingFormats = false
   /// A test that decides whether these files run is not left out of sight.
   @State private var showsRules: Bool
 
   init(
     conversion: EditorConversion?, category: Binding<PresetCategory>, inputFormats: Binding<Set<String>>,
-    nameTrigger: Binding<String>, gate: Binding<Condition?>
+    nameTrigger: Binding<String>, gate: Binding<Condition?>, isFromHabit: Bool = false
   ) {
+    self.isFromHabit = isFromHabit
     self.conversion = conversion
     _category = category
     _inputFormats = inputFormats
@@ -69,6 +72,11 @@ struct InputBlock: View {
           .font(.callout)
           .foregroundStyle(.secondary)
           .monospacedDigit()
+      } else if let only = category.keeps(inputFormats) {
+        // Carried, with no control of its own here: not left out of sight.
+        Text(only.map { $0.uppercased() }.joined(separator: ", ") + " only" + (isFromHabit ? ", like what you did." : "."))
+          .font(.callout)
+          .foregroundStyle(.secondary)
       } else {
         Text("Every \(category.noun) file dropped on Forge, or into a folder it watches.")
           .font(.callout)

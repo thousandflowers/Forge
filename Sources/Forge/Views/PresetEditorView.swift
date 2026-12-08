@@ -111,7 +111,7 @@ struct PresetEditorView: View {
   }
 
   /// The canvas as it opens: the preset taken apart into blocks.
-  private static func start(_ preset: RulePreset?, _ conversion: EditorConversion?) -> EditorState {
+  static func start(_ preset: RulePreset?, _ conversion: EditorConversion?) -> EditorState {
     let actions = preset?.actions ?? []
     let chosen = actions.compactMap { action -> OutputFormat? in
       guard case .convertFormat(let to) = action else { return nil }
@@ -392,7 +392,7 @@ struct PresetEditorView: View {
     preset.parameters = state.parameters.filter { !$0.key.trimmingCharacters(in: .whitespaces).isEmpty }
     let template = state.nameTemplate.trimmingCharacters(in: .whitespaces)
     preset.nameTemplate = state.showsTemplate && !template.isEmpty ? template : nil
-    preset.inputFormats = category == .custom && !state.inputFormats.isEmpty ? state.inputFormats.sorted() : nil
+    preset.inputFormats = category.keeps(state.inputFormats)
     let word = state.nameTrigger.trimmingCharacters(in: .whitespaces).lowercased()
     preset.nameTrigger = word.isEmpty ? nil : word
     preset.gate = state.gate

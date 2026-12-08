@@ -350,7 +350,8 @@ extension PresetEditorView {
       category: document.binding(\.category, "Change Kind", undo: undo),
       inputFormats: document.binding(\.inputFormats, "Change Formats It Takes", undo: undo),
       nameTrigger: document.binding(\.nameTrigger, "Change Trigger Word", undo: undo),
-      gate: document.binding(\.gate, "Change Test", undo: undo)
+      gate: document.binding(\.gate, "Change Test", undo: undo),
+      isFromHabit: startedFromHabit
     )
   }
 

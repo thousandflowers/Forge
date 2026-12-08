@@ -428,6 +428,16 @@ enum PresetCategory: String, Codable, CaseIterable, Sendable {
     return self == .document && [.data, .model, .subtitle, .font].contains(kind)
   }
 
+  /// The formats a preset of this kind is saved taking: a custom one, those
+  /// chosen; any other, those of its kind it came with (a PNG-only habit),
+  /// and none left once it is made a kind they are not.
+  func keeps(_ formats: Set<String>) -> [String]? {
+    let kept = self == .custom ? formats : formats.filter { format in
+      UTType(filenameExtension: format).flatMap(ConvertKind.init(fileType:)).map(covers) ?? false
+    }
+    return kept.isEmpty ? nil : kept.sorted()
+  }
+
   var title: String {
     switch self {
     case .image: return "Images"
