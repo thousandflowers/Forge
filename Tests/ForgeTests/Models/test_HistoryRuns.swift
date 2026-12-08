@@ -78,6 +78,14 @@ final class HistoryRunsTests: XCTestCase {
     XCTAssertEqual(runs.count, 2)
   }
 
+  /// Run again repeats one chain on every file of a row: files given
+  /// different chains at the same moment are rows of their own.
+  func test_anotherChain_isAnotherRun() {
+    let png: [Forge.Operation] = [.convertFormat(to: .png)]
+    let runs = HistoryRun.runs(of: [entry("a.png", at: 1), entry("b.heic", at: 2, output: "b.png", actions: png)])
+    XCTAssertEqual(names(runs), [["b.heic"], ["a.png"]])
+  }
+
   func test_oneDroppedFolder_isOneRun_fromWhicheverSubfolder() {
     let run = FolderRun(root: photos, presetId: nil)
     let trip = photos.appendingPathComponent("Trip", isDirectory: true)
@@ -183,8 +191,11 @@ final class HistoryRunsTests: XCTestCase {
     let vela = entry("vela.png", at: 1)
     let barca = entry("barca_1600px.png", at: 2, words: [WordNote(word: "1600px", verdict: .done)])
     XCTAssertEqual(run(vela, barca).sentence(before: nil, after: nil).rest, " became JPEG", "800 and 1600 wide: the format is what they share")
-    let tiff = entry("sole.png", at: 3, output: "sole.tiff", actions: [.convertFormat(to: .tiff)])
-    XCTAssertEqual(run(vela, tiff).sentence(before: nil, after: nil).rest, " were converted")
+    // Only a folder dropped as its names say is done differently file by file.
+    let named = FolderRun(root: photos, presetId: nil)
+    let jpeg = entry("vela_jpeg.png", at: 1, run: named)
+    let tiff = entry("sole_tiff.png", at: 3, output: "sole.tiff", actions: [.convertFormat(to: .tiff)], run: named)
+    XCTAssertEqual(run(jpeg, tiff).sentence(before: nil, after: nil).rest, " were converted")
   }
 
   func test_undone_saysWhenAndWhatIsBack() {

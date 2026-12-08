@@ -33,11 +33,14 @@ struct HistoryRun: Identifiable {
   }
 
   /// Whether `next` was converted with `previous`: begun before it, or as it ended.
+  /// Files go together by the same chain, which Run again repeats on all of
+  /// them; a dropped folder is run again as a folder, each file as its name says.
   static func belongs(_ next: ProcessingHistory, after previous: ProcessingHistory) -> Bool {
     let began = next.timestamp.addingTimeInterval(-next.duration)
     guard began.timeIntervalSince(previous.timestamp) <= pause, next.origin == previous.origin else { return false }
     if let folder = next.folder { return folder == previous.folder }
     return previous.folder == nil
+      && next.actions == previous.actions
       && next.fileURL.deletingLastPathComponent().path == previous.fileURL.deletingLastPathComponent().path
       && next.destinationFolder?.path == previous.destinationFolder?.path
   }
