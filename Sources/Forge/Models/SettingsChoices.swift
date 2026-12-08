@@ -1,16 +1,5 @@
 import Foundation
 
-extension WordMark {
-  /// Every sign a name can begin a word with, by the rule `from` keeps: the
-  /// ones on a keyboard, the usual one first, and one of somebody's own that
-  /// the rule allows, where it is not among them.
-  static func offered(including current: Character) -> [Character] {
-    let typed = (0x21...0x7E).compactMap(UnicodeScalar.init).map(Character.init).filter { from(String($0)) == $0 }
-    let signs = [usual] + typed.filter { $0 != usual }
-    return signs.contains(current) || from(String(current)) == nil ? signs : signs + [current]
-  }
-}
-
 extension AppSettings {
   /// Conversions at once: doubling, and what is stored where it is not one of those.
   static func atOnceChoices(current: Int) -> [Int] {

@@ -149,12 +149,14 @@ the commits; this is what somebody using it would notice.
   draws where progress and the result show as they are set; Conversions
   draws the four ways a picture fits a size, and quality is a slider from
   Smaller file to Better picture. Show in the Dock reads the way it works.
-- **Names, a tab of its own.** The sign words start with is chosen from a
-  row of the ones that work, with `photo_800px.jpg` written large above it;
-  how new files are named; and the switch for converting when an extension
-  is changed by hand, with the folders where it works.
+- **Names, a tab of its own.** `photo_800px.jpg` written large, with the
+  sign itself a box to type another in: one the rule refuses leaves the
+  last that worked and says why. Then how new files are named, and the
+  switch for converting when an extension is changed by hand, with the
+  folders where it works.
 - **Keys to hold, recorded.** Click it, hold the keys, let go: they are
-  kept. Esc leaves them as they were. Not in these apps shows each app with
+  kept. Esc, a second click, or leaving the window leaves them as they
+  were, and nothing typed elsewhere is taken. Not in these apps shows each app with
   its icon, with + and − under them.
 - **Author and location, in plain words.** Keep them, Remove the location,
   Remove them: in Settings, in presets, on their cards and in `forge`.

@@ -299,30 +299,6 @@ struct AppearanceSwatches: View {
   }
 }
 
-/// A row of choices, each a small square, the chosen one marked.
-struct SquareChoice<Value: Hashable>: View {
-  let values: [Value]
-  @Binding var chosen: Value
-  let label: (Value) -> String
-  var spoken: (Value) -> String = { "\($0)" }
-
-  var body: some View {
-    FlowLayout(spacing: 2) {
-      ForEach(values, id: \.self) { value in
-        Button { chosen = value } label: {
-          Text(label(value)).font(.system(size: 12, weight: .semibold, design: .monospaced))
-            .frame(width: 19, height: 22)
-            .background(RoundedRectangle(cornerRadius: 5).fill(value == chosen ? Color.accentColor : Color.primary.opacity(0.07)))
-            .foregroundStyle(value == chosen ? Color.white : Color.primary)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(spoken(value)))
-        .accessibilityAddTraits(value == chosen ? .isSelected : [])
-      }
-    }
-  }
-}
-
 /// Click it, hold the keys, let go: they are kept. Esc, or a second click,
 /// leaves them as they were, and with no key held nothing changes.
 struct KeyRecorder: View {

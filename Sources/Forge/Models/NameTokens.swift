@@ -311,9 +311,39 @@ enum WordMark {
   /// else: no letter or number, no space, and nothing a path or an extension
   /// is made with.
   static func from(_ text: String) -> Character? {
-    guard text.count == 1, let sign = text.first, !sign.isLetter, !sign.isNumber, !sign.isWhitespace,
-          !"./:{}".contains(sign), sign.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }) else { return nil }
-    return sign
+    refusal(of: text) == nil ? text.first : nil
+  }
+
+  /// Why a sign cannot start a word, said by the rule that refuses it: nil
+  /// where it can.
+  static func whyNot(_ text: String) -> String? {
+    switch refusal(of: text) {
+    case nil: return nil
+    case .notOne: return "One sign starts a word."
+    case .letterOrNumber: return "Letters and numbers can’t start a word."
+    case .space: return "A space can’t start a word."
+    case .inPaths: return "“\(text)” is part of names and paths."
+    case .notTyped: return "That key doesn’t type a sign."
+    }
+  }
+
+  private enum Refusal { case notOne, letterOrNumber, space, inPaths, notTyped }
+
+  /// The one rule: what `from` takes, and what `whyNot` says of the rest.
+  private static func refusal(of text: String) -> Refusal? {
+    guard text.count == 1, let sign = text.first else { return .notOne }
+    if sign.isLetter || sign.isNumber { return .letterOrNumber }
+    if sign.isWhitespace { return .space }
+    if "./:{}".contains(sign) { return .inPaths }
+    if sign.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) { return .notTyped }
+    return nil
+  }
+
+  /// The sign just typed, where one sign was: a second takes the place of
+  /// the first, before or after it.
+  static func typed(_ text: String, over old: String) -> String {
+    guard text.count > 1 else { return text }
+    return (text.first { String($0) != old } ?? text.last).map(String.init) ?? text
   }
 
   /// `_800px`

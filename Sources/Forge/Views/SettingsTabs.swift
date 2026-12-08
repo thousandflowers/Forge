@@ -143,23 +143,8 @@ struct NamesTab: View {
   @EnvironmentObject private var model: AppModel
 
   var body: some View {
-    let mark = WordMark.from(model.settings.wordMark) ?? WordMark.usual
-    Tile(symbol: "textformat", title: "Words in names", line: "The sign that starts a word Forge reads.") {
-      VStack(alignment: .leading, spacing: 10) {
-        VStack(alignment: .leading, spacing: 2) {
-          (Text("photo") + Text("\(String(mark))800px").foregroundColor(ResultInk.done).fontWeight(.bold) + Text(".jpg").foregroundColor(.secondary))
-            .font(.system(size: 26, weight: .medium))
-          SettingsCaption("is made 800 px wide")
-        }
-        Labeled(title: "Sign") {
-          SquareChoice(
-            values: WordMark.offered(including: mark),
-            chosen: Binding(get: { mark }, set: { model.settings.wordMark = String($0) }),
-            label: { String($0) },
-            spoken: { "Sign \($0)" }
-          )
-        }
-      }
+    Tile(symbol: "textformat", title: "Words in names", line: "The sign that starts a word Forge reads. Click it to type another.") {
+      SignInName(stored: $model.settings.wordMark)
     }
     .fixedSize(horizontal: false, vertical: true)
     TilePair(
@@ -248,6 +233,95 @@ struct AutomaticTab: View {
   private func automatic(_ symbol: String, _ title: String, _ line: String, _ isOn: Binding<Bool>) -> some View {
     Tile(symbol: symbol, title: title, line: line) {
       Toggle(title, isOn: isOn).toggleStyle(.switch).labelsHidden().controlSize(.small)
+    }
+  }
+}
+
+/// `photo_800px.jpg`, written large, with the sign itself the box to type
+/// in: one sign, a second takes the place of the first, one the rule refuses
+/// leaves the last that worked and says why, and emptied it is the one kept.
+private struct SignInName: View {
+  @Binding var stored: String
+  @State private var refused: String?
+  @State private var isTyping = false
+
+  private static let size: CGFloat = 26
+
+  var body: some View {
+    let mark = String(WordMark.from(stored) ?? WordMark.usual)
+    VStack(alignment: .leading, spacing: 2) {
+      HStack(alignment: .firstTextBaseline, spacing: 1) {
+        Text("photo")
+        OneSignField(sign: mark, size: Self.size, typed: { type($0, over: mark) }, typing: { isTyping = $0; refused = nil })
+          .frame(width: 30)
+          .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(isTyping ? 0.12 : 0.07)))
+          .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
+            .strokeBorder(isTyping ? Color.accentColor : Color.primary.opacity(0.2), lineWidth: isTyping ? 1.5 : 1))
+          .onHover { $0 ? NSCursor.iBeam.push() : NSCursor.pop() }
+        Text("800px").foregroundColor(ResultInk.done).fontWeight(.bold)
+        Text(".jpg").foregroundColor(.secondary)
+      }
+      .font(.system(size: Self.size, weight: .medium))
+      SettingsCaption("is made 800 px wide")
+      if let refused { Text(refused).font(.caption).foregroundStyle(ResultInk.notDone) }
+    }
+  }
+
+  /// What the box shows after a key: the sign taken, the one kept where it
+  /// was refused, or nothing while it is emptied.
+  private func type(_ text: String, over mark: String) -> String {
+    let sign = WordMark.typed(text, over: mark)
+    guard !sign.isEmpty else { refused = nil; return "" }
+    refused = WordMark.whyNot(sign)
+    guard refused == nil else { return mark }
+    stored = sign
+    return sign
+  }
+}
+
+/// A box for one sign. SwiftUI's field keeps what was typed while it is being
+/// typed in; this one shows what it is told after every key, with the sign
+/// selected, so the next key takes its place. Left, it shows the sign kept.
+private struct OneSignField: NSViewRepresentable {
+  let sign: String
+  let size: CGFloat
+  let typed: (String) -> String
+  let typing: (Bool) -> Void
+
+  func makeNSView(context: Context) -> NSTextField {
+    let field = NSTextField(string: sign)
+    field.isBordered = false
+    field.drawsBackground = false
+    field.focusRingType = .none
+    field.alignment = .center
+    field.font = .systemFont(ofSize: size, weight: .medium)
+    field.delegate = context.coordinator
+    field.setAccessibilityLabel("Sign that starts a word")
+    return field
+  }
+
+  func updateNSView(_ field: NSTextField, context: Context) {
+    context.coordinator.parent = self
+    if field.currentEditor() == nil, field.stringValue != sign { field.stringValue = sign }
+  }
+
+  func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+  final class Coordinator: NSObject, NSTextFieldDelegate {
+    var parent: OneSignField
+    init(_ parent: OneSignField) { self.parent = parent }
+
+    func controlTextDidBeginEditing(_ note: Notification) { parent.typing(true) }
+
+    func controlTextDidChange(_ note: Notification) {
+      guard let field = note.object as? NSTextField else { return }
+      field.stringValue = parent.typed(field.stringValue)
+      field.currentEditor()?.selectAll(nil)
+    }
+
+    func controlTextDidEndEditing(_ note: Notification) {
+      (note.object as? NSTextField)?.stringValue = parent.sign
+      parent.typing(false)
     }
   }
 }

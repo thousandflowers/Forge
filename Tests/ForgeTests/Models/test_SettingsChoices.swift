@@ -7,21 +7,27 @@ import XCTest
 final class SettingsChoicesTests: XCTestCase {
   // MARK: - Words in names
 
-  func test_theSignsOffered_areTheOnesTheRuleAllows() {
-    let offered = WordMark.offered(including: "_")
-    XCTAssertTrue(offered.contains("_"))
-    XCTAssertTrue(offered.contains("+"))
-    XCTAssertTrue(offered.contains("#"))
-    for refused in Array("./:{}aZ5 ") { XCTAssertFalse(offered.contains(refused), "\(refused)") }
-    XCTAssertTrue(offered.allSatisfy { WordMark.from(String($0)) == $0 })
-    XCTAssertEqual(offered.first, WordMark.usual, "the usual one first")
+  func test_whyASignIsRefused_comesFromTheRuleThatRefusesIt() {
+    XCTAssertNil(WordMark.whyNot("+"))
+    XCTAssertNil(WordMark.whyNot("§"), "one of somebody's own is fine")
+    XCTAssertEqual(WordMark.whyNot("a"), "Letters and numbers can’t start a word.")
+    XCTAssertEqual(WordMark.whyNot("5"), WordMark.whyNot("a"))
+    XCTAssertEqual(WordMark.whyNot(" "), "A space can’t start a word.")
+    XCTAssertEqual(WordMark.whyNot("."), "“.” is part of names and paths.")
+    XCTAssertEqual(WordMark.whyNot("{"), "“{” is part of names and paths.")
+    XCTAssertEqual(WordMark.whyNot("\u{7}"), "That key doesn’t type a sign.")
+    // The message and the rule never disagree.
+    for sign in Array("_+#a5 ./:{}§é") {
+      XCTAssertEqual(WordMark.whyNot(String(sign)) == nil, WordMark.from(String(sign)) != nil, "\(sign)")
+    }
   }
 
-  func test_aSignOfOnesOwn_thatIsAllowed_isOfferedToo() {
-    XCTAssertEqual(WordMark.offered(including: "§").last, "§")
-    XCTAssertEqual(WordMark.offered(including: "§").filter { $0 == "§" }.count, 1)
-    XCTAssertFalse(WordMark.offered(including: "a").contains("a"), "not one the rule refuses")
-    XCTAssertEqual(WordMark.offered(including: "+"), WordMark.offered(including: "_"), "one offered anyway is not added twice")
+  func test_aSecondSignTyped_takesThePlaceOfTheFirst() {
+    XCTAssertEqual(WordMark.typed("_+", over: "_"), "+", "typed after it")
+    XCTAssertEqual(WordMark.typed("+_", over: "_"), "+", "typed before it")
+    XCTAssertEqual(WordMark.typed("+", over: "_"), "+", "typed over it, selected")
+    XCTAssertEqual(WordMark.typed("__", over: "_"), "_", "the same again")
+    XCTAssertEqual(WordMark.typed("", over: "_"), "", "emptied")
   }
 
   // MARK: - Conversions at once
