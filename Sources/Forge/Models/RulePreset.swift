@@ -84,6 +84,16 @@ struct RulePreset: Identifiable, Codable, Hashable, Sendable {
   /// The folder this file was dropped in, for history. For this run only.
   var folderRun: FolderRun?
 
+  /// Who asked for it, for history. For this run only.
+  var origin: HistoryOrigin?
+
+  /// The same preset, as asked for by `origin`.
+  func from(_ origin: HistoryOrigin?) -> RulePreset {
+    var asked = self
+    asked.origin = origin
+    return asked
+  }
+
   init(
     id: UUID = UUID(),
     name: String,

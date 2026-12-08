@@ -163,7 +163,7 @@ struct FolderPlan: Sendable {
   /// A file the words turn out not to suit - the processors refuse it - is
   /// copied as it is, like one that was never asked anything: a folder holds
   /// every kind of file, and none of them is an error for being there.
-  func run(coordinator: ProcessingCoordinator, limit: Int, presetId: UUID? = nil,
+  func run(coordinator: ProcessingCoordinator, limit: Int, presetId: UUID? = nil, origin: HistoryOrigin? = nil,
            shouldContinue: @escaping @Sendable () -> Bool = { true },
            onEvent: @escaping @Sendable (Batch.Event) -> Void = { _ in }) async -> Outcome {
     let run = FolderRun(root: root, presetId: presetId)
@@ -171,6 +171,7 @@ struct FolderPlan: Sendable {
     for (index, item) in items.enumerated() {
       guard case .convert(var preset) = item.action, let file = try? ProcessableFile(url: item.source) else { continue }
       preset.folderRun = run
+      preset.origin = origin
       jobs.append(Batch.Job(file: file, preset: preset, destination: item.folder))
       jobOf[index] = file.id
     }

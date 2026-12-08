@@ -108,7 +108,8 @@ actor ProcessingCoordinator {
           backupURL: result.backupURL,
           isSomethingElse: preset.tools(for: file).contains(where: \.makesSomethingElse) || ProcessingHistory.isSomethingElse(result.outputURL, than: file.fileType) ? true : nil,
           folder: preset.folderRun,
-          words: Self.words(of: file, for: preset)
+          words: Self.words(of: file, for: preset),
+          origin: preset.origin
         )
         // The record is bookkeeping. A conversion whose output is written and
         // whose history could not be saved is a conversion that worked.
@@ -136,7 +137,8 @@ actor ProcessingCoordinator {
           destinationFolder: destinationURL,
           actions: preset.actions,
           presetName: preset.name,
-          folder: preset.folderRun
+          folder: preset.folderRun,
+          origin: preset.origin
         )
         try? await self.persistence.appendHistory(history)
         throw error

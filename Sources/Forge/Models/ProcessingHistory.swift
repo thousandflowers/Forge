@@ -44,6 +44,10 @@ struct ProcessingHistory: Identifiable, Codable, Sendable {
   /// What the file's name said, word by word, and what became of each.
   /// Optional, so history written before this still decodes.
   var words: [WordNote]?
+  /// Who started it. Nil where it was recorded before this was, and where no
+  /// one History shows did: the command line, Shortcuts. Read leniently, so a
+  /// later Forge's answer does not cost the whole History.
+  @Lenient var origin: HistoryOrigin? = nil
 
   var isUndone: Bool { undoneAt != nil }
 
@@ -108,6 +112,13 @@ extension ProcessingHistory {
     let into = formats.isEmpty ? "" : "→ " + formats.joined(separator: " + ")
     let head = [from, into].filter { !$0.isEmpty }.joined(separator: " ")
     return ([head] + others).filter { !$0.isEmpty }.joined(separator: ", ")
+  }
+
+  /// What a chain does, without what came in: `JPEG, 800 px wide`.
+  static func describedChain(_ actions: [Operation]) -> String {
+    let formats = actions.compactMap { if case .convertFormat(let to) = $0 { return OutputFormat(type: to).label } else { return nil } }
+    let into = formats.isEmpty ? [] : [formats.joined(separator: " + ")]
+    return (into + actions.filter { !$0.isFormat }.map(PresetChip.text)).joined(separator: ", ")
   }
 
   /// The preset to keep: a one-off conversion, graduated.

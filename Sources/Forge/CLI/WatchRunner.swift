@@ -107,7 +107,7 @@ actor WatchRunner {
       let plan = try FolderPlan.make(url, preset: preset, presets: others, into: mode == .overwrite ? nil : destination, wordsFrom: root)
       guard plan.toConvert > 0 else { return }
       producedFolders.insert(plan.output.standardizedFileURL.path)
-      let outcome = await plan.run(coordinator: coordinator, limit: settings.maxConcurrentNative)
+      let outcome = await plan.run(coordinator: coordinator, limit: settings.maxConcurrentNative, origin: root.map(HistoryOrigin.folder))
       memory.know(plan.output)
       print(plan.output.path)
       FileHandle.standardError.write(Data((outcome.said + "\n").utf8))
@@ -134,7 +134,7 @@ actor WatchRunner {
     memory.know(file)
     produced.insert(file.standardizedFileURL.path)
     let entry = try await coordinator.processFile(
-      try ProcessableFile(url: file), with: job.preset,
+      try ProcessableFile(url: file), with: job.preset.from(root.map(HistoryOrigin.folder)),
       destinationMode: Automatic.mode(for: settings), destinationURL: file.deletingLastPathComponent()
     ) { _ in }
     for output in entry.outputs {
@@ -191,7 +191,7 @@ actor WatchRunner {
 
     do {
       let entry = try await turns.take(of: settings.maxConcurrentNative) { [coordinator, mode, destination] in
-        try await coordinator.processFile(file, with: preset, destinationMode: mode, destinationURL: destination) { _ in }
+        try await coordinator.processFile(file, with: preset.from(root.map(HistoryOrigin.folder)), destinationMode: mode, destinationURL: destination) { _ in }
       }
       // Every file it wrote, not only the first: a preset that splits, or a
       // PDF with several pages, writes several, and the ones not remembered

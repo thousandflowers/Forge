@@ -518,7 +518,7 @@ final class AppModel: ObservableObject {
       let limit = await self.coordinator.maxConcurrentNative
       let report = await Batch.run(
         files,
-        preset: preset,
+        preset: preset.from(.convert),
         mode: .copyTo,
         destination: folder,
         limit: limit,
@@ -768,7 +768,7 @@ final class AppModel: ObservableObject {
     dragMenu.cut = { [weak self] file in self?.cut(file) }
     dragMenu.join = { [weak self] files, kind in
       guard let self else { throw CancellationError() }
-      let made = try await self.coordinator.join(files, as: kind)
+      let made = try await self.coordinator.join(files, as: kind, origin: .menu)
       self.remember(made)
       Task { await self.refreshHistory() }
       return made
@@ -806,12 +806,13 @@ final class AppModel: ObservableObject {
 
   private static let mostWindows = 8
 
-  /// Beside the original, which stays.
+  /// Beside the original, which stays. From a menu over the file: the one
+  /// that comes up in somebody's hand, or the Finder's, which opens a cut.
   private func convertInHand(_ file: ProcessableFile, with preset: RulePreset) async throws -> [URL] {
     defer { Task { await refreshHistory() } }
     let progress = AskSession.progress
     let entry = try await coordinator.processFile(
-      file, with: preset, destinationMode: .copyTo, destinationURL: file.url.deletingLastPathComponent()
+      file, with: preset.from(.menu), destinationMode: .copyTo, destinationURL: file.url.deletingLastPathComponent()
     ) { progress?($0) }
     entry.outputs.forEach(remember)
     return entry.outputs
@@ -910,7 +911,9 @@ final class AppModel: ObservableObject {
     }
     let before = Self.size(of: url)
     do {
-      let entry = try await turns.take(of: settings.maxConcurrentNative) { [weak self] in try await self?.becomes(url, job) }
+      let entry = try await turns.take(of: settings.maxConcurrentNative) { [weak self] in
+        try await self?.becomes(url, job, origin: .automatic(.renames))
+      }
       await refreshHistory()
       guard let entry, let card = card(for: entry, before: before) else { return }
       results.show(card)
@@ -947,7 +950,7 @@ final class AppModel: ObservableObject {
   }
 
   /// Where it is, as whoever renamed it there expects.
-  private func becomes(_ url: URL, _ job: Retype, puttingBack: (URL) -> Void = { _ in }) async throws -> ProcessingHistory? {
+  private func becomes(_ url: URL, _ job: Retype, origin: HistoryOrigin, puttingBack: (URL) -> Void = { _ in }) async throws -> ProcessingHistory? {
     // Its turn may have been a while coming, and it may be called something else.
     guard FileManager.default.fileExists(atPath: url.path) else { return nil }
     let file = try job.putBack(url)
@@ -956,7 +959,7 @@ final class AppModel: ObservableObject {
     let snapshot = settings
     await coordinator.update(settings: snapshot)
     let entry = try await coordinator.processFile(
-      try ProcessableFile(url: file), with: job.preset,
+      try ProcessableFile(url: file), with: job.preset.from(origin),
       destinationMode: Automatic.mode(for: snapshot), destinationURL: file.deletingLastPathComponent()
     ) { _ in }
     entry.outputs.forEach(remember)
@@ -1011,7 +1014,7 @@ final class AppModel: ObservableObject {
     defer { inHand.remove(path) }
     guard !wroteThis(url), !isSpokenFor(url), let file = try? ProcessableFile(url: url),
           let preset = await Automatic.preset(for: file, in: place, settings: settings) else { return }
-    await convertWhereItIs(file, with: preset)
+    await convertWhereItIs(file, with: preset.from(.automatic(place.errand)))
   }
 
   /// Where it is, with a card that puts it back.
@@ -1166,6 +1169,8 @@ final class AppModel: ObservableObject {
     guard let file = try? ProcessableFile(url: url),
           let preset = Vocabulary.preset(doing: entry, to: file.fileType, presets: presets) else { return }
     remember(url)
+    // ponytail: no origin. A word clicked in the list is none of the four
+    // History has a square for; add one when it is wanted there.
     await convertWhereItIs(file, with: preset)
   }
 
@@ -1347,7 +1352,7 @@ final class AppModel: ObservableObject {
       let plan = try FolderPlan.make(url, preset: preset, presets: presets, into: into, wordsFrom: folder.url)
       guard plan.toConvert > 0 else { return }
       producedFolders.insert(plan.output.standardizedFileURL.path)
-      _ = await convert(plan, presetId: preset?.id, shouldContinue: { true }, onFinished: {})
+      _ = await convert(plan, presetId: preset?.id, origin: .folder(folder.url), shouldContinue: { true }, onFinished: {})
       memories[folder.id]?.know(plan.output)
     } catch {
       await failedOutOfSight(url, error)
@@ -1370,7 +1375,7 @@ final class AppModel: ObservableObject {
   private func retypeNow(_ url: URL, _ job: Retype, in folder: MonitoredFolder) async throws {
     guard let folder = folders.first(where: { $0.id == folder.id }), folder.isActive else { return }
     let memory = memories[folder.id]
-    try await becomes(url, job) { memory?.know($0) }?.outputs.forEach { memory?.know($0) }
+    try await becomes(url, job, origin: .folder(folder.url)) { memory?.know($0) }?.outputs.forEach { memory?.know($0) }
   }
 
   private func convertArrival(_ file: ProcessableFile, with preset: RulePreset, in folder: MonitoredFolder) async throws -> [URL] {
@@ -1382,7 +1387,7 @@ final class AppModel: ObservableObject {
     let isForNames = folder.ruleId == Self.noPreset
     let entry = try await coordinator.processFile(
       file,
-      with: preset,
+      with: preset.from(.folder(folder.url)),
       destinationMode: isForNames ? Automatic.mode(for: snapshot) : folder.destinationMode,
       destinationURL: isForNames ? file.url.deletingLastPathComponent() : folder.destinationURL
     ) { [progress = AskSession.progress] in progress?($0) }
@@ -1484,10 +1489,12 @@ final class AppModel: ObservableObject {
 
   /// A folder converted whole, its outputs kept out of the watched folders'
   /// way and its files in History.
-  func convert(_ plan: FolderPlan, presetId: UUID?, shouldContinue: @escaping @Sendable () -> Bool,
+  func convert(_ plan: FolderPlan, presetId: UUID?, origin: HistoryOrigin, shouldContinue: @escaping @Sendable () -> Bool,
                onFinished: @escaping @Sendable () -> Void) async -> FolderPlan.Outcome {
     let made = OSAllocatedUnfairLock(initialState: [URL]())
-    let outcome = await plan.run(coordinator: coordinator, limit: settings.maxConcurrentNative, presetId: presetId, shouldContinue: shouldContinue) { event in
+    let outcome = await plan.run(
+      coordinator: coordinator, limit: settings.maxConcurrentNative, presetId: presetId, origin: origin, shouldContinue: shouldContinue
+    ) { event in
       guard case .finished(_, _, _, let outputs, _) = event else { return }
       made.withLock { $0 += outputs }
       onFinished()

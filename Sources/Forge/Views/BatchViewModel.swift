@@ -328,7 +328,7 @@ final class BatchViewModel: ObservableObject {
       begun.formUnion(next.map(\.id))
       _ = await Batch.run(
         next,
-        preset: preset,
+        preset: preset.from(.convert),
         mode: mode,
         destination: destination,
         limit: limit,

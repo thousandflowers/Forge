@@ -148,7 +148,7 @@ struct FolderSheet: View {
     isRunning = true
     let stopping = stopping
     Task {
-      outcome = await model.convert(plan, presetId: dropped.preset?.id, shouldContinue: { !stopping.withLock { $0 } }) {
+      outcome = await model.convert(plan, presetId: dropped.preset?.id, origin: .convert, shouldContinue: { !stopping.withLock { $0 } }) {
         Task { @MainActor in finished += 1 }
       }
       isRunning = false
