@@ -1,0 +1,449 @@
+import AppKit
+import SwiftUI
+
+/// Whether a tile is being looked at. Its drawings move only then: at rest
+/// they are still.
+private struct TileIsLiveKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+  var tileIsLive: Bool {
+    get { self[TileIsLiveKey.self] }
+    set { self[TileIsLiveKey.self] = newValue }
+  }
+}
+
+/// One thing in its own box: icon, title, a grey line, its switch where it
+/// has one, and the control it needs.
+struct Tile<Content: View>: View {
+  let symbol: String
+  let title: String
+  var line: String? = nil
+  var isOn: Binding<Bool>? = nil
+  @ViewBuilder let content: Content
+  @State private var isHovered = false
+
+  static var radius: CGFloat { 14 }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      HStack(alignment: .top, spacing: 9) {
+        Image(systemName: symbol)
+          .font(.system(size: 12, weight: .semibold))
+          .foregroundStyle(.white)
+          .frame(width: 26, height: 26)
+          .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.gray.opacity(0.6)))
+          .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(title).font(.body.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+          if let line { SettingsCaption(line) }
+        }
+        Spacer(minLength: 4)
+        if let isOn {
+          Toggle(title, isOn: isOn).toggleStyle(.switch).labelsHidden().controlSize(.small)
+        }
+      }
+      content
+    }
+    .padding(12)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    .background(RoundedRectangle(cornerRadius: Self.radius, style: .continuous).fill(Color.primary.opacity(0.05)))
+    .overlay(RoundedRectangle(cornerRadius: Self.radius, style: .continuous).strokeBorder(Color.primary.opacity(0.08)))
+    .onHover { isHovered = $0 }
+    .environment(\.tileIsLive, isHovered)
+  }
+}
+
+extension Tile where Content == EmptyView {
+  init(symbol: String, title: String, line: String? = nil, isOn: Binding<Bool>? = nil) {
+    self.init(symbol: symbol, title: title, line: line, isOn: isOn) { EmptyView() }
+  }
+}
+
+/// Two tiles side by side, as wide and as tall as each other.
+struct TilePair<Left: View, Right: View>: View {
+  let left: Left
+  let right: Right
+
+  init(_ left: Left, _ right: Right) {
+    self.left = left
+    self.right = right
+  }
+
+  var body: some View {
+    HStack(alignment: .top, spacing: 12) { left; right }
+      .fixedSize(horizontal: false, vertical: true)
+  }
+}
+
+/// A small grey line.
+struct SettingsCaption: View {
+  let text: String
+  init(_ text: String) { self.text = text }
+
+  var body: some View {
+    Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+  }
+}
+
+/// A control with its name above it.
+struct Labeled<Control: View>: View {
+  let title: String
+  @ViewBuilder let control: Control
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      SettingsCaption(title)
+      control
+    }
+  }
+}
+
+/// Moves while its tile is looked at, unless motion is reduced: a phase from
+/// 0 to 1 every `period` seconds, and 0 at rest.
+struct LivePhase<Content: View>: View {
+  var period: Double = 1.6
+  @ViewBuilder let content: (Double) -> Content
+  @Environment(\.tileIsLive) private var isLive
+  @Environment(\.accessibilityReduceMotion) private var isStill
+
+  var body: some View {
+    TimelineView(.animation(paused: !isLive || isStill)) { time in
+      let phase = isLive && !isStill ? time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period) / period : 0
+      content(phase)
+    }
+  }
+}
+
+// MARK: - Drawings
+
+/// A bit of desktop to draw on.
+private let desk = LinearGradient(
+  colors: [Color(red: 0.45, green: 0.55, blue: 0.78), Color(red: 0.58, green: 0.46, blue: 0.72)],
+  startPoint: .top, endPoint: .bottom
+)
+
+/// A picture, as drawings show one.
+private let picture = LinearGradient(
+  colors: [Color(red: 1, green: 0.6, blue: 0.3), Color(red: 0.6, green: 0.35, blue: 0.85)],
+  startPoint: .bottomLeading, endPoint: .topTrailing
+)
+
+/// The top of a screen with the notch in it.
+private struct NotchEdge: View {
+  var symbol: String?
+
+  var body: some View {
+    ZStack(alignment: .top) {
+      Rectangle().fill(Color(white: 0.85)).frame(height: 12)
+      UnevenRoundedRectangle(bottomLeadingRadius: 6, bottomTrailingRadius: 6).fill(.black).frame(width: 66, height: 14)
+        .overlay { if let symbol { Image(systemName: symbol).font(.system(size: 7)).foregroundStyle(.white) } }
+    }
+  }
+}
+
+/// Where progress and the result show, drawn as they are set. Looked at, the
+/// work goes by and the result comes.
+struct FeedbackPreview: View {
+  let workSign: AppSettings.WorkSign
+  let result: AppSettings.ResultStyle
+  let hasNotch: Bool
+
+  var body: some View {
+    LivePhase(period: 2.4) { phase in
+      let isDone = phase == 0 || phase > 0.55
+      ZStack(alignment: .top) {
+        desk
+        if workSign.showsNotch(hasNotch: hasNotch) {
+          NotchEdge(symbol: isDone ? "checkmark" : "hammer.fill")
+        } else {
+          Rectangle().fill(Color(white: 0.85)).frame(height: 12)
+            .overlay(alignment: .trailing) {
+              if workSign.showsHammer(hasNotch: hasNotch) {
+                Image(systemName: "hammer.fill").font(.system(size: 7)).foregroundStyle(.black.opacity(0.7))
+                  .rotationEffect(.degrees(isDone ? 0 : -25)).padding(.trailing, 40)
+              }
+            }
+        }
+        if isDone, let chip = chip { chip }
+      }
+      .frame(width: 230, height: 92)
+      .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+    .accessibilityHidden(true)
+  }
+
+  /// The result, where it shows; nothing where all went well and only what
+  /// was not done is shown.
+  private var chip: AnyView? {
+    let line = HStack(spacing: 5) {
+      Image(systemName: result == .whenNotDone ? "xmark" : "checkmark").font(.system(size: 7, weight: .heavy))
+      Text(WordMark.word(result == .whenNotDone ? "gray" : "800px")).font(.system(size: 8.5, weight: .semibold))
+      Text(result == .whenNotDone ? "not for a JPEG…" : "photo.jpg").font(.system(size: 8.5)).foregroundStyle(Color(white: 0.85))
+    }
+    .foregroundStyle(result == .whenNotDone ? ResultInk.notDone : ResultInk.done)
+    .padding(.horizontal, 7).frame(height: 18)
+    .background(RoundedRectangle(cornerRadius: 5).fill(Color(white: 0.16)))
+    switch result {
+    case .notch: return AnyView(line.padding(.top, 15))
+    case .nearFile:
+      return AnyView(VStack(spacing: 3) {
+        Image(systemName: "doc.fill").font(.system(size: 18)).foregroundStyle(.white)
+        line
+      }.padding(.top, 30))
+    case .corner, .whenNotDone:
+      return AnyView(line.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(8))
+    }
+  }
+}
+
+/// What resizing to a size does, drawn: the dashed box is the size asked for.
+struct FitDrawing: View {
+  let mode: ResizeFitMode
+
+  var body: some View {
+    ZStack {
+      shape
+      RoundedRectangle(cornerRadius: 2)
+        .strokeBorder(Color.primary.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+        .frame(width: 40, height: 30)
+    }
+    .frame(width: 60, height: 44)
+  }
+
+  @ViewBuilder private var shape: some View {
+    switch mode {
+    case .proportional: RoundedRectangle(cornerRadius: 2).fill(picture).frame(width: 40, height: 22)
+    case .cropCenter: RoundedRectangle(cornerRadius: 2).fill(picture).frame(width: 54, height: 30).frame(width: 40, height: 30).clipped()
+    case .stretch:
+      RoundedRectangle(cornerRadius: 2).fill(picture).frame(width: 40, height: 30)
+        .overlay(Image(systemName: "arrow.up.and.down").font(.system(size: 9, weight: .bold)).foregroundStyle(.white))
+    case .pad:
+      RoundedRectangle(cornerRadius: 2).fill(Color(white: 0.9)).frame(width: 40, height: 30)
+        .overlay(RoundedRectangle(cornerRadius: 2).fill(picture).frame(width: 40, height: 22))
+    }
+  }
+}
+
+/// A file dropped on the notch. Looked at, it rises into it.
+struct NotchDrawing: View {
+  var body: some View {
+    LivePhase { phase in
+      ZStack(alignment: .top) {
+        desk
+        NotchEdge()
+        VStack(spacing: 2) {
+          Image(systemName: "arrow.up").font(.system(size: 9, weight: .bold))
+          Image(systemName: "doc.fill").font(.system(size: 16))
+        }
+        .foregroundStyle(.white)
+        .padding(.top, 20 - 8 * sin(phase * .pi))
+      }
+      .frame(width: 150, height: 64)
+      .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+    }
+    .accessibilityHidden(true)
+  }
+}
+
+/// A file, the keys, the menu. Looked at, each lights in turn.
+struct DragDrawing: View {
+  let keys: String
+
+  var body: some View {
+    LivePhase(period: 2.1) { phase in
+      let lit = phase == 0 ? -1 : Int(phase * 3)
+      HStack(spacing: 10) {
+        Image(systemName: "doc.fill").font(.system(size: 20)).opacity(lit == 0 ? 1 : 0.7)
+        Image(systemName: "arrow.right").font(.caption).foregroundStyle(.secondary)
+        Text(keys).font(.system(size: 13, weight: .semibold)).padding(.horizontal, 7).frame(minWidth: 28, minHeight: 24)
+          .background(RoundedRectangle(cornerRadius: 5).fill(lit == 1 ? Color.accentColor : Color.primary.opacity(0.15)))
+        Image(systemName: "arrow.right").font(.caption).foregroundStyle(.secondary)
+        Image(systemName: "list.bullet.rectangle").font(.system(size: 20)).opacity(lit == 2 ? 1 : 0.7)
+      }
+    }
+    .accessibilityHidden(true)
+  }
+}
+
+/// Light, dark, or as the Mac is, as three swatches.
+struct AppearanceSwatches: View {
+  @Binding var appearance: Appearance
+
+  var body: some View {
+    HStack(spacing: 12) {
+      ForEach(Appearance.allCases, id: \.self) { choice in
+        Button { appearance = choice } label: {
+          VStack(spacing: 4) {
+            RoundedRectangle(cornerRadius: 6).fill(Self.fill(choice)).frame(width: 56, height: 38)
+              .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(
+                choice == appearance ? Color.accentColor : Color.primary.opacity(0.15), lineWidth: choice == appearance ? 2 : 1
+              ))
+            Text(choice.title).font(.caption).foregroundStyle(choice == appearance ? .primary : .secondary)
+          }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(choice.title))
+        .accessibilityAddTraits(choice == appearance ? .isSelected : [])
+      }
+    }
+  }
+
+  private static func fill(_ choice: Appearance) -> LinearGradient {
+    switch choice {
+    case .light: return LinearGradient(colors: [Color(white: 0.96), Color(white: 0.88)], startPoint: .top, endPoint: .bottom)
+    case .dark: return LinearGradient(colors: [Color(white: 0.24), Color(white: 0.14)], startPoint: .top, endPoint: .bottom)
+    case .system:
+      return LinearGradient(stops: [.init(color: Color(white: 0.93), location: 0.5), .init(color: Color(white: 0.18), location: 0.5)],
+                            startPoint: .leading, endPoint: .trailing)
+    }
+  }
+}
+
+/// A row of choices, each a small square, the chosen one marked.
+struct SquareChoice<Value: Hashable>: View {
+  let values: [Value]
+  @Binding var chosen: Value
+  let label: (Value) -> String
+  var spoken: (Value) -> String = { "\($0)" }
+
+  var body: some View {
+    FlowLayout(spacing: 2) {
+      ForEach(values, id: \.self) { value in
+        Button { chosen = value } label: {
+          Text(label(value)).font(.system(size: 12, weight: .semibold, design: .monospaced))
+            .frame(width: 19, height: 22)
+            .background(RoundedRectangle(cornerRadius: 5).fill(value == chosen ? Color.accentColor : Color.primary.opacity(0.07)))
+            .foregroundStyle(value == chosen ? Color.white : Color.primary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(spoken(value)))
+        .accessibilityAddTraits(value == chosen ? .isSelected : [])
+      }
+    }
+  }
+}
+
+/// Click it, hold the keys, let go: they are kept. Esc leaves them as they
+/// were, and with no key held nothing changes.
+struct KeyRecorder: View {
+  @Binding var keys: HoldKeys
+  @State private var recording: KeyRecording?
+  @State private var monitor: Any?
+
+  private static let escape: UInt16 = 53
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Button(action: start) {
+        HStack(spacing: 6) {
+          if let recording {
+            Circle().fill(Color.red).frame(width: 7, height: 7)
+            Text(recording.held.isEmpty ? "Hold the keys…" : Self.names(recording.held)).foregroundStyle(.secondary)
+          } else {
+            Text(keys.symbols).fontWeight(.semibold)
+            Text(Self.names(keys))
+          }
+          Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .frame(width: 190, height: 26, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.08)))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(
+          recording == nil ? Color.primary.opacity(0.15) : Color.accentColor, lineWidth: recording == nil ? 1 : 1.5
+        ))
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel(Text("Keys to hold: \(Self.names(keys))"))
+      .accessibilityHint(Text("Click, then hold the keys you want"))
+      SettingsCaption(recording == nil ? "At least one key." : "Let go to keep them. Esc leaves them as they were.")
+    }
+    .onDisappear(perform: stop)
+  }
+
+  static func names(_ keys: HoldKeys) -> String {
+    HoldKeys.all.filter { keys.contains($0.keys) }.map(\.name).joined(separator: " ")
+  }
+
+  private func start() {
+    guard monitor == nil else { return }
+    recording = KeyRecording()
+    monitor = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown]) { event in
+      // While it listens, what is typed is not typed anywhere.
+      if event.type == .keyDown {
+        if event.keyCode == Self.escape { stop() }
+        return nil
+      }
+      if let kept = recording?.reading(HoldKeys(event.modifierFlags)) {
+        keys = kept
+        stop()
+      }
+      return event
+    }
+  }
+
+  private func stop() {
+    if let monitor { NSEvent.removeMonitor(monitor) }
+    monitor = nil
+    recording = nil
+  }
+}
+
+/// Apps the menu keeps out of, with their icons, and + and − under them.
+struct AppList: View {
+  @Binding var identifiers: [String]
+  @State private var chosen: String?
+
+  var body: some View {
+    VStack(spacing: 0) {
+      if identifiers.isEmpty {
+        Text("None").foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(10)
+      }
+      ForEach(identifiers, id: \.self) { identifier in
+        HStack(spacing: 8) {
+          Image(nsImage: Self.icon(of: identifier)).resizable().frame(width: 20, height: 20)
+          Text(Self.name(of: identifier)).lineLimit(1)
+          Spacer()
+        }
+        .padding(.horizontal, 10).padding(.vertical, 5)
+        .background(chosen == identifier ? Color.accentColor.opacity(0.3) : Color.clear)
+        .contentShape(Rectangle())
+        .onTapGesture { chosen = identifier }
+        .accessibilityAddTraits(chosen == identifier ? .isSelected : [])
+      }
+      Divider()
+      HStack(spacing: 0) {
+        IconButton("plus", help: "Add an app…", action: add)
+        IconButton("minus", help: chosen.map { "Remove \(Self.name(of: $0))" } ?? "Remove") {
+          identifiers = identifiers.filter { $0 != chosen }
+          chosen = nil
+        }
+        .disabled(chosen == nil)
+        Spacer()
+      }
+      .padding(.horizontal, 4)
+    }
+    .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.06)))
+    .clipShape(RoundedRectangle(cornerRadius: 8))
+  }
+
+  static func name(of identifier: String) -> String {
+    NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier)?.deletingPathExtension().lastPathComponent ?? identifier
+  }
+
+  private static func icon(of identifier: String) -> NSImage {
+    NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier).map { NSWorkspace.shared.icon(forFile: $0.path) }
+      ?? NSWorkspace.shared.icon(for: .application)
+  }
+
+  private func add() {
+    let panel = NSOpenPanel()
+    panel.directoryURL = URL(fileURLWithPath: "/Applications")
+    panel.allowedContentTypes = [.application]
+    panel.allowsMultipleSelection = true
+    panel.prompt = "Add"
+    guard panel.runModal() == .OK else { return }
+    let added = panel.urls.compactMap { Bundle(url: $0)?.bundleIdentifier }.filter { !identifiers.contains($0) }
+    identifiers = identifiers + added
+  }
+}

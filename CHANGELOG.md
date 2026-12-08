@@ -144,6 +144,22 @@ the commits; this is what somebody using it would notice.
   there, in place of the sheet with five questions. Every folder set up
   before reads the same: one renamed or put in a named subfolder is a fourth
   When of its own.
+- **Settings, one thing to a box.** Five tabs, each a few tiles with an
+  icon, a title, a grey line and the switch or control it needs. General
+  draws where progress and the result show as they are set; Conversions
+  draws the four ways a picture fits a size, and quality is a slider from
+  Smaller file to Better picture. Show in the Dock reads the way it works.
+- **Names, a tab of its own.** The sign words start with is chosen from a
+  row of the ones that work, with `photo_800px.jpg` written large above it;
+  how new files are named; and the switch for converting when an extension
+  is changed by hand, with the folders where it works.
+- **Keys to hold, recorded.** Click it, hold the keys, let go: they are
+  kept. Esc leaves them as they were. Not in these apps shows each app with
+  its icon, with + and − under them.
+- **Author and location, in plain words.** Keep them, Remove the location,
+  Remove them: in Settings, in presets, on their cards and in `forge`.
+- **Drawings move only when looked at.** In Settings and in the lesson,
+  they are still until the pointer is over them.
 - **The window, redrawn.** Every screen is built from the same pieces, with
   the same corners, spacing and type: Folders, History, Presets, the Store,
   Tools and Settings. The window opens at 1100 × 720, wide enough for every

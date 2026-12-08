@@ -1,0 +1,276 @@
+import AppKit
+import SwiftUI
+
+/// The app, and what is seen while it works.
+struct GeneralTab: View {
+  @EnvironmentObject private var model: AppModel
+  @State private var opensAtLogin = LoginItem.isOn
+
+  var body: some View {
+    let hasNotch = NotchZone.cutout() != nil
+    let shown = model.settings.workSign.shown(hasNotch: hasNotch)
+    Tile(symbol: "eye", title: "What you see", line: "While Forge works, and after.") {
+      HStack(alignment: .center, spacing: 16) {
+        FeedbackPreview(workSign: shown, result: model.settings.resultStyle, hasNotch: hasNotch)
+        VStack(alignment: .leading, spacing: 10) {
+          Labeled(title: "Progress") {
+            HStack(spacing: 10) {
+              Picker("Progress", selection: Binding(get: { shown }, set: { model.settings.workSign = $0 })) {
+                ForEach(AppSettings.WorkSign.choices(hasNotch: hasNotch), id: \.self) { Text($0.title).tag($0) }
+              }
+              .labelsHidden().fixedSize().help(shown.caption)
+              Button("Try it") { model.signs.rehearse() }
+                .buttonStyle(.link)
+                .disabled(model.settings.workSign == .nowhere)
+            }
+          }
+          Labeled(title: "Result") {
+            Picker("Result", selection: $model.settings.resultStyle) {
+              ForEach(AppSettings.ResultStyle.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .labelsHidden().fixedSize().help(model.settings.resultStyle.caption)
+          }
+        }
+      }
+    }
+    .fixedSize(horizontal: false, vertical: true)
+    TilePair(
+      Tile(symbol: "power", title: "Open at login", line: LoginItem.isWaiting ? "Allow Forge in System Settings › General › Login Items." : nil,
+           isOn: Binding(get: { opensAtLogin }, set: { on in
+             do { try LoginItem.set(on) } catch { model.report(error, doing: "changing what opens at login") }
+             opensAtLogin = LoginItem.isOn
+           })),
+      Tile(symbol: "dock.rectangle", title: "Show in the Dock", line: "Off: Forge stays in the menu bar.", isOn: $model.settings.showsInDock)
+    )
+    TilePair(
+      Tile(symbol: "circle.lefthalf.filled", title: "Appearance") { AppearanceSwatches(appearance: $model.settings.appearance) },
+      Tile(symbol: "bell", title: "When a batch finishes") {
+        VStack(spacing: 8) {
+          HStack {
+            Text("Notify me")
+            Spacer()
+            Toggle("Notify me", isOn: $model.settings.notifyWhenFinished).toggleStyle(.switch).labelsHidden().controlSize(.small)
+          }
+          HStack {
+            Text("Then")
+            Spacer()
+            Picker("Then", selection: $model.settings.whenFinished) {
+              ForEach(AppSettings.WhenFinished.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .labelsHidden().fixedSize()
+          }
+        }
+      }
+    )
+    Text("Forge \(Bundle.main.shortVersion)").font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+  }
+}
+
+/// How files come out.
+struct ConversionsTab: View {
+  @EnvironmentObject private var model: AppModel
+
+  var body: some View {
+    Tile(symbol: "arrow.up.left.and.arrow.down.right", title: "Resizing to a size", line: "When a picture must fit a size. Presets can change it.") {
+      HStack(spacing: 14) {
+        ForEach(ResizeFitMode.allCases, id: \.self) { mode in
+          let isOn = model.settings.defaultFitMode == mode
+          Button { model.settings.defaultFitMode = mode } label: {
+            VStack(spacing: 5) {
+              FitDrawing(mode: mode)
+                .background(RoundedRectangle(cornerRadius: 7).fill(isOn ? Color.accentColor.opacity(0.25) : Color.primary.opacity(0.04)))
+                .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(isOn ? Color.accentColor : Color.clear, lineWidth: 1.5))
+              Text(mode.title).font(.caption).foregroundStyle(isOn ? .primary : .secondary)
+            }
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel(Text(mode.title))
+          .accessibilityAddTraits(isOn ? .isSelected : [])
+        }
+      }
+    }
+    .fixedSize(horizontal: false, vertical: true)
+    TilePair(
+      Tile(symbol: "dial.medium", title: "Quality", line: "When a preset doesn’t say.") {
+        VStack(alignment: .leading, spacing: 2) {
+          Slider(value: Binding(get: { Double(model.settings.defaultQuality) }, set: { model.settings.defaultQuality = Int($0.rounded()) }),
+                 in: 1...100)
+            .controlSize(.small)
+            .accessibilityValue(Text("\(model.settings.defaultQuality)"))
+            .help("\(model.settings.defaultQuality)")
+          HStack { SettingsCaption("Smaller file"); Spacer(); SettingsCaption("Better picture") }
+        }
+      },
+      Tile(symbol: "person.crop.square", title: "Author and location") {
+        Picker("Author and location", selection: $model.settings.privacy) {
+          ForEach(PrivacyPolicy.allCases, id: \.self) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.radioGroup).labelsHidden()
+        .help(model.settings.privacy.summary)
+      }
+    )
+    TilePair(
+      Tile(symbol: "speedometer", title: "Conversions at once", line: "More is faster and warms the Mac.") {
+        Picker("Conversions at once", selection: $model.settings.maxConcurrentNative) {
+          ForEach(AppSettings.atOnceChoices(current: model.settings.maxConcurrentNative), id: \.self) { Text("\($0)").tag($0) }
+        }
+        .pickerStyle(.segmented).labelsHidden().fixedSize()
+      },
+      Tile(symbol: "clock.arrow.circlepath", title: "Back up what is replaced", line: "The original goes to Backups first.",
+           isOn: $model.settings.createBackupBeforeOverwrite) {
+        Button("Show backups") {
+          let backups = PersistenceManager.shared.backupsDirectory
+          try? FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
+          NSWorkspace.shared.activateFileViewerSelecting([backups])
+        }
+        .buttonStyle(.link)
+      }
+    )
+    Tile(symbol: "waveform", title: "Language in recordings", line: "For what is said in videos and audio.") {
+      Picker("Language in recordings", selection: $model.settings.spokenLanguage) {
+        Text("The Mac’s language").tag("")
+        ForEach(Transcription.languages, id: \.tag) { Text($0.name).tag($0.tag) }
+      }
+      .labelsHidden().fixedSize()
+    }
+    .fixedSize(horizontal: false, vertical: true)
+  }
+}
+
+/// Everything about names: the sign words begin with, how new files are
+/// named, and an extension changed by hand.
+struct NamesTab: View {
+  @EnvironmentObject private var model: AppModel
+
+  var body: some View {
+    let mark = WordMark.from(model.settings.wordMark) ?? WordMark.usual
+    Tile(symbol: "textformat", title: "Words in names", line: "The sign that starts a word Forge reads.") {
+      VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 2) {
+          (Text("photo") + Text("\(String(mark))800px").foregroundColor(ResultInk.done).fontWeight(.bold) + Text(".jpg").foregroundColor(.secondary))
+            .font(.system(size: 26, weight: .medium))
+          SettingsCaption("is made 800 px wide")
+        }
+        Labeled(title: "Sign") {
+          SquareChoice(
+            values: WordMark.offered(including: mark),
+            chosen: Binding(get: { mark }, set: { model.settings.wordMark = String($0) }),
+            label: { String($0) },
+            spoken: { "Sign \($0)" }
+          )
+        }
+      }
+    }
+    .fixedSize(horizontal: false, vertical: true)
+    TilePair(
+      Tile(symbol: "character.cursor.ibeam", title: "New files are named") {
+        TemplateField(title: "New files are named", template: $model.settings.nameTemplate)
+      },
+      Tile(symbol: "arrow.left.arrow.right", title: "Convert when I change the extension", isOn: $model.settings.convertsRenames) {
+        VStack(alignment: .leading, spacing: 6) {
+          Text("photo.pdf → photo.jpg").font(.callout.monospaced())
+          SettingsCaption(model.settings.createBackupBeforeOverwrite ? "The original is kept in Backups." : "The original stays beside it.")
+          SettingsCaption("Works in")
+          FlowLayout(spacing: 5) {
+            ForEach(HandRenames.places, id: \.self) { place in
+              Text(place.lastPathComponent).font(.caption).padding(.horizontal, 7).frame(height: 19)
+                .background(Capsule().fill(Color.primary.opacity(0.08)))
+            }
+          }
+        }
+      }
+    )
+  }
+}
+
+/// The menu over a file being dragged.
+struct DraggingTab: View {
+  @EnvironmentObject private var model: AppModel
+
+  var body: some View {
+    let isOn = model.settings.dragMenu
+    Tile(symbol: "hand.draw", title: "Menu over the file",
+         line: "Drag a file anywhere, hold the keys, drop it on what it should become. The result goes next to the original.",
+         isOn: $model.settings.dragMenu) {
+      DragDrawing(keys: model.settings.dragMenuKeys.symbols).padding(.leading, 35).opacity(isOn ? 1 : 0.5)
+    }
+    .fixedSize(horizontal: false, vertical: true)
+    TilePair(
+      Tile(symbol: "keyboard", title: "Keys to hold", line: "Click, then hold the keys you want.") {
+        KeyRecorder(keys: $model.settings.dragMenuKeys)
+      }
+      .disabled(!isOn),
+      Tile(symbol: "list.number", title: "Presets in the menu",
+           line: model.settings.menuPresets.isEmpty ? "The ones you use on files like this come first." : "In the order you chose them.") {
+        MenuPresets(chosen: $model.settings.menuPresets, presets: model.usablePresets)
+      }
+      .disabled(!isOn)
+    )
+    // A Mac without one has nothing to turn on.
+    if NotchZone.cutout() != nil || model.settings.notchZone {
+      TilePair(
+        Tile(symbol: "rectangle.topthird.inset.filled", title: "Drop on the notch", line: "The notch takes files too.",
+             isOn: $model.settings.notchZone) { NotchDrawing() },
+        ignored
+      )
+    } else {
+      ignored.fixedSize(horizontal: false, vertical: true)
+    }
+  }
+
+  private var ignored: some View {
+    Tile(symbol: "nosign", title: "Not in these apps", line: "There, dragging works as usual.") {
+      AppList(identifiers: $model.settings.dragMenuIgnored)
+    }
+    .disabled(!model.settings.dragMenu)
+  }
+}
+
+/// What Forge does by itself.
+struct AutomaticTab: View {
+  @EnvironmentObject private var model: AppModel
+
+  var body: some View {
+    Text("Without being asked").font(.callout.weight(.semibold))
+    HStack(alignment: .top, spacing: 12) {
+      automatic("doc.on.clipboard", "Copied pictures", "Pasted smaller.", $model.settings.lighterClipboard)
+      automatic("record.circle", "Screen recordings", "Smaller as soon as they’re saved.", $model.settings.lighterRecordings)
+      automatic("arrow.down.circle", "HEIC, WebP, AVIF downloads", "Become JPEG, so every app opens them.", $model.settings.friendlyDownloads)
+    }
+    .fixedSize(horizontal: false, vertical: true)
+    SettingsCaption((model.settings.createBackupBeforeOverwrite
+      ? "Originals are kept in Backups."
+      : "Backups are off, so nothing is replaced: the smaller copy is put beside it.")
+      + " You see what happened as set in General › What you see.")
+  }
+
+  /// Three side by side are narrow: the switch goes under the words.
+  private func automatic(_ symbol: String, _ title: String, _ line: String, _ isOn: Binding<Bool>) -> some View {
+    Tile(symbol: symbol, title: title, line: line) {
+      Toggle(title, isOn: isOn).toggleStyle(.switch).labelsHidden().controlSize(.small)
+    }
+  }
+}
+
+/// Which presets the menu offers: what is used, or what is chosen.
+private struct MenuPresets: View {
+  @Binding var chosen: [UUID]
+  let presets: [RulePreset]
+
+  var body: some View {
+    Menu(chosen.isEmpty ? "What I use most" : Self.count(chosen.filter { id in presets.contains { $0.id == id } }.count)) {
+      Button("What I use most") { chosen = [] }
+      Divider()
+      ForEach(presets) { preset in
+        Toggle(preset.name, isOn: Binding(
+          get: { chosen.contains(preset.id) },
+          set: { chosen = $0 ? chosen + [preset.id] : chosen.filter { $0 != preset.id } }
+        ))
+      }
+    }
+    .fixedSize()
+  }
+
+  /// Only the chosen ones that are still on offer are counted.
+  static func count(_ n: Int) -> String { n == 1 ? "1 chosen preset" : "\(n) chosen presets" }
+}
