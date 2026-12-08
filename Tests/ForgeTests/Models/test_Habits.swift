@@ -351,3 +351,26 @@ final class PresetCategoryKeepsTests: XCTestCase {
     XCTAssertNil(PresetCategory.image.keeps([]))
   }
 }
+
+/// Opened and saved untouched, a preset takes what it took: a ready one's
+/// formats are its own, in its order, whatever its kind would keep.
+@MainActor
+final class EditorKeepsInputFormatsTests: XCTestCase {
+  func test_aReadyPreset_savedUntouched_takesTheSameFormats_andIsNotChanged() throws {
+    let limited = ReadyTools.entries.map(\.preset).filter { $0.inputFormats != nil }
+    XCTAssertTrue(limited.contains { $0.inputFormats == ["json", "xml", "css", "js", "svg"] }, "Tidy is among them")
+    for preset in limited {
+      let editor = PresetEditorView(preset: preset, onSave: { _ in }, onClose: {})
+      XCTAssertEqual(editor.draft().inputFormats, preset.inputFormats, preset.name)
+      XCTAssertFalse(editor.isDirty, "\(preset.name): nothing was changed")
+    }
+  }
+
+  func test_anotherKind_keepsOnlyItsOwnFormats() {
+    var habit = RulePreset(name: "PNGs", description: "", category: .image, actions: [.convertFormat(to: .jpeg)])
+    habit.inputFormats = ["png"]
+    XCTAssertEqual(PresetEditorView.inputFormats(["png"], category: .image, existing: habit), ["png"])
+    XCTAssertNil(PresetEditorView.inputFormats(["png"], category: .video, existing: habit), "made Video, the PNG it took is gone")
+    XCTAssertEqual(PresetEditorView.inputFormats(["png", "mp4"], category: .image, existing: nil), ["png"], "a new one, by its kind")
+  }
+}

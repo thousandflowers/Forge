@@ -392,11 +392,19 @@ struct PresetEditorView: View {
     preset.parameters = state.parameters.filter { !$0.key.trimmingCharacters(in: .whitespaces).isEmpty }
     let template = state.nameTemplate.trimmingCharacters(in: .whitespaces)
     preset.nameTemplate = state.showsTemplate && !template.isEmpty ? template : nil
-    preset.inputFormats = category.keeps(state.inputFormats)
+    preset.inputFormats = Self.inputFormats(state.inputFormats, category: category, existing: existing)
     let word = state.nameTrigger.trimmingCharacters(in: .whitespaces).lowercased()
     preset.nameTrigger = word.isEmpty ? nil : word
     preset.gate = state.gate
     return preset
+  }
+
+  /// The formats it takes. Its kind and its formats as they were: exactly as
+  /// they were, a ready preset's own included, in their order. A new preset,
+  /// another kind or other formats: those of its kind among the ones chosen.
+  static func inputFormats(_ chosen: Set<String>, category: PresetCategory, existing: RulePreset?) -> [String]? {
+    if let existing, existing.category == category, Set(existing.inputFormats ?? []) == chosen { return existing.inputFormats }
+    return category.keeps(chosen)
   }
 
   /// Runs `save` at once, or after a yes when it would leave blocks out.
