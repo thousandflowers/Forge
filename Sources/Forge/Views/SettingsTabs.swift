@@ -43,7 +43,19 @@ struct GeneralTab: View {
       Tile(symbol: "dock.rectangle", title: "Show in the Dock", line: "Off: Forge stays in the menu bar.", isOn: $model.settings.showsInDock)
     )
     TilePair(
-      Tile(symbol: "circle.lefthalf.filled", title: "Appearance") { AppearanceSwatches(appearance: $model.settings.appearance) },
+      Tile(symbol: "circle.lefthalf.filled", title: "Appearance") {
+        VStack(alignment: .leading, spacing: 10) {
+          AppearanceSwatches(appearance: $model.settings.appearance)
+          HStack {
+            Text("Pictures in History")
+            Spacer()
+            Picker("Pictures in History", selection: $model.settings.historyPictures) {
+              ForEach(HistoryPictures.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .labelsHidden().fixedSize()
+          }
+        }
+      },
       Tile(symbol: "bell", title: "When a batch finishes") {
         VStack(spacing: 8) {
           HStack {

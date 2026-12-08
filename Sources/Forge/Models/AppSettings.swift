@@ -145,6 +145,8 @@ struct AppSettings: Codable, Sendable, Equatable {
 
   /// Chains History was told Not now about: not offered as a habit again.
   var habitsSetAside: [[Operation]] = []
+  /// How History opens a row's pictures under the pointer.
+  var historyPictures: HistoryPictures = .fan
 
   // MARK: - What everything starts from
   //
@@ -242,7 +244,7 @@ extension AppSettings {
     case defaultFitMode, defaultQuality, privacy, nameTemplate, appearance, hidesDockIcon
     case lighterClipboard, lighterRecordings, friendlyDownloads, convertsRenames
     case dragMenu, dragMenuKeys, dragMenuIgnored, menuPresets, spokenLanguage, notchZone, workSign, wordMark, resultStyle
-    case habitsSetAside
+    case habitsSetAside, historyPictures
   }
 
   /// Every key is optional on the way in. A setting added in a later version
@@ -277,5 +279,7 @@ extension AppSettings {
     spokenLanguage = try c.decodeIfPresent(String.self, forKey: .spokenLanguage) ?? fresh.spokenLanguage
     // A chain written by a later version is not worth every other setting.
     habitsSetAside = (try? c.decodeIfPresent([[Operation]].self, forKey: .habitsSetAside)).flatMap { $0 } ?? fresh.habitsSetAside
+    // A way from another version is not worth every other setting.
+    historyPictures = (try? c.decodeIfPresent(HistoryPictures.self, forKey: .historyPictures)).flatMap { $0 } ?? fresh.historyPictures
   }
 }

@@ -117,7 +117,11 @@ the commits; this is what somebody using it would notice.
   folder Foto*), with a small square for each. A row reads time, square,
   pictures of what was made, sentence: the pictures only for files still
   there, in a column of their own, so every sentence starts at the same
-  place. Files converted together with the same steps are one sentence
+  place. Several are a deck of cards, a little crooked, with *+5* where
+  there are more than three; under the pointer the deck opens as a fan in
+  its column, or, chosen in Settings › General › Appearance (*Pictures in
+  History*), in a row of larger cards floating over the sentence. With
+  Reduce Motion the deck fades open instead of springing. Files converted together with the same steps are one sentence
   (*3 images became JPEG*); a click shows each of them under it, another
   hides them. What was not done says so beside an orange dot. Under the
   pointer, Undo and Show, and nothing on the right otherwise; Undo on many

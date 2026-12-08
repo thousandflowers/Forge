@@ -12,6 +12,9 @@ struct HistoryMoment: View {
   let toggle: () -> Void
 
   @State private var isHovered = false
+  /// The deck of pictures opened under the pointer: the row comes forward,
+  /// so that a row of cards floats over the rows beside it.
+  @State private var isDeckOpen = false
   /// Each file as it is on the disk now: its weight, its picture, whether it
   /// can be put back. Looked up away from the main thread, never in `body`.
   @State private var weighed: [UUID: Recent] = [:]
@@ -25,9 +28,12 @@ struct HistoryMoment: View {
         .font(.system(size: 12).monospacedDigit()).foregroundStyle(.secondary)
         .frame(width: 66, alignment: .leading).padding(.top, 5)
       originSquare.padding(.top, 2)
-      HistoryThumbs(pictures: run.entries.compactMap { weighed[$0.id]?.picture }, failed: run.entries.allSatisfy { $0.status != .completed })
-        .frame(width: HistoryThumbs.column, alignment: .leading)
-        .opacity(run.isUndone ? 0.35 : 1)
+      HistoryDeck(
+        pictures: run.entries.compactMap { weighed[$0.id]?.picture }, failed: run.entries.allSatisfy { $0.status != .completed },
+        style: model.settings.historyPictures, isOpen: $isDeckOpen
+      )
+      .opacity(run.isUndone ? 0.35 : 1)
+      .zIndex(1)
       VStack(alignment: .leading, spacing: 4) {
         (Text(said.subject).fontWeight(.semibold) + Text(said.rest))
           .font(.system(size: 14))
@@ -54,6 +60,7 @@ struct HistoryMoment: View {
         Dictionary(uniqueKeysWithValues: entries.map { ($0.id, Recent($0)) })
       }.value
     }
+    .zIndex(isDeckOpen ? 1 : 0)
   }
 
   /// Who did it, in a grey square. Nothing where it was not written down.
@@ -162,42 +169,14 @@ private struct Pill: View {
   }
 }
 
-/// What was made, a few of them, overlapping: only files that are there.
-private struct HistoryThumbs: View {
-  let pictures: [URL]
-  /// Nothing was made: the original stands there, with the dot.
-  let failed: Bool
-
-  private static let size: CGFloat = 30
-  private static let most = 3
-  /// Room for the most there can be, kept with none, so that every row's
-  /// sentence starts at the same place.
-  static let column = size * 1.3 + CGFloat(most - 1) * size * 0.45
-
-  var body: some View {
-    let shown = Array(pictures.prefix(Self.most))
-    if !shown.isEmpty {
-      ZStack(alignment: .leading) {
-        ForEach(Array(shown.enumerated()).reversed(), id: \.offset) { index, picture in
-          HistoryThumb(url: picture, height: Self.size).offset(x: CGFloat(index) * Self.size * 0.45)
-        }
-      }
-      .frame(width: Self.size * 1.3 + CGFloat(shown.count - 1) * Self.size * 0.45, alignment: .leading)
-      .overlay(alignment: .bottomTrailing) { if failed { NotDoneDot().offset(x: 2, y: 2) } }
-    } else {
-      // Something, or the column it is framed in collapses and the sentence moves left.
-      Color.clear.frame(height: Self.size)
-    }
-  }
-}
-
 /// A file in History as a picture.
 struct HistoryThumb: View {
   let url: URL
   let height: CGFloat
 
   var body: some View {
-    PreviewImage(url: url, maxPixels: Int(height * 4))
+    // Sharp enough for a deck opened in a row, at almost twice the size.
+    PreviewImage(url: url, maxPixels: Int(height * 8))
       .frame(width: height * 1.3, height: height)
       .clipShape(RoundedRectangle(cornerRadius: height * 0.2, style: .continuous))
       .overlay(RoundedRectangle(cornerRadius: height * 0.2, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
