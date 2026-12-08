@@ -323,18 +323,16 @@ struct SquareChoice<Value: Hashable>: View {
   }
 }
 
-/// Click it, hold the keys, let go: they are kept. Esc leaves them as they
-/// were, and with no key held nothing changes.
+/// Click it, hold the keys, let go: they are kept. Esc, or a second click,
+/// leaves them as they were, and with no key held nothing changes.
 struct KeyRecorder: View {
   @Binding var keys: HoldKeys
-  @State private var recording: KeyRecording?
-  @State private var monitor: Any?
-
-  private static let escape: UInt16 = 53
+  @StateObject private var listener = KeyListener()
 
   var body: some View {
+    let recording = listener.recording
     VStack(alignment: .leading, spacing: 6) {
-      Button(action: start) {
+      Button { listener.toggle(in: NSApp.keyWindow) { keys = $0 } } label: {
         HStack(spacing: 6) {
           if let recording {
             Circle().fill(Color.red).frame(width: 7, height: 7)
@@ -355,38 +353,82 @@ struct KeyRecorder: View {
       }
       .buttonStyle(.plain)
       .accessibilityLabel(Text("Keys to hold: \(Self.names(keys))"))
-      .accessibilityHint(Text("Click, then hold the keys you want"))
+      .accessibilityHint(Text(recording == nil ? "Click, then hold the keys you want" : "Click again to leave them as they were"))
       SettingsCaption(recording == nil ? "At least one key." : "Let go to keep them. Esc leaves them as they were.")
     }
-    .onDisappear(perform: stop)
+    .onDisappear { listener.stop() }
   }
 
   static func names(_ keys: HoldKeys) -> String {
     HoldKeys.all.filter { keys.contains($0.keys) }.map(\.name).joined(separator: " ")
   }
+}
 
-  private func start() {
-    guard monitor == nil else { return }
+/// Listens for the keys being held, in one window, and only while Forge is
+/// in front and that window has the keys: anywhere else, what is typed goes
+/// where it was going. Whoever owns it going, the listening goes with it.
+final class KeyListener: ObservableObject {
+  @Published private(set) var recording: KeyRecording?
+  private var monitor: Any?
+  private var watchers: [NSObjectProtocol] = []
+  private weak var window: NSWindow?
+
+  static let escape: UInt16 = 53
+
+  var isListening: Bool { recording != nil }
+
+  enum Answer: Equatable { case pass, swallow, cancel, read }
+
+  /// What a key does while it listens: in its window, a key typed is not
+  /// typed and Esc stops; the keys held are read. Elsewhere, nothing.
+  static func answer(to type: NSEvent.EventType, keyCode: UInt16, inItsWindow: Bool) -> Answer {
+    guard inItsWindow else { return .pass }
+    switch type {
+    case .keyDown: return keyCode == escape ? .cancel : .swallow
+    case .flagsChanged: return .read
+    default: return .pass
+    }
+  }
+
+  /// Listening, the click stops it; otherwise it begins.
+  func toggle(in window: NSWindow?, kept: @escaping (HoldKeys) -> Void) {
+    guard !isListening else { stop(); return }
+    self.window = window
     recording = KeyRecording()
-    monitor = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown]) { event in
-      // While it listens, what is typed is not typed anywhere.
-      if event.type == .keyDown {
-        if event.keyCode == Self.escape { stop() }
-        return nil
-      }
-      if let kept = recording?.reading(HoldKeys(event.modifierFlags)) {
-        keys = kept
+    monitor = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown]) { [weak self] event in
+      self?.handle(event, kept: kept) ?? event
+    }
+    let center = NotificationCenter.default
+    watchers = [
+      center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in self?.stop() },
+      center.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in self?.stop() },
+    ]
+  }
+
+  private func handle(_ event: NSEvent, kept: (HoldKeys) -> Void) -> NSEvent? {
+    let inItsWindow = event.window != nil && event.window === window
+    switch Self.answer(to: event.type, keyCode: event.type == .keyDown ? event.keyCode : 0, inItsWindow: inItsWindow) {
+    case .pass: return event
+    case .swallow: return nil
+    case .cancel: stop(); return nil
+    case .read:
+      if let keys = recording?.reading(HoldKeys(event.modifierFlags)) {
+        kept(keys)
         stop()
       }
       return event
     }
   }
 
-  private func stop() {
+  func stop() {
     if let monitor { NSEvent.removeMonitor(monitor) }
     monitor = nil
+    watchers.forEach(NotificationCenter.default.removeObserver)
+    watchers = []
     recording = nil
   }
+
+  deinit { stop() }
 }
 
 /// Apps the menu keeps out of, with their icons, and + and − under them.

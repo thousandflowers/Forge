@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import Forge
 
@@ -74,5 +75,50 @@ final class KeyRecordingTests: XCTestCase {
     var recording = KeyRecording()
     _ = recording.reading([.option, .control])
     XCTAssertEqual(recording.held, [.option, .control])
+  }
+}
+
+/// The recorder listens only while it is looked at: in its own window, for
+/// as long as Forge is in front and that window has the keys.
+final class KeyListenerTests: XCTestCase {
+  func test_keysTypedElsewhere_areLeftAlone() {
+    XCTAssertEqual(KeyListener.answer(to: .keyDown, keyCode: 0, inItsWindow: false), .pass)
+    XCTAssertEqual(KeyListener.answer(to: .keyDown, keyCode: 0, inItsWindow: true), .swallow)
+    XCTAssertEqual(KeyListener.answer(to: .keyDown, keyCode: KeyListener.escape, inItsWindow: true), .cancel)
+    XCTAssertEqual(KeyListener.answer(to: .flagsChanged, keyCode: 56, inItsWindow: true), .read)
+    XCTAssertEqual(KeyListener.answer(to: .flagsChanged, keyCode: 56, inItsWindow: false), .pass)
+  }
+
+  func test_aSecondClick_cancels() {
+    let listener = KeyListener()
+    listener.toggle(in: nil) { _ in XCTFail("nothing was held") }
+    XCTAssertTrue(listener.isListening)
+    listener.toggle(in: nil) { _ in }
+    XCTAssertFalse(listener.isListening)
+  }
+
+  func test_forgeGoingToTheBack_stopsIt() {
+    let listener = KeyListener()
+    listener.toggle(in: nil) { _ in }
+    NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
+    XCTAssertFalse(listener.isListening)
+  }
+
+  func test_itsWindowLosingTheKeys_stopsIt() {
+    let window = NSWindow()
+    let listener = KeyListener()
+    listener.toggle(in: window) { _ in }
+    NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
+    XCTAssertFalse(listener.isListening)
+  }
+
+  func test_goneWithItsView_itListensNoMore() {
+    weak var gone: KeyListener?
+    autoreleasepool {
+      let listener = KeyListener()
+      listener.toggle(in: nil) { _ in }
+      gone = listener
+    }
+    XCTAssertNil(gone, "nothing keeps it, so its monitor is taken away with it")
   }
 }
