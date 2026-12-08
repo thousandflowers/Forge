@@ -101,6 +101,9 @@ enum FinderIcon {
   // calls at most; off the main thread if a crowded window is ever felt.
   private static let mostLooked = 800
   private static let patience: Float = 0.15
+  /// The whole walk, however slow the Finder answers: each call may take
+  /// `patience`, and 800 of them would hold the window for minutes.
+  private static let deadline: TimeInterval = 0.3
 
   static func frame(named name: String) -> NSRect? {
     guard AXIsProcessTrusted(), NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder",
@@ -109,7 +112,8 @@ enum FinderIcon {
     AXUIElementSetMessagingTimeout(app, patience)
     guard let window: AXUIElement = value(app, kAXFocusedWindowAttribute) else { return nil }
     var queue = [window], looked = 0
-    while !queue.isEmpty, looked < mostLooked {
+    let giveUp = Date().addingTimeInterval(deadline)
+    while !queue.isEmpty, looked < mostLooked, Date() < giveUp {
       let element = queue.removeFirst()
       looked += 1
       let names = [kAXTitleAttribute, kAXValueAttribute, kAXFilenameAttribute].compactMap { value(element, $0) as String? }
