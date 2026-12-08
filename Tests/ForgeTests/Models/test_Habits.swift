@@ -396,3 +396,14 @@ final class HabitsActedOnTests: XCTestCase {
     XCTAssertEqual(acted.kept, [])
   }
 }
+
+/// Started from a habit, the editor names the preset after it, unless a name
+/// was typed already: that is somebody's, and stays.
+@MainActor
+final class EditorStartsFromAHabitTests: XCTestCase {
+  func test_aTypedName_staysWhenAHabitIsTaken() {
+    XCTAssertEqual(PresetEditorView.name(typed: "", habit: "PNG → JPEG"), "PNG → JPEG")
+    XCTAssertEqual(PresetEditorView.name(typed: "  ", habit: "PNG → JPEG"), "PNG → JPEG")
+    XCTAssertEqual(PresetEditorView.name(typed: "For the web", habit: "PNG → JPEG"), "For the web")
+  }
+}

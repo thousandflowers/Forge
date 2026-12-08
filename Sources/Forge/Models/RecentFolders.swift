@@ -2,7 +2,7 @@ import Foundation
 
 /// The last folders chosen for converted files to go to, the newest first:
 /// offered again under "Goes to", as the Save panel offers its own.
-struct RecentFolders: Equatable {
+struct RecentFolders: Equatable, Sendable {
   /// More than this and the menu is a list to read, not a choice.
   static let most = 3
   private static let key = "ForgeRecentFolders"

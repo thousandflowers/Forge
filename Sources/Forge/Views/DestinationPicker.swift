@@ -126,7 +126,7 @@ struct DestinationPicker: View {
           .truncationMode(.tail)
       }
     }
-    .onAppear { offered = recent.existing }
+    .task(id: recent) { await lookForFolders() }
   }
 
   /// Where a copy goes when nowhere was said, named by the file where there is one.
@@ -173,7 +173,13 @@ struct DestinationPicker: View {
     destination = Self.picked(.folder(folder), from: destination)
     recent = recent.adding(folder)
     recent.save()
-    offered = recent.existing
+  }
+
+  /// Which of the last folders are still there, asked of the disk away from
+  /// the window: one on a server that is gone can take seconds to say.
+  private func lookForFolders() async {
+    let recent = recent
+    offered = await Task.detached(priority: .userInitiated) { recent.existing }.value
   }
 
   private func pickFolder() -> URL? {

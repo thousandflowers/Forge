@@ -223,8 +223,21 @@ struct PresetEditorView: View {
   /// changed before it is saved, and ⌘Z empties it again.
   private func start(from habit: Habit) {
     document.change("Start from \(habit.title)", undo: undo) { $0 = Self.start(habit.preset, nil) }
-    name = habit.title
+    rename(Self.name(typed: name, habit: habit.title))
     startedFromHabit = true
+  }
+
+  /// The habit's name, unless one was typed: that one is somebody's.
+  static func name(typed: String, habit: String) -> String {
+    typed.trimmingCharacters(in: .whitespaces).isEmpty ? habit : typed
+  }
+
+  /// In the same ⌘Z as the steps it came with, and back with ⌘⇧Z.
+  private func rename(_ new: String) {
+    let old = name
+    guard new != old else { return }
+    name = new
+    undo?.registerUndo(withTarget: document) { _ in rename(old) }
   }
 
   private var windowTitle: String {
