@@ -45,6 +45,12 @@ extension AppModel {
     watching(habit).flatMap(whyNotWatch)
   }
 
+  /// Why its folder cannot be watched, for the tile: the button names the
+  /// folder in the way, the line says why.
+  func refusal(_ habit: Habit) -> (button: String, why: String)? {
+    watching(habit).flatMap(inTheWay).map { ("Already covered by \($0.folder.displayName)", $0.why) }
+  }
+
   /// The watch it would be: what the folder is watched for is not yet known.
   private func watching(_ habit: Habit) -> MonitoredFolder? {
     habit.from.map { MonitoredFolder(url: $0, ruleId: AppModel.noPreset, destinationMode: .copyTo, destinationURL: habit.into ?? $0, isActive: true, subfolders: .none) }

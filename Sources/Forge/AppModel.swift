@@ -305,21 +305,25 @@ final class AppModel: ObservableObject {
 
   /// Why a folder cannot be added to those watched, before anything is made
   /// for it. Nil where nothing is in the way.
-  func whyNotWatch(_ folder: MonitoredFolder) -> String? {
+  func whyNotWatch(_ folder: MonitoredFolder) -> String? { inTheWay(of: folder)?.why }
+
+  /// The watched folder in the way of watching this one, and why, in short
+  /// sentences: nil where nothing is.
+  func inTheWay(of folder: MonitoredFolder) -> (folder: MonitoredFolder, why: String)? {
     let url = folder.url
     // Two watchers on one folder convert everything twice, and the second copy
     // arrives named "photo 2.jpeg" with nothing to say where it came from.
     let path = url.standardizedFileURL.path
-    if folders.contains(where: { $0.url.standardizedFileURL.path == path }) {
-      return "“\(url.lastPathComponent)” is already being watched."
+    if let same = folders.first(where: { $0.url.standardizedFileURL.path == path }) {
+      return (same, "“\(url.lastPathComponent)” is already watched.")
     }
     let says = saysSomething
     if let covering = folders.first(where: { $0.hears(in: url, says: says) }) {
-      return "“\(url.lastPathComponent)” is already inside “\(covering.displayName)”, "
-        + "which watches its subfolders - everything in it would be converted twice."
+      return (covering, "“\(url.lastPathComponent)” is inside “\(covering.displayName)”, which watches its subfolders. "
+        + "Everything in it would be converted twice.")
     }
     // And the other way round: one that is watched already, inside this one.
-    return clash(of: folder)
+    return clashing(with: folder).map { ($0, clash(between: folder, and: $0)) }
   }
 
   func toggleFolder(_ folder: MonitoredFolder, active: Bool) {
@@ -394,10 +398,17 @@ final class AppModel: ObservableObject {
   /// Why a folder cannot be watched as it is: another watched folder is
   /// inside it, and would be converted twice. Nil where nothing is in the way.
   func clash(of folder: MonitoredFolder) -> String? {
+    clashing(with: folder).map { clash(between: folder, and: $0) }
+  }
+
+  private func clashing(with folder: MonitoredFolder) -> MonitoredFolder? {
     let says = saysSomething
-    guard let inside = folders.first(where: { $0.id != folder.id && folder.hears(in: $0.url, says: says) }) else { return nil }
-    return "“\(inside.displayName)” is watched too, and is inside “\(folder.displayName)”: "
-      + "with those subfolders watched, everything in it would be converted twice."
+    return folders.first { $0.id != folder.id && folder.hears(in: $0.url, says: says) }
+  }
+
+  private func clash(between folder: MonitoredFolder, and inside: MonitoredFolder) -> String {
+    "“\(inside.displayName)” is watched too, inside “\(folder.displayName)”. "
+      + "With those subfolders watched, everything in it would be converted twice."
   }
 
   /// A watcher is told which names say something when it begins. A preset's

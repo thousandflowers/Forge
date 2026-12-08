@@ -42,11 +42,11 @@ struct HistoryDeck: View {
     ZStack {
       if isOpen, style == .row {
         let ground = deck.backdrop
-        RoundedRectangle(cornerRadius: 12, style: .continuous)
+        RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
           .fill(Color(nsColor: .windowBackgroundColor))
           // Raised: a shade lighter than the window it floats over.
-          .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.06)))
-          .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.08)))
+          .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(Surface.fill))
+          .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Surface.edge))
           .frame(width: ground.width, height: ground.height)
           .shadow(color: .black.opacity(0.45), radius: 14, y: 6)
           .offset(x: ground.x, y: ground.y)

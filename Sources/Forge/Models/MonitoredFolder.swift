@@ -30,10 +30,15 @@ struct MonitoredFolder: Identifiable, Codable, Hashable, Sendable {
     url.lastPathComponent
   }
 
-  /// `~/Downloads` rather than `/Users/somebody/Downloads`.
+  /// `~/Downloads` rather than `/Users/somebody/Downloads`: from the home the
+  /// account has, and the one Forge was given, where it was given another.
   static func abbreviated(_ url: URL) -> String {
-    (url.standardizedFileURL.path as NSString).abbreviatingWithTildeInPath
+    let path = url.standardizedFileURL.path
+    guard let home = accountHome, path.hasPrefix(home + "/") else { return (path as NSString).abbreviatingWithTildeInPath }
+    return "~" + path.dropFirst(home.count)
   }
+
+  private static let accountHome: String? = getpwuid(getuid()).map { String(cString: $0.pointee.pw_dir) }
 }
 
 extension MonitoredFolder {

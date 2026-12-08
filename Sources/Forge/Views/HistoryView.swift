@@ -28,7 +28,7 @@ struct HistoryView: View {
               ForEach(model.historyDays) { day in
                 Text(day.title)
                   .font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
-                  .padding(.leading, 14).padding(.top, 14).padding(.bottom, 4)
+                  .padding(.leading, HistoryMoment.edge).padding(.top, 14).padding(.bottom, 4)
                 ForEach(day.runs) { run in
                   HistoryMoment(run: run, isOpen: open.contains(run.id), isUndoing: run.entries.contains { model.undoing.contains($0.id) }) { toggle(run.id) }.id(run.id)
                 }

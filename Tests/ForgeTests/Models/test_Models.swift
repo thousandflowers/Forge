@@ -1023,7 +1023,7 @@ final class AppModelTests: BaseTestCase {
     model.addFolder(url: watched, presetID: preset.id, mode: .copyTo, destination: out, subfolders: .none)
 
     XCTAssertEqual(model.folders.count, 1, "the same folder is being watched twice")
-    XCTAssertEqual(model.lastError?.contains("already being watched"), true, model.lastError ?? "")
+    XCTAssertEqual(model.lastError?.contains("is already watched"), true, model.lastError ?? "")
   }
 
   /// A folder inside one that already watches its subfolders is the same
@@ -1305,6 +1305,12 @@ final class FolderPlaceTests: XCTestCase {
 
   func test_aFolderOutsideHomeKeepsItsFullPath() {
     XCTAssertEqual(MonitoredFolder.abbreviated(URL(fileURLWithPath: "/Volumes/Card/DCIM")), "/Volumes/Card/DCIM")
+  }
+
+  /// Given another home to keep its settings in, the account's is still ~.
+  func test_theAccountsHome_isShortenedToo() {
+    let account = URL(fileURLWithPath: NSHomeDirectoryForUser(NSUserName()) ?? "/Users/nobody").appendingPathComponent("Pictures")
+    XCTAssertEqual(MonitoredFolder.abbreviated(account), "~/Pictures")
   }
 }
 

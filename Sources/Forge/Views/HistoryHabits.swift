@@ -36,43 +36,51 @@ struct HabitTiles: View {
     let shown = acted.shown(offered: model.habits(), most: Self.most)
     if !shown.isEmpty {
       VStack(alignment: .leading, spacing: 10) {
-        Text("You do these often").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary).padding(.leading, 2)
+        Text("You do these often").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
         HStack(alignment: .top, spacing: 12) {
           ForEach(shown) { HabitTile(habit: $0, acted: $acted) }
           if shown.count < Self.most { Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
         }
         .fixedSize(horizontal: false, vertical: true)
       }
+      // On the edge the day's title and the times are on.
+      .padding(.horizontal, HistoryMoment.edge)
       .padding(.bottom, 8)
     }
   }
 }
 
 /// One habit: the chain in words, how often, and the two ways to keep it.
+/// Its buttons sit at the bottom, level with the tile beside it.
 private struct HabitTile: View {
   @EnvironmentObject private var model: AppModel
   let habit: Habit
   @Binding var acted: HabitsActedOn
   @State private var isHovered = false
-  /// Why its folder could not be watched, said where it was asked.
-  @State private var refusal: String?
+  /// Why its folder could not be watched: the button names the folder in
+  /// the way, a line under the tile's says why.
+  @State private var refusal: (button: String, why: String)?
 
   private var isMade: Bool { acted.made.contains(habit.actions) }
   private var isWatching: Bool { acted.watching.contains(habit.actions) }
 
   var body: some View {
     Tile(symbol: habit.category.icon, title: habit.title, line: line) {
+      if let refusal { ProblemLine(text: refusal.why) }
+      Spacer(minLength: 0)
       HStack(spacing: 8) {
-        HabitButton(title: "Make it a preset", done: "In Presets", isDone: isMade) {
+        HabitButton(symbol: "square.stack", title: "Make it a preset", done: "In Presets", isDone: isMade) {
           hold()
           refusal = nil
           model.keep(habit)
           acted.made.insert(habit.actions)
         }
-        if let from = habit.from, isWatching || !isWatched(from) {
-          HabitButton(title: "Watch \(from.lastPathComponent) for it", done: "Watching \(from.lastPathComponent)", isDone: isWatching) {
+        if let refusal {
+          HabitButton(symbol: "eye", title: refusal.button, done: refusal.button, isDone: false, isEnabled: false) {}
+        } else if let from = habit.from, isWatching || !isWatched(from) {
+          HabitButton(symbol: "eye", title: "Watch \(from.lastPathComponent) for it", done: "Watching \(from.lastPathComponent)", isDone: isWatching) {
             hold()
-            refusal = model.whyNotWatch(habit)
+            refusal = model.refusal(habit)
             guard refusal == nil, model.watch(habit) != nil else { return }
             acted.made.insert(habit.actions)
             acted.watching.insert(habit.actions)
@@ -97,7 +105,6 @@ private struct HabitTile: View {
   }
 
   private var line: String {
-    if let refusal { return refusal }
     if isWatching, let watched = habit.watchedLine { return watched }
     guard isMade else { return habit.line }
     let made = model.presets.first { $0.actions == habit.actions }
@@ -117,21 +124,19 @@ private struct HabitTile: View {
   }
 }
 
-/// A button that says it was done, once it was: a check and where it is now.
+/// A capsule like Undo and Show, that says it was done once it was: a check
+/// and where it is now.
 private struct HabitButton: View {
+  let symbol: String
   let title: String
   let done: String
   let isDone: Bool
+  var isEnabled = true
   let action: () -> Void
 
   var body: some View {
-    Button(action: action) {
-      HStack(spacing: 5) {
-        if isDone { Image(systemName: "checkmark").foregroundStyle(ResultInk.done) }
-        Text(isDone ? done : title)
-      }
-    }
-    .controlSize(.small)
-    .disabled(isDone)
+    Pill(symbol: isDone ? "checkmark" : symbol, title: isDone ? done : title, tint: isDone ? ResultInk.done : nil, action: action)
+      .disabled(isDone || !isEnabled)
+      .foregroundStyle(isEnabled || isDone ? .primary : .secondary)
   }
 }

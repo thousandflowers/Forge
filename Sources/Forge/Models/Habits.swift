@@ -26,10 +26,19 @@ struct Habit: Identifiable, Equatable {
 
   var id: [Operation] { actions }
 
-  /// `14 times this week, always into Photos, always by hand.`
+  /// `14 times this week, from Downloads into Photos, always by hand.`: the
+  /// folder Watch names, said where they all came from it.
   var line: String {
-    ["\(times) times this week", into.map { "always into \($0.lastPathComponent)" }, "always by hand"]
-      .compactMap { $0 }.joined(separator: ", ") + "."
+    ["\(times) times this week", places, "always by hand"].compactMap { $0 }.joined(separator: ", ") + "."
+  }
+
+  private var places: String? {
+    switch (from?.lastPathComponent, into?.lastPathComponent) {
+    case let (from?, into?): return from == into ? "always in \(from)" : "from \(from) into \(into)"
+    case let (from?, nil): return "always from \(from)"
+    case let (nil, into?): return "always into \(into)"
+    case (nil, nil): return nil
+    }
   }
 
   /// Where it is once it is a preset: each place it is offered, by the name
@@ -105,7 +114,7 @@ enum Habits {
 extension HistoryRun {
   /// `PNG`, `JPEG`: the format, through the type, so .jpg and .JPG read the same.
   static func format(of url: URL) -> String {
-    UTType(filenameExtension: url.pathExtension).map { OutputFormat(type: $0).label } ?? url.pathExtension.uppercased()
+    UTType(filenameExtension: url.pathExtension).map { OutputFormat(type: $0).label } ?? FormatCatalog.name(ofExtension: url.pathExtension)
   }
 }
 

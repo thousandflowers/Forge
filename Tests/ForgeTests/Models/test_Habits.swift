@@ -106,17 +106,23 @@ final class HabitsTests: XCTestCase {
   // MARK: - What the tile says
 
   func test_theTitle_isTheChainInWords() throws {
-    XCTAssertEqual(try XCTUnwrap(habits(times(5) { entry(hoursAgo: $0) }).first).title, "PNG → JPEG, 800 wide")
+    XCTAssertEqual(try XCTUnwrap(habits(times(5) { entry(hoursAgo: $0) }).first).title, "PNG → JPEG, 800 px wide")
     let mixed = times(3) { entry("a.png", hoursAgo: $0) } + times(2, startingHoursAgo: 10) { entry("b.heic", hoursAgo: $0) }
-    XCTAssertEqual(try XCTUnwrap(habits(mixed).first).title, "JPEG, 800 wide", "from PNG and HEIC: the format is not said")
+    XCTAssertEqual(try XCTUnwrap(habits(mixed).first).title, "JPEG, 800 px wide", "from PNG and HEIC: the format is not said")
     XCTAssertNil(try XCTUnwrap(habits(mixed).first).preset.inputFormats)
   }
 
-  func test_theLine_namesTheFolderOnlyWhereTheyAllWent() throws {
+  /// The line names the folder the Watch button names: where they came
+  /// from, and where they went, where they all did.
+  func test_theLine_namesTheFoldersOnlyWhereTheyAllCameAndWent() throws {
     let same = try XCTUnwrap(habits(times(5) { entry(hoursAgo: $0) }).first)
-    XCTAssertEqual(same.line, "5 times this week, always into Photos, always by hand.")
+    XCTAssertEqual(same.line, "5 times this week, always in Photos, always by hand.")
+    let across = try XCTUnwrap(habits(times(5) { entry(hoursAgo: $0, from: downloads, into: photos) }).first)
+    XCTAssertEqual(across.line, "5 times this week, from Downloads into Photos, always by hand.")
     let spread = times(3) { entry(hoursAgo: $0) } + times(2, startingHoursAgo: 10) { entry(hoursAgo: $0, into: downloads) }
-    XCTAssertEqual(try XCTUnwrap(habits(spread).first).line, "5 times this week, always by hand.")
+    XCTAssertEqual(try XCTUnwrap(habits(spread).first).line, "5 times this week, always from Photos, always by hand.")
+    let scattered = times(3) { entry(hoursAgo: $0) } + times(2, startingHoursAgo: 10) { entry(hoursAgo: $0, from: downloads, into: photos) }
+    XCTAssertEqual(try XCTUnwrap(habits(scattered).first).line, "5 times this week, always into Photos, always by hand.")
   }
 
   func test_aFolderToWatch_onlyWhereTheyAllCameFromOne() throws {
@@ -129,10 +135,10 @@ final class HabitsTests: XCTestCase {
     let habit = try XCTUnwrap(habits(times(5) { entry(hoursAgo: $0) }).first)
     XCTAssertEqual(
       habit.madeLine(in: ["Convert", "Folders", "the menu over the file"]),
-      "Now a preset, “PNG → JPEG, 800 wide”: it’s in Convert, in Folders and in the menu over the file."
+      "Now a preset, “PNG → JPEG, 800 px wide”: it’s in Convert, in Folders and in the menu over the file."
     )
-    XCTAssertEqual(habit.madeLine(in: ["Convert"]), "Now a preset, “PNG → JPEG, 800 wide”: it’s in Convert.")
-    XCTAssertEqual(habit.madeLine(in: []), "Now a preset, “PNG → JPEG, 800 wide”: it’s in Presets.", "switched off, it is still there")
+    XCTAssertEqual(habit.madeLine(in: ["Convert"]), "Now a preset, “PNG → JPEG, 800 px wide”: it’s in Convert.")
+    XCTAssertEqual(habit.madeLine(in: []), "Now a preset, “PNG → JPEG, 800 px wide”: it’s in Presets.", "switched off, it is still there")
     XCTAssertEqual(habit.watchedLine, "Photos is watched too: a PNG put there becomes this by itself.")
   }
 }
@@ -293,6 +299,9 @@ final class HabitsInTheAppTests: BaseTestCase {
 
     let why = try XCTUnwrap(model.whyNotWatch(habit))
     XCTAssertTrue(why.contains("Photos"), why)
+    let refusal = try XCTUnwrap(model.refusal(habit))
+    XCTAssertEqual(refusal.button, "Already covered by Photos")
+    XCTAssertEqual(refusal.why, "“Trip” is inside “Photos”, which watches its subfolders. Everything in it would be converted twice.")
     XCTAssertNil(model.watch(habit))
     XCTAssertEqual(model.presets.count, before, "no preset for a watch that never began")
     XCTAssertEqual(model.folders.count, 1)

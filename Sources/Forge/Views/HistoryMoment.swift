@@ -24,6 +24,8 @@ struct HistoryMoment: View {
   @State private var sentence: HistorySentence?
 
   private static let square: CGFloat = 26
+  /// From the edge of History to the times, the day's title and the tiles.
+  static let edge: CGFloat = 14
 
   var body: some View {
     let said = sentence ?? run.sentence(before: nil, after: nil)
@@ -50,8 +52,8 @@ struct HistoryMoment: View {
       Spacer(minLength: 12)
       actions.opacity(isHovered ? 1 : 0).allowsHitTesting(isHovered)
     }
-    .padding(14)
-    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(isHovered ? Color.primary.opacity(0.05) : .clear))
+    .padding(Self.edge)
+    .background(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(isHovered ? Surface.fill : .clear))
     .contentShape(Rectangle())
     .onTapGesture { if run.isTogether { toggle() } }
     .onHover { isHovered = $0 }
@@ -115,16 +117,18 @@ struct HistoryMoment: View {
     }
   }
 
-  /// The files, each on a line of its own under the sentence.
+  /// The files, each on a line of its own under the sentence; the weights
+  /// in a column right after the names, not across the row.
   private var files: some View {
-    VStack(alignment: .leading, spacing: 0) {
+    SwiftUI.Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 0) {
       ForEach(run.entries.reversed()) { entry in
-        HStack(spacing: 10) {
+        GridRow {
           Group { if let picture = weighed[entry.id]?.picture { HistoryThumb(url: picture, height: 22) } }
             .frame(width: 30, alignment: .leading)
-          Text(HistoryRun.name(of: entry)).font(.system(size: 12.5)).lineLimit(1).truncationMode(.middle)
-          if HistoryRun.hasProblem(entry) { NotDoneDot() }
-          Spacer(minLength: 8)
+          HStack(spacing: 6) {
+            Text(HistoryRun.name(of: entry)).font(.system(size: 12.5)).lineLimit(1).truncationMode(.middle)
+            if HistoryRun.hasProblem(entry) { NotDoneDot() }
+          }
           Text(HistoryRun.weight(before: weighed[entry.id]?.before, after: weighed[entry.id]?.after) ?? "")
             .font(.system(size: 11.5).monospacedDigit()).foregroundStyle(.secondary)
         }
@@ -138,7 +142,7 @@ struct HistoryMoment: View {
 }
 
 /// A sentence beside an orange dot: something that was not done.
-private struct ProblemLine: View {
+struct ProblemLine: View {
   let text: String
 
   var body: some View {
@@ -156,17 +160,20 @@ struct NotDoneDot: View {
   }
 }
 
-/// A rounded button with a symbol and a word.
-private struct Pill: View {
+/// A rounded button with a symbol and a word: History's rows and tiles.
+struct Pill: View {
   let symbol: String
   let title: String
+  var tint: Color? = nil
   let action: () -> Void
+
+  static let height: CGFloat = 26
 
   var body: some View {
     Button(action: action) {
-      Label(title, systemImage: symbol)
+      Label { Text(title) } icon: { Image(systemName: symbol).foregroundStyle(tint ?? .primary) }
         .font(.system(size: 12, weight: .medium))
-        .padding(.horizontal, 10).frame(height: 26)
+        .padding(.horizontal, 10).frame(height: Self.height)
         .background(Capsule().fill(Color.primary.opacity(0.1)))
         .contentShape(Capsule())
     }
