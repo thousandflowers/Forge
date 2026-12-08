@@ -239,8 +239,11 @@ enum Metrics {
   static let blockColumn: CGFloat = 600
   static let iconSize: CGFloat = 22
   static let bodyText: CGFloat = 13
-  static let blockRadius: CGFloat = 20
-  static let cardRadius: CGFloat = 16
+  /// Two corners for everything in a window: 12 round what stands alone
+  /// (a tile, a card), 8 what sits in a list or a chain (a box, a row, a
+  /// block). Shortcuts' 20 and 16 read as two more.
+  static let blockRadius: CGFloat = 8
+  static let cardRadius: CGFloat = 12
   /// The smallest a thing that can be clicked is, whatever it draws.
   static let hitTarget: CGFloat = 24
   /// Around the content of a sheet, a pane, a list.
@@ -254,6 +257,21 @@ enum Metrics {
   static let rowHeight: CGFloat = 44
   static let thumbnail: CGFloat = 28
   static let chipHeight: CGFloat = 30
+}
+
+extension Font {
+  /// A name before and after, `photo.pdf → photo.jpg`: one style wherever
+  /// one is shown.
+  static let beforeAfter = Font.callout.monospaced()
+}
+
+/// The greys a surface is drawn in, over the window's own ground, so the
+/// editor, Settings, Folders and History are one palette.
+enum Surface {
+  /// A tile, a card, a box, a row under the pointer: a step above the ground.
+  static let fill = Color.primary.opacity(0.05)
+  /// Its edge.
+  static let edge = Color.primary.opacity(0.08)
 }
 
 /// Every corner Forge draws, from the smallest to the largest.
@@ -363,12 +381,18 @@ struct MoreMenu<Items: View>: View {
   }
 
   var body: some View {
-    Menu { items } label: { Image(systemName: "ellipsis.circle").font(.system(size: 15)) }
-      .menuStyle(.borderlessButton)
+    // The frame is the label's, so the 24 points are what takes the click: a
+    // borderless menu button is as big as its picture, whatever frame is
+    // put around it.
+    Menu { items } label: {
+      Image(systemName: "ellipsis.circle").font(.system(size: 15)).foregroundStyle(.secondary)
+        .frame(width: Metrics.hitTarget, height: Metrics.hitTarget)
+        .contentShape(Rectangle())
+    }
+      .menuStyle(.button)
+      .buttonStyle(.plain)
       .menuIndicator(.hidden)
       .fixedSize()
-      .frame(width: Metrics.hitTarget, height: Metrics.hitTarget)
-      .contentShape(Rectangle())
       .help("More for \(name)")
       .accessibilityLabel("More for \(name)")
   }

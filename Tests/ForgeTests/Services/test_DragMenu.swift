@@ -3,6 +3,11 @@ import XCTest
 @testable import Forge
 
 final class HoldKeysTests: XCTestCase {
+  /// The recorder says each key by its sign and its name, side by side.
+  func test_eachSignIsSaidWithItsName() {
+    XCTAssertEqual(KeyRecorder.spelled([.option, .command]), "⌥ Option ⌘ Command")
+  }
+
   func test_exactlyTheKeysChosen() {
     XCTAssertTrue(HoldKeys.shift.areHeld(.shift))
     XCTAssertTrue(HoldKeys.shift.areHeld([.shift, .capsLock]), "Caps Lock is not being held")

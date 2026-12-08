@@ -84,11 +84,17 @@ extension PresetEditorView {
         .onSubmit { focus = .description }
         .editableSurface()
         .accessibilityLabel(Text("Preset name"))
-      TextField("What it does, in a line", text: $description)
+      // The system's placeholder grey is under 3:1; this one is secondary's.
+      TextField("", text: $description)
         .font(.callout)
         .foregroundStyle(.secondary)
         .focused($focus, equals: .description)
         .onSubmit { focus = nil }
+        .background(alignment: .leading) {
+          if description.isEmpty {
+            Text("What it does, in a line").font(.callout).foregroundStyle(.secondary).allowsHitTesting(false).accessibilityHidden(true)
+          }
+        }
         .editableSurface()
         .accessibilityLabel(Text("Preset description"))
       reasonLine
@@ -266,7 +272,7 @@ extension PresetEditorView {
       }
       .padding(.horizontal, 10)
       .padding(.vertical, 6)
-      .background(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(Color.primary.opacity(0.06)))
+      .background(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(Surface.fill))
       StepListView(actions: branch.actions, container: branchID, render: { AnyView(renderStep($0)) }, endZone: { AnyView(renderEnd($0)) })
     }
     .frame(width: nested ? nil : 420)
@@ -350,8 +356,7 @@ extension PresetEditorView {
       category: document.binding(\.category, "Change Kind", undo: undo),
       inputFormats: document.binding(\.inputFormats, "Change Formats It Takes", undo: undo),
       nameTrigger: document.binding(\.nameTrigger, "Change Trigger Word", undo: undo),
-      gate: document.binding(\.gate, "Change Test", undo: undo),
-      isFromHabit: startedFromHabit
+      gate: document.binding(\.gate, "Change Test", undo: undo)
     )
   }
 

@@ -22,7 +22,7 @@ struct Tile<Content: View>: View {
   @ViewBuilder let content: Content
   @State private var isHovered = false
 
-  static var radius: CGFloat { 14 }
+  static var radius: CGFloat { Radius.card }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
@@ -46,8 +46,8 @@ struct Tile<Content: View>: View {
     }
     .padding(12)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    .background(RoundedRectangle(cornerRadius: Self.radius, style: .continuous).fill(Color.primary.opacity(0.05)))
-    .overlay(RoundedRectangle(cornerRadius: Self.radius, style: .continuous).strokeBorder(Color.primary.opacity(0.08)))
+    .background(RoundedRectangle(cornerRadius: Self.radius, style: .continuous).fill(Surface.fill))
+    .overlay(RoundedRectangle(cornerRadius: Self.radius, style: .continuous).strokeBorder(Surface.edge))
     .onHover { isHovered = $0 }
     .environment(\.tileIsLive, isHovered)
   }
@@ -86,6 +86,27 @@ struct SettingsCaption: View {
 }
 
 /// A control with its name above it.
+/// A pop-up as wide as the choice it shows, not as its longest one: a
+/// menu-style Picker is always as wide as its widest item.
+struct FittedPicker<Value: Hashable, Choices: View>: View {
+  let title: String
+  @Binding var selection: Value
+  /// What it shows: the chosen one's title.
+  let shown: String
+  @ViewBuilder let choices: Choices
+
+  var body: some View {
+    Menu {
+      Picker(title, selection: $selection) { choices }.pickerStyle(.inline).labelsHidden()
+    } label: {
+      Text(shown)
+    }
+    .fixedSize()
+    .accessibilityLabel(title)
+    .accessibilityValue(shown)
+  }
+}
+
 struct Labeled<Control: View>: View {
   let title: String
   @ViewBuilder let control: Control
@@ -178,7 +199,7 @@ struct FeedbackPreview: View {
     let line = HStack(spacing: 5) {
       Image(systemName: result == .whenNotDone ? "xmark" : "checkmark").font(.system(size: 7, weight: .heavy))
       Text(WordMark.word(result == .whenNotDone ? "gray" : "800px")).font(.system(size: 8.5, weight: .semibold))
-      Text(result == .whenNotDone ? "not for a JPEG…" : "photo.jpg").font(.system(size: 8.5)).foregroundStyle(Color(white: 0.85))
+      Text(result == .whenNotDone ? "not for a JPEG" : "photo.jpg").font(.system(size: 8.5)).foregroundStyle(Color(white: 0.85))
     }
     .foregroundStyle(result == .whenNotDone ? ResultInk.notDone : ResultInk.done)
     .padding(.horizontal, 7).frame(height: 18)
@@ -312,15 +333,15 @@ struct KeyRecorder: View {
         HStack(spacing: 6) {
           if let recording {
             Circle().fill(Color.red).frame(width: 7, height: 7)
-            Text(recording.held.isEmpty ? "Hold the keys…" : Self.names(recording.held)).foregroundStyle(.secondary)
+            Text(recording.held.isEmpty ? "Hold the keys…" : Self.spelled(recording.held)).foregroundStyle(.secondary)
           } else {
-            Text(keys.symbols).fontWeight(.semibold)
-            Text(Self.names(keys))
+            Text(Self.spelled(keys))
           }
           Spacer(minLength: 0)
         }
         .padding(.horizontal, 10)
-        .frame(width: 190, height: 26, alignment: .leading)
+        .frame(minWidth: 190, minHeight: 26, maxHeight: 26, alignment: .leading)
+        .fixedSize()
         .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.08)))
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(
           recording == nil ? Color.primary.opacity(0.15) : Color.accentColor, lineWidth: recording == nil ? 1 : 1.5
@@ -337,6 +358,12 @@ struct KeyRecorder: View {
 
   static func names(_ keys: HoldKeys) -> String {
     HoldKeys.all.filter { keys.contains($0.keys) }.map(\.name).joined(separator: " ")
+  }
+
+  /// "⌥ Option ⌘ Command": each sign beside the name of its key, as the
+  /// keyboard says neither alone to everybody.
+  static func spelled(_ keys: HoldKeys) -> String {
+    HoldKeys.all.filter { keys.contains($0.keys) }.map { "\($0.symbol) \($0.name)" }.joined(separator: " ")
   }
 }
 
@@ -444,8 +471,8 @@ struct AppList: View {
       }
       .padding(.horizontal, 4)
     }
-    .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.06)))
-    .clipShape(RoundedRectangle(cornerRadius: 8))
+    .background(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(Surface.fill))
+    .clipShape(RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
     .task(id: identifiers) {
       found = Dictionary(identifiers.map { ($0, (Self.name(of: $0), Self.icon(of: $0))) }) { first, _ in first }
     }

@@ -15,20 +15,20 @@ struct GeneralTab: View {
         VStack(alignment: .leading, spacing: 10) {
           Labeled(title: "Progress") {
             HStack(spacing: 10) {
-              Picker("Progress", selection: Binding(get: { shown }, set: { model.settings.workSign = $0 })) {
+              FittedPicker(title: "Progress", selection: Binding(get: { shown }, set: { model.settings.workSign = $0 }), shown: shown.title) {
                 ForEach(AppSettings.WorkSign.choices(hasNotch: hasNotch), id: \.self) { Text($0.title).tag($0) }
               }
-              .labelsHidden().fixedSize().help(shown.caption)
+              .help(shown.caption)
               Button("Try it") { model.signs.rehearse() }
                 .buttonStyle(.link)
                 .disabled(model.settings.workSign == .nowhere)
             }
           }
           Labeled(title: "Result") {
-            Picker("Result", selection: $model.settings.resultStyle) {
+            FittedPicker(title: "Result", selection: $model.settings.resultStyle, shown: model.settings.resultStyle.title) {
               ForEach(AppSettings.ResultStyle.allCases, id: \.self) { Text($0.title).tag($0) }
             }
-            .labelsHidden().fixedSize().help(model.settings.resultStyle.caption)
+            .help(model.settings.resultStyle.caption)
           }
         }
       }
@@ -66,10 +66,9 @@ struct GeneralTab: View {
           HStack {
             Text("Then")
             Spacer()
-            Picker("Then", selection: $model.settings.whenFinished) {
+            FittedPicker(title: "Then", selection: $model.settings.whenFinished, shown: model.settings.whenFinished.title) {
               ForEach(AppSettings.WhenFinished.allCases, id: \.self) { Text($0.title).tag($0) }
             }
-            .labelsHidden().fixedSize()
           }
         }
       }
@@ -81,6 +80,7 @@ struct GeneralTab: View {
 /// How files come out.
 struct ConversionsTab: View {
   @EnvironmentObject private var model: AppModel
+  private static let macLanguage = "The Mac’s language"
 
   var body: some View {
     Tile(symbol: "arrow.up.left.and.arrow.down.right", title: "Resizing to a size", line: "When a picture must fit a size. Presets can change it.") {
@@ -139,11 +139,11 @@ struct ConversionsTab: View {
       }
     )
     Tile(symbol: "waveform", title: "Language in recordings", line: "For what is said in videos and audio.") {
-      Picker("Language in recordings", selection: $model.settings.spokenLanguage) {
-        Text("The Mac’s language").tag("")
+      FittedPicker(title: "Language in recordings", selection: $model.settings.spokenLanguage,
+                   shown: Transcription.languages.first { $0.tag == model.settings.spokenLanguage }?.name ?? Self.macLanguage) {
+        Text(Self.macLanguage).tag("")
         ForEach(Transcription.languages, id: \.tag) { Text($0.name).tag($0.tag) }
       }
-      .labelsHidden().fixedSize()
     }
     .fixedSize(horizontal: false, vertical: true)
   }
@@ -165,7 +165,7 @@ struct NamesTab: View {
       },
       Tile(symbol: "arrow.left.arrow.right", title: "Convert when I change the extension", isOn: $model.settings.convertsRenames) {
         VStack(alignment: .leading, spacing: 6) {
-          Text("photo.pdf → photo.jpg").font(.callout.monospaced())
+          Text("photo.pdf → photo.jpg").font(.beforeAfter).foregroundStyle(.secondary)
           SettingsCaption(model.settings.createBackupBeforeOverwrite ? "The original is kept in Backups." : "The original stays beside it.")
           SettingsCaption("Works in")
           FlowLayout(spacing: 5) {
@@ -241,11 +241,9 @@ struct AutomaticTab: View {
       + " You see what happened as set in General › What you see.")
   }
 
-  /// Three side by side are narrow: the switch goes under the words.
+  /// The switch on the title's line, top right, as on every other tile.
   private func automatic(_ symbol: String, _ title: String, _ line: String, _ isOn: Binding<Bool>) -> some View {
-    Tile(symbol: symbol, title: title, line: line) {
-      Toggle(title, isOn: isOn).toggleStyle(.switch).labelsHidden().controlSize(.small)
-    }
+    Tile(symbol: symbol, title: title, line: line, isOn: isOn)
   }
 }
 

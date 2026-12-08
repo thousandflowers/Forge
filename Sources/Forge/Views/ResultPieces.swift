@@ -7,6 +7,9 @@ enum ResultInk {
   static let done = Color.green
   static let notDone = Color.orange
   static let undo = Color(nsColor: .systemBlue)
+  /// What a card says once it is put back. At 0.6 the green and the orange
+  /// read 3.5:1 on the dark ground over a white desktop; at 0.8, 5:1.
+  static let undoneFade = 0.8
 }
 
 /// What was asked of a file: a check for each thing done, a cross for each
@@ -48,7 +51,9 @@ struct UndoSlot: View {
   var body: some View {
     if card.hasUndo, card.failure == nil {
       if center.undone.contains(card.id) {
-        Text("Undone").font(.callout).foregroundStyle(.secondary)
+        // Faded with the rest of the card: the ground's ink, not secondary's,
+        // keeps it above 4.5:1.
+        Text("Undone").font(.callout).foregroundStyle(Color.primary.opacity(0.75))
       } else if center.tooLate.contains(card.id) {
         Text("Too late to undo").font(.callout).foregroundStyle(.secondary)
       } else if let why = center.couldNotUndo[card.id] {
@@ -83,7 +88,7 @@ struct ResultGround<Ground: Shape>: ViewModifier {
   func body(content: Content) -> some View {
     content
       // What it says fades once it is put back; the ground stays as dark.
-      .opacity(center.undone.contains(card.id) ? 0.6 : 1)
+      .opacity(center.undone.contains(card.id) ? ResultInk.undoneFade : 1)
       .background(shape.fill(Color.black.opacity(isNotch ? 1 : 0.84)))
       .overlay(shape.stroke(Color.white.opacity(isNotch ? 0 : 0.1), lineWidth: 1))
       .background(isNotch ? nil : shape.fill(Color.black).blur(radius: 10).opacity(0.25).offset(y: 4))

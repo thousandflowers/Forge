@@ -19,7 +19,7 @@ struct HabitStrip: View {
             Text("\(habit.times) times this week").font(.system(size: 11)).foregroundStyle(.secondary)
           }
           .padding(.horizontal, 10).padding(.vertical, 6)
-          .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.06)))
+          .background(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(Surface.fill))
           .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(.plain)

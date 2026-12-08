@@ -41,7 +41,7 @@ struct TemplateField: View {
       }
 
       Text(preview)
-        .font(.caption.monospaced())
+        .font(.beforeAfter)
         .foregroundStyle(.secondary)
         .lineLimit(1)
         .truncationMode(.middle)

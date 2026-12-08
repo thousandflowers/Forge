@@ -62,7 +62,7 @@ struct BlockLibraryView: View {
       }
     }
     .frame(width: 300)
-    .background(Color(nsColor: .controlBackgroundColor).opacity(0.5))
+    .background(Surface.fill)
     // A kind with fewer groups can leave the chosen one empty and out of reach.
     .onChange(of: groups) { now in if let chosen = group, !now.contains(chosen) { group = nil } }
   }
@@ -75,8 +75,10 @@ struct BlockLibraryView: View {
         let isChosen = group == item
         Button { group = isChosen ? nil : item } label: {
           HStack(spacing: 6) {
+            // All one grey: here a colour told apart nothing the name does not.
+            // The blocks below keep theirs, as on the canvas.
             Image(systemName: item.symbol)
-              .foregroundStyle(item.color == .gray ? Color.secondary : item.color)
+              .foregroundStyle(.secondary)
               .frame(width: 16)
               .accessibilityHidden(true)
             Text(item.rawValue).lineLimit(1).truncationMode(.tail)
@@ -86,7 +88,7 @@ struct BlockLibraryView: View {
           .padding(.horizontal, 8)
           .frame(height: 28)
           .background(RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
-            .fill(isChosen ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.05)))
+            .fill(isChosen ? Color.accentColor.opacity(0.16) : Surface.fill))
           .contentShape(Rectangle())
         }
         .buttonStyle(PressedRowStyle())
