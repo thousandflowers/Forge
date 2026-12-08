@@ -110,6 +110,29 @@ the commits; this is what somebody using it would notice.
 
 ### Changed
 
+- **History reads like a diary.** One sentence a moment, the latest first,
+  under Today, Yesterday and the date: *scatto1.png became JPEG, 800 px
+  wide*, and under it in grey where it went, how much lighter it is and who
+  started it (*Menu over the file*, *Convert*, *by Automatic*, *by the
+  folder Foto*), with a small square for each. Files converted together are
+  one sentence (*3 images became JPEG*); a click shows each of them under
+  it, another hides them. What was not done says so beside an orange dot.
+  Under the pointer, Undo and Show; once undone the row fades, says when and
+  what is back, and offers Run again. The words of a file's name that were
+  done are in the sentence, as the conversion took them. Conversions from
+  before this version have no square: who started them was not written
+  down, and it is not guessed. The page scrolls inside the window.
+- **You do these often.** The same steps done by hand five times or more in
+  a week show at the top of History, two at most: *PNG → JPEG, 800 px wide,
+  5 times this week, always into Foto, always by hand.* Make it a preset
+  saves it once; Watch abitudine for it, where all the originals came from
+  the same folder, watches that folder with it. The × sets one aside for
+  good. Steps already saved as a preset are not offered.
+- **A new preset can start from them.** New preset… (⌘N) offers the same
+  habits in a strip at the top, three at most: one click fills the steps
+  and the name, and nothing is saved until Save. With no habits the editor
+  is as it was.
+
 - **Show the result: four ways, and the quietest by default.** Settings ›
   General › When it is done. *Only when something is not done* shows
   nothing when every word was done, and otherwise a dark line in the corner
