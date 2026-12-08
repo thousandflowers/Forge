@@ -55,6 +55,8 @@ struct PresetEditorView: View {
   @State var pendingSave: (() -> Void)?
   /// Whether Save has been pressed: "Give it a name" waits until then.
   @State var triedSave = false
+  /// A habit was taken from the strip: it is not offered again.
+  @State var startedFromHabit = false
   @State var selection: EditorSelection?
   @FocusState var focus: Field?
 
@@ -141,6 +143,11 @@ struct PresetEditorView: View {
       }
       HStack(spacing: 0) {
         VStack(spacing: 0) {
+          let habits = startingHabits
+          if !habits.isEmpty {
+            HabitStrip(habits: habits, pick: start(from:))
+            Divider()
+          }
           canvas
           // The sample file after each step, small; click for the big view.
           PreviewStrip(preset: draft(), coordinator: model.coordinator, own: conversion?.sources.first) { original, step in
@@ -204,6 +211,20 @@ struct PresetEditorView: View {
       document.forget(undo)
       model.editorTitle = nil
     }
+  }
+
+  /// What is done often, offered to a new preset until one is taken.
+  private var startingHabits: [Habit] {
+    guard existing == nil, conversion == nil, offer == nil, !startedFromHabit else { return [] }
+    return HabitStrip.offered(model.habits())
+  }
+
+  /// Filled with what is done often, under its name: everything can still be
+  /// changed before it is saved, and ⌘Z empties it again.
+  private func start(from habit: Habit) {
+    document.change("Start from \(habit.title)", undo: undo) { $0 = Self.start(habit.preset, nil) }
+    name = habit.title
+    startedFromHabit = true
   }
 
   private var windowTitle: String {
