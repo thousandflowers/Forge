@@ -143,6 +143,9 @@ struct AppSettings: Codable, Sendable, Equatable {
   /// what is used.
   var menuPresets: [UUID] = []
 
+  /// Chains History was told Not now about: not offered as a habit again.
+  var habitsSetAside: [[Operation]] = []
+
   // MARK: - What everything starts from
   //
   // A preference here is what Forge does when a preset does not say otherwise.
@@ -239,6 +242,7 @@ extension AppSettings {
     case defaultFitMode, defaultQuality, privacy, nameTemplate, appearance, hidesDockIcon
     case lighterClipboard, lighterRecordings, friendlyDownloads, convertsRenames
     case dragMenu, dragMenuKeys, dragMenuIgnored, menuPresets, spokenLanguage, notchZone, workSign, wordMark, resultStyle
+    case habitsSetAside
   }
 
   /// Every key is optional on the way in. A setting added in a later version
@@ -271,5 +275,7 @@ extension AppSettings {
     resultStyle = (try? c.decodeIfPresent(ResultStyle.self, forKey: .resultStyle)).flatMap { $0 } ?? fresh.resultStyle
     menuPresets = try c.decodeIfPresent([UUID].self, forKey: .menuPresets) ?? fresh.menuPresets
     spokenLanguage = try c.decodeIfPresent(String.self, forKey: .spokenLanguage) ?? fresh.spokenLanguage
+    // A chain written by a later version is not worth every other setting.
+    habitsSetAside = (try? c.decodeIfPresent([[Operation]].self, forKey: .habitsSetAside)).flatMap { $0 } ?? fresh.habitsSetAside
   }
 }

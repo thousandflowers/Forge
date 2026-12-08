@@ -1,0 +1,232 @@
+import XCTest
+@testable import Forge
+
+/// What somebody does by hand again and again, found in History and nowhere
+/// else, and offered once as a preset.
+final class HabitsTests: XCTestCase {
+  private let photos = URL(fileURLWithPath: "/tmp/Photos", isDirectory: true)
+  private let downloads = URL(fileURLWithPath: "/tmp/Downloads", isDirectory: true)
+  private let now = Date(timeIntervalSince1970: 1_800_000_000)
+  private let jpeg800: [Forge.Operation] = [.convertFormat(to: .jpeg), .resize(width: 800, height: nil, fitMode: .proportional)]
+  private let webp: [Forge.Operation] = [.convertFormat(to: .gif)]
+
+  /// One conversion, `hoursAgo` before now, each an hour apart so none is converted with another.
+  private func entry(
+    _ name: String = "a.png", hoursAgo: Double, from folder: URL? = nil, into: URL? = nil, actions: [Forge.Operation]? = nil,
+    origin: HistoryOrigin? = .menu, status: ProcessingStatus = .completed
+  ) -> ProcessingHistory {
+    let source = (folder ?? photos).appendingPathComponent(name)
+    let made = (into ?? folder ?? photos).appendingPathComponent(source.deletingPathExtension().lastPathComponent + ".jpeg")
+    return ProcessingHistory(
+      fileURL: source, timestamp: now.addingTimeInterval(-hoursAgo * 3600), status: status, duration: 1,
+      outputURL: status == .completed ? made : nil, destinationFolder: into ?? folder ?? photos, actions: actions ?? jpeg800, origin: origin
+    )
+  }
+
+  private func times(_ count: Int, startingHoursAgo: Double = 1, _ make: (Double) -> ProcessingHistory) -> [ProcessingHistory] {
+    (0..<count).map { make(startingHoursAgo + Double($0)) }
+  }
+
+  private func habits(_ history: [ProcessingHistory], presets: [RulePreset] = [], setAside: [[Forge.Operation]] = []) -> [Habit] {
+    Habits.of(history, presets: presets, setAside: setAside, now: now)
+  }
+
+  // MARK: - What counts
+
+  func test_atTheThreshold_itIsAHabit_justUnder_itIsNot() {
+    XCTAssertEqual(Habits.atLeast, 5)
+    XCTAssertEqual(habits(times(Habits.atLeast) { entry(hoursAgo: $0) }).map(\.times), [5])
+    XCTAssertEqual(habits(times(Habits.atLeast - 1) { entry(hoursAgo: $0) }), [])
+  }
+
+  func test_filesConvertedTogether_countOnce() {
+    // Five files in one go, each begun as the one before ended.
+    let batch = (0..<5).map { index in
+      var one = entry("f\(index).png", hoursAgo: 1)
+      one.timestamp = now.addingTimeInterval(-3600 + Double(index))
+      return one
+    }
+    XCTAssertEqual(habits(batch), [], "one drop of five files is one time, not five")
+  }
+
+  func test_onlyByHand() {
+    XCTAssertEqual(habits(times(5) { entry(hoursAgo: $0, origin: .convert) }).count, 1)
+    XCTAssertEqual(habits(times(5) { entry(hoursAgo: $0, origin: .folder(photos)) }), [])
+    XCTAssertEqual(habits(times(5) { entry(hoursAgo: $0, origin: .automatic(.downloads)) }), [])
+    XCTAssertEqual(habits(times(5) { entry(hoursAgo: $0, origin: nil) }), [], "who did it is not known: not guessed")
+    let both = times(3) { entry(hoursAgo: $0, origin: .menu) } + times(2, startingHoursAgo: 10) { entry(hoursAgo: $0, origin: .convert) }
+    XCTAssertEqual(habits(both).map(\.times), [5], "the menu and Convert are both by hand")
+  }
+
+  func test_onlyThisWeek() {
+    let days = Double(Habits.days)
+    XCTAssertEqual(habits(times(4) { entry(hoursAgo: $0) } + [entry(hoursAgo: days * 24 + 1)]), [])
+    XCTAssertEqual(habits(times(4) { entry(hoursAgo: $0) } + [entry(hoursAgo: days * 24 - 1)]).count, 1)
+  }
+
+  func test_whatFailedOrWasUndone_doesNotCount() {
+    XCTAssertEqual(habits(times(4) { entry(hoursAgo: $0) } + [entry(hoursAgo: 20, status: .failed)]), [])
+    var undone = entry(hoursAgo: 20)
+    undone.undoneAt = now
+    XCTAssertEqual(habits(times(4) { entry(hoursAgo: $0) } + [undone]), [])
+  }
+
+  func test_eachChainIsItsOwn_theMostDoneFirst() {
+    let history = times(5) { entry(hoursAgo: $0, actions: webp) } + times(7, startingHoursAgo: 10) { entry(hoursAgo: $0) }
+    XCTAssertEqual(habits(history).map(\.actions), [jpeg800, webp])
+    XCTAssertEqual(habits(history).map(\.times), [7, 5])
+  }
+
+  // MARK: - What it is not offered for
+
+  func test_aPresetWithTheSameChain_coversIt() {
+    let history = times(5) { entry(hoursAgo: $0) }
+    let preset = RulePreset(name: "Web", description: "", category: .image, actions: jpeg800)
+    XCTAssertEqual(habits(history, presets: [preset]), [])
+    let other = RulePreset(name: "Other", description: "", category: .image, actions: webp)
+    XCTAssertEqual(habits(history, presets: [other]).count, 1)
+  }
+
+  func test_notNow_setsTheChainAside() {
+    let history = times(5) { entry(hoursAgo: $0) } + times(5, startingHoursAgo: 10) { entry(hoursAgo: $0, actions: webp) }
+    XCTAssertEqual(habits(history, setAside: [jpeg800]).map(\.actions), [webp])
+  }
+
+  func test_itsOwnPreset_coversIt_onceMade() throws {
+    let history = times(5) { entry(hoursAgo: $0) }
+    let habit = try XCTUnwrap(habits(history).first)
+    let made = habit.preset
+    XCTAssertEqual(made.name, habit.title)
+    XCTAssertEqual(made.actions, jpeg800)
+    XCTAssertEqual(made.category, .image)
+    XCTAssertEqual(made.inputFormats, ["png"], "PNG → JPEG takes PNGs, as its name says")
+    XCTAssertEqual(habits(history, presets: [made]), [])
+  }
+
+  // MARK: - What the tile says
+
+  func test_theTitle_isTheChainInWords() throws {
+    XCTAssertEqual(try XCTUnwrap(habits(times(5) { entry(hoursAgo: $0) }).first).title, "PNG → JPEG, 800 px wide")
+    let mixed = times(3) { entry("a.png", hoursAgo: $0) } + times(2, startingHoursAgo: 10) { entry("b.heic", hoursAgo: $0) }
+    XCTAssertEqual(try XCTUnwrap(habits(mixed).first).title, "JPEG, 800 px wide", "from PNG and HEIC: the format is not said")
+    XCTAssertNil(try XCTUnwrap(habits(mixed).first).preset.inputFormats)
+  }
+
+  func test_theLine_namesTheFolderOnlyWhereTheyAllWent() throws {
+    let same = try XCTUnwrap(habits(times(5) { entry(hoursAgo: $0) }).first)
+    XCTAssertEqual(same.line, "5 times this week, always into Photos, always by hand.")
+    let spread = times(3) { entry(hoursAgo: $0) } + times(2, startingHoursAgo: 10) { entry(hoursAgo: $0, into: downloads) }
+    XCTAssertEqual(try XCTUnwrap(habits(spread).first).line, "5 times this week, always by hand.")
+  }
+
+  func test_aFolderToWatch_onlyWhereTheyAllCameFromOne() throws {
+    XCTAssertEqual(try XCTUnwrap(habits(times(5) { entry(hoursAgo: $0) }).first).from, photos)
+    let spread = times(3) { entry(hoursAgo: $0) } + times(2, startingHoursAgo: 10) { entry(hoursAgo: $0, from: downloads) }
+    XCTAssertNil(try XCTUnwrap(habits(spread).first).from)
+  }
+
+  func test_afterwards_theLineSaysWhereItIsNow() throws {
+    let habit = try XCTUnwrap(habits(times(5) { entry(hoursAgo: $0) }).first)
+    XCTAssertEqual(habit.madeLine, "Now a preset, “PNG → JPEG, 800 px wide”: it’s in Presets and in Convert.")
+    XCTAssertEqual(habit.watchedLine, "Photos is watched too: a PNG put there becomes this by itself.")
+  }
+}
+
+/// The tile in History and the strip in a new preset ask the same question,
+/// in the same place.
+@MainActor
+final class HabitsInTheAppTests: BaseTestCase {
+  func test_theStrip_andTheTiles_comeFromOneFunction() throws {
+    let model = fresh()
+    let now = Date()
+    let photos = try folder("Photos")
+    // Sizes no preset of the first run asks for: those cover their chains.
+    let chains: [[Forge.Operation]] = (0..<4).map { [.convertFormat(to: .jpeg), .resize(width: 1201 + $0, height: nil, fitMode: .proportional)] }
+    model.history = chains.enumerated().flatMap { index, chain in
+      (0..<(5 + index)).map { time in
+        ProcessingHistory(
+          fileURL: photos.appendingPathComponent("a.heic"), timestamp: now.addingTimeInterval(-Double(index * 10 + time + 1) * 3600),
+          status: .completed, duration: 1, outputURL: photos.appendingPathComponent("a.out"), destinationFolder: photos,
+          actions: chain, origin: .convert
+        )
+      }
+    }
+    let all = Habits.of(model.history, presets: model.presets, setAside: model.settings.habitsSetAside, now: now)
+    XCTAssertEqual(all.count, 4)
+    XCTAssertEqual(model.habits(now: now), all)
+    XCTAssertEqual(HabitStrip.offered(model.habits(now: now)), Array(all.prefix(3)))
+    XCTAssertEqual(HabitTiles.offered(model.habits(now: now)), Array(all.prefix(2)))
+  }
+
+  /// Settings are the test process's own defaults: what one test set aside
+  /// is set back, or the next one would not see its habit.
+  private func fresh() -> AppModel {
+    let model = AppModel(persistence: store, results: ResultCenter(shows: false), help: HelpCenter(shows: false))
+    model.settings.habitsSetAside = []
+    addTeardownBlock { @MainActor in
+      model.settings.habitsSetAside = []
+      try? model.settings.save()
+    }
+    return model
+  }
+
+  private func habitual(_ model: AppModel, in photos: URL, now: Date) {
+    model.history = (0..<5).map { time in
+      ProcessingHistory(
+        fileURL: photos.appendingPathComponent("a.png"), timestamp: now.addingTimeInterval(-Double(time + 1) * 3600),
+        status: .completed, duration: 1, outputURL: photos.appendingPathComponent("a.jpeg"), destinationFolder: photos,
+        actions: [.convertFormat(to: .jpeg), .resize(width: 1234, height: nil, fitMode: .proportional)], origin: .menu
+      )
+    }
+  }
+
+  func test_makeItAPreset_keepsItWithoutLeavingHistory() throws {
+    let model = fresh()
+    let now = Date()
+    habitual(model, in: try folder("Photos"), now: now)
+    model.section = .history
+    let habit = try XCTUnwrap(model.habits(now: now).first)
+    let made = model.keep(habit)
+    XCTAssertEqual(model.presets.last?.id, made.id)
+    XCTAssertEqual(made.actions, habit.actions)
+    XCTAssertEqual(model.section, .history, "the tile says it is done, where it was clicked")
+    XCTAssertEqual(model.habits(now: now), [], "a preset now covers it")
+  }
+
+  func test_watchTheFolder_withThatPreset() throws {
+    let model = fresh()
+    addTeardownBlock { @MainActor in model.folders.forEach { model.toggleFolder($0, active: false) } }
+    let now = Date(), photos = try folder("Photos")
+    habitual(model, in: photos, now: now)
+    let habit = try XCTUnwrap(model.habits(now: now).first)
+    let watched = try XCTUnwrap(model.watch(habit))
+    XCTAssertEqual(watched.url.standardizedFileURL.path, photos.standardizedFileURL.path)
+    let preset = try XCTUnwrap(model.presets.first { $0.id == watched.ruleId })
+    XCTAssertEqual(preset.actions, habit.actions, "watched for the same chain, as a preset")
+    XCTAssertEqual(model.folders.count, 1)
+  }
+
+  func test_notNow_isKeptInSettings() throws {
+    let model = fresh()
+    let now = Date()
+    habitual(model, in: try folder("Photos"), now: now)
+    let habit = try XCTUnwrap(model.habits(now: now).first)
+    model.setAside(habit)
+    XCTAssertEqual(model.settings.habitsSetAside, [habit.actions])
+    XCTAssertEqual(model.habits(now: now), [])
+  }
+}
+
+final class HabitsSetAsideSettingTests: XCTestCase {
+  func test_setAside_isWrittenAndRead_andAbsentIsNone() throws {
+    var settings = AppSettings()
+    XCTAssertEqual(settings.habitsSetAside, [])
+    settings.habitsSetAside = [[.convertFormat(to: .jpeg)]]
+    let read = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
+    XCTAssertEqual(read.habitsSetAside, [[.convertFormat(to: .jpeg)]])
+    XCTAssertEqual(try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8)).habitsSetAside, [])
+    let unreadable = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"habitsSetAside":[[{"nothing":1}]],"defaultQuality":55}"#.utf8))
+    XCTAssertEqual(unreadable.habitsSetAside, [], "a chain from another version is not worth the other settings")
+    XCTAssertEqual(unreadable.defaultQuality, 55)
+  }
+}
