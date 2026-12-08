@@ -146,11 +146,11 @@ final class FolderChoicesTests: XCTestCase {
     XCTAssertEqual(beside.summary(presetName: nil), "Renamed → as its name says → next to it")
     var replacing = folder(.everything, .none, preset: UUID())
     replacing.destinationMode = .overwrite
-    XCTAssertEqual(replacing.summary(presetName: "Compress"), "Anything new → Compress → in its place")
+    XCTAssertEqual(replacing.summary(presetName: "Compress"), "Anything arrives → Compress → in its place")
     var moving = folder(.placed, .named, preset: UUID())
     moving.destinationMode = .moveTo
     moving.destinationURL = URL(fileURLWithPath: "/tmp/Instagram")
-    XCTAssertEqual(moving.summary(presetName: "Square"), "Put in a named subfolder → Square → moved into Instagram")
+    XCTAssertEqual(moving.summary(presetName: "Square"), "Lands in a subfolder that asks → Square → moved into Instagram")
   }
 
   /// A folder that does what names say was never asked where: it replaces
@@ -161,7 +161,7 @@ final class FolderChoicesTests: XCTestCase {
     var stored = folder(.renamed, .none)
     stored.destinationMode = .overwrite
     XCTAssertEqual(stored.asItWorks(backsUp: false).summary(presetName: nil), "Renamed → as its name says → next to it")
-    XCTAssertEqual(stored.asItWorks(backsUp: false).example(for: "a.png", preset: nil).result, "800 wide, next to it")
+    XCTAssertEqual(stored.asItWorks(backsUp: false).example(for: "a.png", preset: nil).result, "800 px wide, next to it")
     stored.destinationMode = .copyTo
     XCTAssertEqual(stored.asItWorks(backsUp: true).summary(presetName: nil), "Renamed → as its name says → in its place")
     var preset = folder(.renamed, .none, preset: UUID())
@@ -177,7 +177,7 @@ final class FolderChoicesTests: XCTestCase {
     let names = folder(.renamed, .none)
     let example = names.example(for: "holiday.png", preset: nil)
     XCTAssertEqual(example.name, "holiday_800px.png")
-    XCTAssertEqual(example.result, "800 wide, next to it")
+    XCTAssertEqual(example.result, "800 px wide, next to it")
 
     let lands = folder(.placed, .named)
     XCTAssertEqual(lands.example(for: "holiday.png", preset: nil).name, "Trip_800px/holiday.png")
@@ -188,6 +188,45 @@ final class FolderChoicesTests: XCTestCase {
     let made = anything.example(for: "holiday.png", preset: jpeg)
     XCTAssertEqual(made.name, "holiday.png")
     XCTAssertEqual(made.result, "JPEG, in its place")
+  }
+
+  /// A word in the name that changes what the preset does is said to be
+  /// the name's doing: the preset alone would not make that.
+  func test_aWordThatChangesThePreset_isSaidToBeTheNames() {
+    WordMark.current = "_"
+    let jpeg = RulePreset(name: "Web", description: "", category: .image, actions: [.convertFormat(to: .jpeg)])
+    let renamed = folder(.renamed, .none, preset: jpeg.id)
+    XCTAssertEqual(renamed.example(for: "a.png", preset: jpeg).result, "JPEG · 800 px wide, because the name asks, next to it")
+    var asked = jpeg
+    asked.nameTrigger = "web"
+    XCTAssertEqual(renamed.example(for: "a.png", preset: asked).result, "JPEG, next to it", "its own word asks for nothing else")
+  }
+
+  /// The example is a file the rule above it would take, and one Forge did
+  /// not make; where there is none, a made-up one it would take.
+  func test_theExampleFile_isOneTheRuleTakes() throws {
+    let place = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: place) }
+    let write = { (name: String, age: TimeInterval) throws -> URL in
+      let url = place.appendingPathComponent(name)
+      try Data("x".utf8).write(to: url)
+      try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-age)], ofItemAtPath: url.path)
+      return url
+    }
+    _ = try write("old.png", 300)
+    _ = try write("tavola5.jpeg", 10)
+    let made = try write("made.png", 5)
+    var pngOnly = RulePreset(name: "P", description: "", category: .image, actions: [.convertFormat(to: .jpeg)])
+    pngOnly.inputFormats = ["png"]
+
+    XCTAssertEqual(MonitoredFolder.exampleFile(in: place, preset: pngOnly, made: [made.standardizedFileURL.path]), "old.png")
+    XCTAssertEqual(MonitoredFolder.exampleFile(in: place, preset: nil, made: [made.standardizedFileURL.path]), "tavola5.jpeg")
+    var heicOnly = pngOnly
+    heicOnly.inputFormats = ["heic"]
+    XCTAssertEqual(MonitoredFolder.exampleFile(in: place, preset: heicOnly, made: []), "photo.heic", "none there: made up, of a kind it takes")
+    let video = RulePreset(name: "V", description: "", category: .video, actions: [])
+    XCTAssertEqual(MonitoredFolder.exampleFile(in: place, preset: video, made: []), "clip.mov")
   }
 
   /// The example is about a file that asks nothing yet: one that already

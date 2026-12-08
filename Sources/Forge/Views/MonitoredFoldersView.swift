@@ -200,10 +200,12 @@ private struct FolderPane: View {
       .padding(Metrics.inset + 2)
     }
     .safeAreaInset(edge: .bottom) { foot }
-    .task(id: folder.url) {
-      let url = folder.url
+    .task(id: [folder.url.path, folder.ruleId.uuidString]) {
+      // A file the rule shown above would take, and not one Forge made.
+      let url = folder.url, preset = preset
+      let made = Set(model.history.flatMap(\.outputs).map(\.standardizedFileURL.path))
       // Off the main thread: Downloads can hold thousands.
-      sample = await Task.detached { Self.realFile(in: url) }.value ?? "photo.jpg"
+      sample = await Task.detached { MonitoredFolder.exampleFile(in: url, preset: preset, made: made) }.value
     }
     .modifier(FolderRemoval(folder: folder, isAsking: $isAsking))
   }
@@ -240,11 +242,9 @@ private struct FolderPane: View {
   private var choice: MonitoredFolder.Choice { folder.choice }
 
   @ViewBuilder private var when: some View {
-    Picker("When", selection: Binding(get: { choice.when }, set: { set(choice.choosing($0)) })) {
+    FittedPicker(title: "When", selection: Binding(get: { choice.when }, set: { set(choice.choosing($0)) }), shown: choice.when.title) {
       ForEach(MonitoredFolder.When.allCases, id: \.self) { Text($0.title).tag($0) }
     }
-    .labelsHidden()
-    .fixedSize()
     HStack(spacing: 8) {
       Toggle("In subfolders too", isOn: Binding(get: { choice.inSubfolders }, set: { set(choice.ticking($0)) }))
         .toggleStyle(.checkbox)
@@ -324,23 +324,12 @@ private struct FolderPane: View {
     }
     .padding(12)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(RoundedRectangle(cornerRadius: Radius.control + 2, style: .continuous).fill(Color.primary.opacity(0.05)))
+    .background(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(Surface.fill))
     .accessibilityElement(children: .combine)
   }
 
   /// The newest file in it whose name asks nothing yet, where there is one:
   /// the example is about a file that is really there.
-  nonisolated private static func realFile(in folder: URL) -> String? {
-    let keys: [URLResourceKey] = [.isRegularFileKey, .contentModificationDateKey]
-    let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])) ?? []
-    let dated = files.compactMap { url -> (URL, Date)? in
-      guard MonitoredFolder.asksNothing(url.lastPathComponent),
-            let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { return nil }
-      return (url, values.contentModificationDate ?? .distantPast)
-    }
-    return dated.max { $0.1 < $1.1 }?.0.lastPathComponent
-  }
-
   // MARK: - Foot
 
   private var foot: some View {

@@ -110,11 +110,26 @@ the commits; this is what somebody using it would notice.
 
 ### Changed
 
+- **One look, one set of words.** Tiles and cards round at 12, boxes,
+  rows and editor blocks at 8, all in the same greys; pop-ups are as wide
+  as what they show, not their longest choice; on the Automatic tab each
+  switch sits top right, on its title's line. Formats are named one way
+  everywhere (*WebP*, not *WEBP*), sizes say *px* (*800 px wide*), the
+  Convert button says what the sheet says (*Convert 1 image*), the Folders
+  list says what the When pop-up says, and *All 21 changes…* says what it
+  shows. In Folders, a path in your home starts with *~*, and the example
+  is a file the folder's rule takes: the newest there, or a made-up one.
+  A habit already covered by a watched folder says which, and why, on its
+  tile. The key recorder says each sign with its name (*⌥ Option ⌘
+  Command*); a preset started from a habit says *Takes PNG*, once. An
+  undone result card and the editor's empty description read at 4.5:1 or
+  more; the ⋯ on a preset takes a click anywhere in its 24 points.
+
 - **History reads like a diary.** One sentence a moment, the latest first,
-  under Today, Yesterday and the date: *scatto1.png became JPEG, 800
+  under Today, Yesterday and the date: *scatto1.png became JPEG, 800 px
   wide*, and under it in grey where it went, how much lighter it is and who
-  started it (*Menu over the file*, *Convert*, *by Automatic*, *by the
-  folder Foto*), with a small square for each. A row reads time, square,
+  started it (*by the menu over the file*, *by Convert*, *by Automatic*,
+  *by the folder Foto*), with a small square for each. A row reads time, square,
   pictures of what was made, sentence: the pictures only for files still
   there, in a column of their own, so every sentence starts at the same
   place. Several are a deck of cards, a little crooked, with *+5* where

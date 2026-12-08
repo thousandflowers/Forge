@@ -43,10 +43,10 @@ extension MonitoredFolder {
     /// In the list, before the arrow.
     var short: String {
       switch self {
-      case .anything: return "Anything new"
+      case .anything: return "Anything arrives"
       case .renamed: return "Renamed"
-      case .lands: return "Put in a named subfolder"
-      case .renamedOrLands: return "Renamed or put in a named subfolder"
+      case .lands: return "Lands in a subfolder that asks"
+      case .renamedOrLands: return "Renamed, or lands in a subfolder that asks"
       }
     }
 
@@ -204,6 +204,44 @@ extension MonitoredFolder {
     let base = preset?.actions ?? []
     let steps = name == sample ? base : NameTokens.applying(to: base, from: typed)
     let what = steps.isEmpty ? "converted" : steps.map(PresetChip.text).joined(separator: " · ")
-    return (name, "\(what), \(whereItGoes)")
+    // The preset alone would not make that: the word in the name changed it.
+    let because = preset != nil && steps != base ? ", because the name asks" : ""
+    return (name, "\(what)\(because), \(whereItGoes)")
+  }
+
+  /// Made-up files to give the example with, one of each kind: the first the
+  /// rule takes, where the folder holds none.
+  private static let madeUp = ["photo.png", "clip.mov", "song.m4a", "letter.pdf", "table.csv"]
+
+  /// The newest file in the folder that the rule above would take, that asks
+  /// nothing yet and that Forge did not make; else a made-up one it would take.
+  static func exampleFile(in folder: URL, preset: RulePreset?, made: Set<String>) -> String {
+    let keys: [URLResourceKey] = [.isRegularFileKey, .contentModificationDateKey]
+    let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])) ?? []
+    let dated = files.compactMap { url -> (URL, Date)? in
+      guard asksNothing(url.lastPathComponent), takes(url, preset), !made.contains(url.standardizedFileURL.path),
+            let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { return nil }
+      return (url, values.contentModificationDate ?? .distantPast)
+    }
+    return dated.max { $0.1 < $1.1 }?.0.lastPathComponent ?? madeUpName(for: preset)
+  }
+
+  /// What the preset takes; without one, anything Forge can convert.
+  private static func takes(_ url: URL, _ preset: RulePreset?) -> Bool {
+    guard let preset else { return kind(of: url.pathExtension) != nil }
+    return preset.accepts(url)
+  }
+
+  private static func kind(of pathExtension: String) -> ConvertKind? {
+    UTType(filenameExtension: pathExtension).flatMap { ConvertKind(fileType: $0) }
+  }
+
+  /// One named for what it is: a HEIC is `photo.heic`, a film `clip.mov`.
+  private static func madeUpName(for preset: RulePreset?) -> String {
+    let named = (preset?.inputFormats ?? []).map { format in
+      let stem = madeUp.first { kind(of: ($0 as NSString).pathExtension) == kind(of: format) } ?? "photo"
+      return "\((stem as NSString).deletingPathExtension).\(format)"
+    }
+    return (named + madeUp).first { takes(URL(fileURLWithPath: "/\($0)"), preset) } ?? "photo.png"
   }
 }
