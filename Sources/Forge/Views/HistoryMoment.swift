@@ -3,8 +3,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// One moment of History, said in one sentence: the time, who did it, what
-/// became of what, and a grey line under it. At rest the results sit on the
-/// right; under the pointer they give way to what can be done.
+/// was made, then what became of what and a grey line under it. Under the
+/// pointer, on the right, what can be done; at rest, nothing there.
 struct HistoryMoment: View {
   @EnvironmentObject private var model: AppModel
   let run: HistoryRun
@@ -12,7 +12,8 @@ struct HistoryMoment: View {
   let toggle: () -> Void
 
   @State private var isHovered = false
-  /// Each file's weight, looked up on the disk away from the main thread.
+  /// Each file as it is on the disk now: its weight, its picture, whether it
+  /// can be put back. Looked up away from the main thread, never in `body`.
   @State private var weighed: [UUID: Recent] = [:]
 
   private static let square: CGFloat = 26
@@ -23,7 +24,10 @@ struct HistoryMoment: View {
       Text(HistoryDay.time(of: run.newest.timestamp))
         .font(.system(size: 12).monospacedDigit()).foregroundStyle(.secondary)
         .frame(width: 66, alignment: .leading).padding(.top, 5)
-      originSquare
+      originSquare.padding(.top, 2)
+      HistoryThumbs(pictures: run.entries.compactMap { weighed[$0.id]?.picture }, failed: run.entries.allSatisfy { $0.status != .completed })
+        .frame(width: HistoryThumbs.column, alignment: .leading)
+        .opacity(run.isUndone ? 0.35 : 1)
       VStack(alignment: .leading, spacing: 4) {
         (Text(said.subject).fontWeight(.semibold) + Text(said.rest))
           .font(.system(size: 14))
@@ -34,11 +38,7 @@ struct HistoryMoment: View {
         if isOpen { files }
       }
       Spacer(minLength: 12)
-      ZStack(alignment: .topTrailing) {
-        HistoryThumbs(entries: run.entries, failed: run.entries.allSatisfy { $0.status != .completed })
-          .opacity(isHovered ? 0 : (run.isUndone ? 0.35 : 1))
-        actions.opacity(isHovered ? 1 : 0).allowsHitTesting(isHovered)
-      }
+      actions.opacity(isHovered ? 1 : 0).allowsHitTesting(isHovered)
     }
     .padding(14)
     .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(isHovered ? Color.primary.opacity(0.05) : .clear))
@@ -85,15 +85,21 @@ struct HistoryMoment: View {
   }
 
   /// Under the pointer: Undo and Show, Run again once undone, Show alone
-  /// where nothing was made.
+  /// where nothing was made. Being put back, it says so.
   private var actions: some View {
-    HStack(spacing: 8) {
-      if run.isUndone {
+    let undoable = run.entries.filter { weighed[$0.id]?.canUndo == true }
+    return HStack(spacing: 8) {
+      if run.entries.contains(where: { model.undoing.contains($0.id) }) {
+        HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Undoing…") }
+          .font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary).frame(height: 26)
+      } else if run.isUndone {
         if run.canRunAgain { Pill(symbol: "arrow.clockwise", title: "Run again") { model.runAgain(run.entries) } }
-      } else if run.entries.contains(where: Undo.isPossible) {
-        Pill(symbol: "arrow.uturn.backward", title: "Undo") { run.entries.filter(Undo.isPossible).forEach { model.undo($0) } }
+      } else if !undoable.isEmpty {
+        Pill(symbol: "arrow.uturn.backward", title: "Undo") { model.undo(undoable) }
       }
-      Pill(symbol: "folder", title: "Show") { NSWorkspace.shared.activateFileViewerSelecting(HistoryThumbs.shown(run.entries)) }
+      Pill(symbol: "folder", title: "Show") {
+        NSWorkspace.shared.activateFileViewerSelecting(run.entries.compactMap { weighed[$0.id]?.picture })
+      }
     }
   }
 
@@ -102,7 +108,8 @@ struct HistoryMoment: View {
     VStack(alignment: .leading, spacing: 0) {
       ForEach(run.entries.reversed()) { entry in
         HStack(spacing: 10) {
-          HistoryThumb(entry: entry, height: 22).frame(width: 30, alignment: .leading)
+          Group { if let picture = weighed[entry.id]?.picture { HistoryThumb(url: picture, height: 22) } }
+            .frame(width: 30, alignment: .leading)
           Text(HistoryRun.name(of: entry)).font(.system(size: 12.5)).lineLimit(1).truncationMode(.middle)
           if HistoryRun.hasProblem(entry) { NotDoneDot() }
           Spacer(minLength: 8)
@@ -155,49 +162,42 @@ private struct Pill: View {
   }
 }
 
-/// What was made, a few of them, overlapping.
+/// What was made, a few of them, overlapping: only files that are there.
 private struct HistoryThumbs: View {
-  let entries: [ProcessingHistory]
+  let pictures: [URL]
   /// Nothing was made: the original stands there, with the dot.
   let failed: Bool
 
   private static let size: CGFloat = 30
   private static let most = 3
+  /// Room for the most there can be, kept with none, so that every row's
+  /// sentence starts at the same place.
+  static let column = size * 1.3 + CGFloat(most - 1) * size * 0.45
 
   var body: some View {
-    let shown = Array(entries.prefix(Self.most))
-    ZStack(alignment: .leading) {
-      ForEach(Array(shown.enumerated()).reversed(), id: \.element.id) { index, entry in
-        HistoryThumb(entry: entry, height: Self.size).offset(x: CGFloat(index) * Self.size * 0.45)
+    let shown = Array(pictures.prefix(Self.most))
+    if !shown.isEmpty {
+      ZStack(alignment: .leading) {
+        ForEach(Array(shown.enumerated()).reversed(), id: \.offset) { index, picture in
+          HistoryThumb(url: picture, height: Self.size).offset(x: CGFloat(index) * Self.size * 0.45)
+        }
       }
+      .frame(width: Self.size * 1.3 + CGFloat(shown.count - 1) * Self.size * 0.45, alignment: .leading)
+      .overlay(alignment: .bottomTrailing) { if failed { NotDoneDot().offset(x: 2, y: 2) } }
     }
-    .frame(width: Self.size * 1.3 + CGFloat(max(0, shown.count - 1)) * Self.size * 0.45, alignment: .leading)
-    .overlay(alignment: .bottomTrailing) { if failed { NotDoneDot().offset(x: 2, y: 2) } }
-  }
-
-  /// What there is to show in the Finder: what was made, or the originals.
-  static func shown(_ entries: [ProcessingHistory]) -> [URL] {
-    entries.map(HistoryThumb.result).filter { FileManager.default.fileExists(atPath: $0.path) }
   }
 }
 
-/// A file in History as a picture: what was made, or the original where
-/// nothing made is left.
+/// A file in History as a picture.
 struct HistoryThumb: View {
-  let entry: ProcessingHistory
+  let url: URL
   let height: CGFloat
 
   var body: some View {
-    PreviewImage(url: Self.result(entry), maxPixels: Int(height * 4))
+    PreviewImage(url: url, maxPixels: Int(height * 4))
       .frame(width: height * 1.3, height: height)
       .clipShape(RoundedRectangle(cornerRadius: height * 0.2, style: .continuous))
       .overlay(RoundedRectangle(cornerRadius: height * 0.2, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
       .accessibilityHidden(true)
-  }
-
-  /// What was made and is still there, or the original.
-  static func result(_ entry: ProcessingHistory) -> URL {
-    guard !entry.isUndone else { return entry.fileURL }
-    return entry.outputs.first { FileManager.default.fileExists(atPath: $0.path) } ?? entry.fileURL
   }
 }
