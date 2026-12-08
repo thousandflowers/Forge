@@ -197,6 +197,26 @@ final class HistoryActionTests: BaseTestCase {
     XCTAssertNotNil(model.lastError)
   }
 
+  /// History's pill and its menu run a row again the one way: a dropped
+  /// folder as the folder, its tree kept; files as the same files.
+  func test_runAgain_aFolderAsTheFolder_filesAsTheFiles() throws {
+    let model = AppModel(persistence: store)
+    let root = try folder("shoot")
+    let inside = try Fixture.image(at: root.appendingPathComponent("a.png"))
+    var dropped = Self.entry(file: inside, actions: [.convertFormat(to: .jpeg)])
+    dropped.folder = FolderRun(root: root, presetId: nil)
+    XCTAssertTrue(HistoryRun(entries: [dropped]).canRunAgain)
+
+    model.runAgain([dropped])
+    XCTAssertEqual(model.droppedFolders.map(\.root), [root], "the folder again, subfolders and all")
+    XCTAssertNil(model.pending, "never flattened into a list of files")
+
+    let loose = Self.entry(file: try Fixture.image(at: path("b.png")), actions: [.convertFormat(to: .jpeg)])
+    model.runAgain([loose])
+    XCTAssertEqual(model.pending?.files, [loose.fileURL])
+    XCTAssertEqual(model.droppedFolders.count, 1)
+  }
+
   func test_aFolderDroppedIsPlannedAndTheFilesBesideItAreNot() throws {
     let model = AppModel(persistence: store)
     let root = try folder("shoot")

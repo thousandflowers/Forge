@@ -89,7 +89,7 @@ struct HistoryMoment: View {
   private var actions: some View {
     HStack(spacing: 8) {
       if run.isUndone {
-        if run.newest.isRepeatable { Pill(symbol: "arrow.clockwise", title: "Run again") { model.rerun(run.entries) } }
+        if run.canRunAgain { Pill(symbol: "arrow.clockwise", title: "Run again") { model.runAgain(run.entries) } }
       } else if run.entries.contains(where: Undo.isPossible) {
         Pill(symbol: "arrow.uturn.backward", title: "Undo") { run.entries.filter(Undo.isPossible).forEach { model.undo($0) } }
       }

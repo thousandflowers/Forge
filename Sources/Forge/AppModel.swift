@@ -590,6 +590,14 @@ final class AppModel: ObservableObject {
 
   func rerun(_ entry: ProcessingHistory) { rerun([entry]) }
 
+  /// A row of History run again as it was run: a dropped folder as the
+  /// folder, its subfolders kept and new files in; files as the same files.
+  /// History's pill and its menu both ask this.
+  func runAgain(_ entries: [ProcessingHistory]) {
+    guard let newest = entries.first else { return }
+    if newest.folder != nil { rerunFolder(newest) } else { rerun(entries) }
+  }
+
   /// Files converted together, together again: the newest one's chain, on
   /// all of their originals.
   func rerun(_ entries: [ProcessingHistory]) {

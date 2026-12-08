@@ -39,14 +39,18 @@ struct HistoryMenu: View {
       // by this very conversion. What is gone is said out loud rather than
       // silently dropped, and what is here still goes through the ordinary
       // confirmation before anything is replaced.
-      Button(isOne ? "Run again on the same file…" : "Run again on the same files…") { model.rerun(entries) }
-        .disabled(!entries.contains { FileManager.default.fileExists(atPath: $0.fileURL.path) })
+      // A dropped folder's files are run again as the folder, below: as a
+      // list they would lose their subfolders, and each its own steps.
+      if isOne || newest.folder == nil {
+        Button(isOne ? "Run again on the same file…" : "Run again on the same files…") { model.rerun(entries) }
+          .disabled(!entries.contains { FileManager.default.fileExists(atPath: $0.fileURL.path) })
+      }
     }
 
     // Outside the check above: a folder run only by its words records no
     // steps of its own, and is planned again from its folders' names.
     if let folder = newest.folder {
-      Button("Run again on “\(folder.root.lastPathComponent)”…") { model.rerunFolder(newest) }
+      Button("Run again on “\(folder.root.lastPathComponent)”…") { model.runAgain([newest]) }
         .disabled(!FileManager.default.fileExists(atPath: folder.root.path))
     }
 

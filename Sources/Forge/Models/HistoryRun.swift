@@ -50,6 +50,10 @@ struct HistoryRun: Identifiable {
     runs.first { $0.entries.contains { $0.id == id } }
   }
 
+  /// A folder is run again from its folders' names, steps or none; files
+  /// need the steps.
+  var canRunAgain: Bool { newest.folder != nil || newest.isRepeatable }
+
   /// Every file that was converted has been put back.
   var isUndone: Bool {
     let done = entries.filter { $0.status == .completed }
