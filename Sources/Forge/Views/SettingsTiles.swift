@@ -411,16 +411,19 @@ final class KeyListener: ObservableObject {
 struct AppList: View {
   @Binding var identifiers: [String]
   @State private var chosen: String?
+  /// Each app's name and icon, asked of the system once for each list.
+  @State private var found: [String: (name: String, icon: NSImage)] = [:]
 
   var body: some View {
     VStack(spacing: 0) {
       if identifiers.isEmpty {
-        Text("None").foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(10)
+        Text("No apps. Add one with +.").font(.callout).foregroundStyle(.secondary)
+          .frame(maxWidth: .infinity, alignment: .leading).padding(10)
       }
       ForEach(identifiers, id: \.self) { identifier in
         HStack(spacing: 8) {
-          Image(nsImage: Self.icon(of: identifier)).resizable().frame(width: 20, height: 20)
-          Text(Self.name(of: identifier)).lineLimit(1)
+          Image(nsImage: found[identifier]?.icon ?? NSWorkspace.shared.icon(for: .application)).resizable().frame(width: 20, height: 20)
+          Text(found[identifier]?.name ?? identifier).lineLimit(1)
           Spacer()
         }
         .padding(.horizontal, 10).padding(.vertical, 5)
@@ -432,7 +435,7 @@ struct AppList: View {
       Divider()
       HStack(spacing: 0) {
         IconButton("plus", help: "Add an app…", action: add)
-        IconButton("minus", help: chosen.map { "Remove \(Self.name(of: $0))" } ?? "Remove") {
+        IconButton("minus", help: chosen.map { "Remove \(found[$0]?.name ?? $0)" } ?? "Remove") {
           identifiers = identifiers.filter { $0 != chosen }
           chosen = nil
         }
@@ -443,6 +446,9 @@ struct AppList: View {
     }
     .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.06)))
     .clipShape(RoundedRectangle(cornerRadius: 8))
+    .task(id: identifiers) {
+      found = Dictionary(identifiers.map { ($0, (Self.name(of: $0), Self.icon(of: $0))) }) { first, _ in first }
+    }
   }
 
   static func name(of identifier: String) -> String {

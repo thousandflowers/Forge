@@ -22,9 +22,11 @@ struct HistoryDeck: View {
     ZStack {
       if Deck.moves(reduceMotion: reduceMotion) {
         cards(shown, deck: deck, posed: isOpen ? deck.open(style) : deck.rest, isOpen: isOpen)
+      } else if isOpen {
+        // Still, one fades into the other; the open one is built only while open.
+        cards(shown, deck: deck, posed: deck.open(style), isOpen: true).transition(.opacity)
       } else {
-        cards(shown, deck: deck, posed: deck.rest, isOpen: false).opacity(isOpen ? 0 : 1)
-        cards(shown, deck: deck, posed: deck.open(style), isOpen: true).opacity(isOpen ? 1 : 0)
+        cards(shown, deck: deck, posed: deck.rest, isOpen: false).transition(.opacity)
       }
     }
     .frame(width: Deck.column, height: Self.height)
