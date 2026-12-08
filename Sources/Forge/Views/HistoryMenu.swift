@@ -23,6 +23,11 @@ struct HistoryMenu: View {
         .keyboardShortcut(isOne && model.nextUndo == newest.id ? KeyboardShortcut("z") : nil)
       Divider()
     }
+    let redoable = entries.filter(Redo.isPossible)
+    if !redoable.isEmpty {
+      Button("Redo") { model.redo(redoable) }
+      Divider()
+    }
     if newest.isRepeatable {
       // Saved at once, and Presets shown: nothing is asked, so no "…".
       Button("Save as preset") { model.savePreset(from: newest) }

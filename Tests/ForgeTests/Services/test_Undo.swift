@@ -19,7 +19,7 @@ final class UndoTests: BaseTestCase {
   /// is somebody's.
   @discardableResult
   private func undo(_ entry: ProcessingHistory) throws -> URL? {
-    try Undo.run(entry) { try FileManager.default.removeItem(at: $0) }
+    try Undo.run(entry) { try FileManager.default.removeItem(at: $0); return nil }.restored
   }
 
   func test_aCopyIsTakenAwayAndTheOriginalIsNotTouched() async throws {
@@ -56,7 +56,7 @@ final class UndoTests: BaseTestCase {
   func test_aWatchedFolderDoesNotTakeWhatWasPutBack() async throws {
     let source = try Fixture.image(at: path("a_2MB.png"))
     let model = AppModel(persistence: store)
-    model.undo(try await convert(source, .overwrite)) { try FileManager.default.removeItem(at: $0) }
+    model.undo(try await convert(source, .overwrite)) { try FileManager.default.removeItem(at: $0); return nil }
     XCTAssertTrue(exists(source))
     XCTAssertTrue(model.wroteThis(source))
   }
@@ -70,7 +70,7 @@ final class UndoTests: BaseTestCase {
     for name in ["a", "b", "c"] { entries.append(try await convert(try Fixture.image(at: path("\(name).png")), .copyTo, to: out)) }
     try FileManager.default.removeItem(at: try XCTUnwrap(entries[1].outputURL))
     let model = AppModel(persistence: store, results: ResultCenter(shows: false))
-    model.discard = { try FileManager.default.removeItem(at: $0) }
+    model.discard = { try FileManager.default.removeItem(at: $0); return nil }
     await model.refreshHistory()
 
     let undoing = model.undo(entries)
@@ -92,7 +92,7 @@ final class UndoTests: BaseTestCase {
     let out = try folder("out")
     let entry = try await convert(try Fixture.image(at: path("a.png")), .copyTo, to: out)
     let model = AppModel(persistence: store, results: ResultCenter(shows: false))
-    model.discard = { try FileManager.default.removeItem(at: $0) }
+    model.discard = { try FileManager.default.removeItem(at: $0); return nil }
     await model.refreshHistory()
 
     let row = model.undo([entry])
@@ -111,7 +111,7 @@ final class UndoTests: BaseTestCase {
     let source = try Fixture.image(at: path("a_2MB.png"))
     let model = AppModel(persistence: store)
     model.putBackLands = 200_000_000
-    model.undo(try await convert(source, .overwrite)) { try FileManager.default.removeItem(at: $0) }
+    model.undo(try await convert(source, .overwrite)) { try FileManager.default.removeItem(at: $0); return nil }
     XCTAssertTrue(model.wroteThis(source), "while it lands")
     try await Task.sleep(nanoseconds: 600_000_000)
     XCTAssertFalse(model.wroteThis(source), "the same name typed again would not be heard")
@@ -399,7 +399,7 @@ final class CommandZTests: BaseTestCase {
   private func model() -> AppModel {
     let model = AppModel(persistence: store, results: ResultCenter(shows: false))
     // Deleted rather than put in the Trash: the Trash is somebody's.
-    model.discard = { try FileManager.default.removeItem(at: $0) }
+    model.discard = { try FileManager.default.removeItem(at: $0); return nil }
     return model
   }
 

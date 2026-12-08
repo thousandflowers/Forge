@@ -132,15 +132,25 @@ actor PersistenceManager {
     cachedStamp = historyStamp()
   }
 
-  func markUndone(_ id: UUID) async throws { try await markUndone([id]) }
+  func markUndone(_ id: UUID, record: Undone? = nil) async throws {
+    try await markUndone([id], records: record.map { [id: $0] } ?? [:])
+  }
 
-  /// Written once for a row of many.
-  func markUndone(_ ids: [UUID]) async throws {
-    let marked = Set(ids)
+  /// Written once for a row of many, each with where its files went.
+  func markUndone(_ ids: [UUID], records: [UUID: Undone] = [:]) async throws {
+    let now = Date()
+    try rewrite(Set(ids)) { $0.undoneAt = now; $0.undoneTo = records[$0.id] }
+  }
+
+  /// Done again: as it was before its Undo.
+  func markRedone(_ ids: [UUID]) async throws {
+    try rewrite(Set(ids)) { $0.undoneAt = nil; $0.undoneTo = nil }
+  }
+
+  private func rewrite(_ marked: Set<UUID>, _ change: (inout ProcessingHistory) -> Void) throws {
     var history = try loadHistory()
     guard history.contains(where: { marked.contains($0.id) }) else { return }
-    let now = Date()
-    for index in history.indices where marked.contains(history[index].id) { history[index].undoneAt = now }
+    for index in history.indices where marked.contains(history[index].id) { change(&history[index]) }
     let data = try JSONEncoder().encode(history)
     try data.write(to: historyFile, options: .atomic)
     cachedHistory = history

@@ -7,6 +7,13 @@ the commits; this is what somebody using it would notice.
 
 ### Added
 
+- **Redo in History.** An undone row offers Redo under the pointer: what
+  Undo sent to the Trash comes back to where it was, and an original that
+  Undo put back from Backups is replaced again the way the conversion did
+  it. Every file of a run comes back together, and the row lights up again.
+  Where the Trash was emptied, or the row was undone before Forge noted
+  where things went, Run again is offered instead; Run again is also in the
+  row's menu.
 - **Subfolders: None, Named only, All.** Every watched folder says which of
   its subfolders it hears, in its menu under Folders, and it can be changed
   while the folder is watched, for the Desktop and Downloads too. Named only

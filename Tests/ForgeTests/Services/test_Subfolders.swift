@@ -692,7 +692,7 @@ final class SubfoldersInTheAppTests: BaseTestCase {
 
   private func watch(_ mode: MonitoredFolder.Subfolders) throws {
     let model = AppModel(persistence: store, results: ResultCenter(shows: false), help: HelpCenter(shows: false))
-    model.discard = { try FileManager.default.removeItem(at: $0) }
+    model.discard = { try FileManager.default.removeItem(at: $0); return nil }
     home = try folder("watched")
     model.addFolder(url: home, presetID: AppModel.noPreset, mode: .copyTo, destination: home, subfolders: mode, converts: .renamedOrPlaced)
     addTeardownBlock { @MainActor in model.folders.forEach { model.toggleFolder($0, active: false) } }
@@ -744,7 +744,7 @@ final class SubfoldersInTheAppTests: BaseTestCase {
     _ = try folder("watched/Trip")
     try await longThere()
     let model = AppModel(persistence: store, results: ResultCenter(shows: false), help: HelpCenter(shows: false))
-    model.discard = { try FileManager.default.removeItem(at: $0) }
+    model.discard = { try FileManager.default.removeItem(at: $0); return nil }
     let preset = RulePreset.make(format: .jpeg, category: .image)
     model.savePreset(preset)
     home = try folder("watched")

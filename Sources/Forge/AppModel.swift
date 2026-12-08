@@ -666,7 +666,7 @@ final class AppModel: ObservableObject {
 
   /// Where what an undo takes away goes. The Trash, but for tests: theirs is
   /// somebody's.
-  var discard: (URL) throws -> Void = Undo.trash
+  var discard: Undo.Discard = Undo.trash
   /// The row that ⌘Z would put back next, for History and the menu bar to say.
   @Published private(set) var nextUndo: UUID?
 
@@ -712,12 +712,12 @@ final class AppModel: ObservableObject {
 
   /// Put a past conversion back the way it was before it.
   @discardableResult
-  func undo(_ entry: ProcessingHistory, discard: (URL) throws -> Void = Undo.trash) -> Bool {
+  func undo(_ entry: ProcessingHistory, discard: Undo.Discard = Undo.trash) -> Bool {
     undo(entry, discard: discard) { [weak self] error in self?.report(error, doing: "undoing “\(entry.fileURL.lastPathComponent)”") }
   }
 
   /// - Parameter failed: told what went wrong, where something did.
-  private func undo(_ entry: ProcessingHistory, discard: (URL) throws -> Void, failed: (Error) -> Void) -> Bool {
+  private func undo(_ entry: ProcessingHistory, discard: Undo.Discard, failed: (Error) -> Void) -> Bool {
     // Its row's Undo is putting it back: a second one would trash what that
     // one just put back.
     guard !undoing.contains(entry.id) else { return false }
@@ -725,15 +725,17 @@ final class AppModel: ObservableObject {
     // arriving, whose name still asks for what was just undone. Only while it
     // lands: kept for good, the same name typed again was never heard (#87).
     rememberWhileItLands(entry.fileURL)
+    let outcome: Undo.Outcome
     do {
-      if let restored = try Undo.run(entry, discard: discard) { rememberWhileItLands(restored) }
+      outcome = try Undo.run(entry, discard: discard)
+      outcome.restored.map(rememberWhileItLands)
     } catch {
       failed(error)
       return false
     }
     results.wasUndone(entry: entry.id)
     Task { [weak self] in
-      do { try await self?.persistence.markUndone(entry.id) } catch { self?.report(error, doing: "updating history") }
+      do { try await self?.persistence.markUndone(entry.id, record: outcome.record) } catch { self?.report(error, doing: "updating history") }
       await self?.refreshHistory()
     }
     return true
@@ -751,24 +753,56 @@ final class AppModel: ObservableObject {
     undoing.formUnion(entries.map(\.id))
     let discard = self.discard
     return Task { [weak self] in
-      var undone: [UUID] = []
+      var undone: [UUID] = [], records: [UUID: Undone] = [:]
       for entry in entries {
         self?.rememberWhileItLands(entry.fileURL)
         let outcome = await Task.detached(priority: .userInitiated) { Result { try Undo.run(entry, discard: discard) } }.value
         guard let self else { return }
         switch outcome {
-        case .success(let restored):
-          restored.map(self.rememberWhileItLands)
+        case .success(let done):
+          done.restored.map(self.rememberWhileItLands)
           self.results.wasUndone(entry: entry.id)
           undone.append(entry.id)
+          records[entry.id] = done.record
         case .failure(let error):
           self.report(error, doing: "undoing “\(entry.fileURL.lastPathComponent)”")
         }
       }
       guard let self else { return }
-      do { try await self.persistence.markUndone(undone) } catch { self.report(error, doing: "updating history") }
+      do { try await self.persistence.markUndone(undone, records: records) } catch { self.report(error, doing: "updating history") }
       await self.refreshHistory()
       self.undoing.subtract(entries.map(\.id))
+    }
+  }
+
+  /// Redo on an undone row: what its Undo took away, back where it was, away
+  /// from the main thread. Not while the row is still being put back, and
+  /// only for rows whose Undo said where everything went.
+  /// - Returns: the rows done again.
+  @discardableResult
+  func redo(_ entries: [ProcessingHistory]) -> Task<[UUID], Never> {
+    let entries = entries.filter { !undoing.contains($0.id) && $0.undoneTo != nil }
+    undoing.formUnion(entries.map(\.id))
+    let discard = self.discard
+    return Task { [weak self] in
+      var redone: [UUID] = []
+      for entry in entries {
+        // Back in a watched folder, what Forge made is not a file arriving.
+        entry.undoneTo?.trashed.forEach { self?.rememberWhileItLands($0.from) }
+        let outcome = await Task.detached(priority: .userInitiated) { Result { try Redo.run(entry, discard: discard) } }.value
+        guard let self else { return redone }
+        switch outcome {
+        case .success: redone.append(entry.id)
+        case .failure(let error): self.report(error, doing: "redoing “\(entry.fileURL.lastPathComponent)”")
+        }
+      }
+      guard let self else { return redone }
+      if !redone.isEmpty {
+        do { try await self.persistence.markRedone(redone) } catch { self.report(error, doing: "updating history") }
+      }
+      await self.refreshHistory()
+      self.undoing.subtract(entries.map(\.id))
+      return redone
     }
   }
 

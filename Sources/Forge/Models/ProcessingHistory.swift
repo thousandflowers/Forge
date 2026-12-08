@@ -48,6 +48,9 @@ struct ProcessingHistory: Identifiable, Codable, Sendable, Equatable {
   /// one History shows did: the command line, Shortcuts. Read leniently, so a
   /// later Forge's answer does not cost the whole History.
   @Lenient var origin: HistoryOrigin? = nil
+  /// What its Undo took away and where it went, for Redo. Nil before Forge
+  /// kept it, and once done again.
+  @Lenient var undoneTo: Undone? = nil
 
   var isUndone: Bool { undoneAt != nil }
 

@@ -98,16 +98,23 @@ struct HistoryMoment: View {
     return all.isEmpty ? nil : all.reduce(0, +)
   }
 
-  /// Under the pointer: Undo and Show, Run again once undone, Show alone
-  /// where nothing was made. Being put back, it says so.
+  /// Under the pointer: Undo and Show; once undone, Redo where all it took
+  /// away can come back, else Run again; Show alone where nothing was made.
+  /// Being put back or brought back, it says so.
   private var actions: some View {
     let undoable = run.entries.filter { weighed[$0.id]?.canUndo == true }
+    let redoable = run.entries.filter { weighed[$0.id]?.canRedo == true }
     return HStack(spacing: 8) {
       if isUndoing {
-        HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Undoing…") }
+        HStack(spacing: 6) { ProgressView().controlSize(.small); Text(run.isUndone ? "Redoing…" : "Undoing…") }
           .font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary).frame(height: 26)
       } else if run.isUndone {
-        if run.canRunAgain { Pill(symbol: "arrow.clockwise", title: "Run again") { model.runAgain(run.entries) } }
+        // Run again stays in the row's menu.
+        if !redoable.isEmpty {
+          Pill(symbol: "arrow.uturn.forward", title: "Redo") { model.redo(redoable) }
+        } else if run.canRunAgain {
+          Pill(symbol: "arrow.clockwise", title: "Run again") { model.runAgain(run.entries) }
+        }
       } else if !undoable.isEmpty {
         Pill(symbol: "arrow.uturn.backward", title: "Undo") { model.undo(undoable) }
       }
