@@ -103,7 +103,11 @@ final class ResultCenter: ObservableObject {
   @Published var style: AppSettings.ResultStyle = .corner
   /// Those on screen: one that was all done is not, where only the rest is
   /// asked for. It still goes, and is put back, like any other.
-  var shown: [ResultCard] { cards.filter(style.shows) }
+  var shown: [ResultCard] { cards.filter { style.shows($0) && !tucked.contains($0.id) } }
+  /// Kept, out of sight: beside the file and in the notch a newer card took
+  /// their place, and they were under the pointer or are the only way back.
+  /// ⌘Z in Forge still reaches them, and they go in their time.
+  @Published private(set) var tucked: Set<UUID> = []
   /// Those on screen in one place.
   func shown(in place: AppSettings.ResultStyle.Place) -> [ResultCard] { shown.filter { style.place(of: $0) == place } }
   /// How many newer cards pushed out while these were up: said on one card,
@@ -161,7 +165,8 @@ final class ResultCenter: ObservableObject {
   }
 
   /// Beside the file and in the notch there is room for one, and the newer
-  /// takes the older's place. In the corner, past three the oldest that may
+  /// takes the older's place: the older goes, or is kept out of sight where
+  /// it may not go yet. In the corner, past three the oldest that may
   /// go goes, and is counted: never one under the pointer, and never one that
   /// asks. One with no row in History that can still be put back goes last:
   /// its card is the only way back.
@@ -169,7 +174,10 @@ final class ResultCenter: ObservableObject {
     guard style.shows(card) else { return }
     let place = style.place(of: card)
     guard place == .corner else {
-      shown(in: place).filter { $0.id != card.id }.forEach { close($0.id) }
+      for older in shown(in: place) where older.id != card.id {
+        guard mayGo(older) else { tuck(older.id); continue }
+        close(older.id)
+      }
       return
     }
     while shown(in: .corner).count > Self.most, let oldest = oldestThatMayGo {
@@ -183,8 +191,21 @@ final class ResultCenter: ObservableObject {
     return mayGo.first { $0.entry != nil || !$0.hasUndo } ?? mayGo.first
   }
 
+  /// Not under the pointer, and not the only way back: one with no row in
+  /// History that can still be put back is put back only through its card.
+  private func mayGo(_ card: ResultCard) -> Bool {
+    !held.contains(card.id) && (card.entry != nil || !card.hasUndo)
+  }
+
+  /// Out of sight, it is no longer under the pointer: its time runs from now.
+  private func tuck(_ id: UUID) {
+    tucked.insert(id)
+    held.remove(id)
+  }
+
   func close(_ id: UUID) {
     held.remove(id)
+    tucked.remove(id)
     left[id] = nil
     timers.removeValue(forKey: id)?.cancel()
     guard let card = cards.first(where: { $0.id == id }) else { return }
