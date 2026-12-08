@@ -18,16 +18,28 @@ extension AppModel {
   }
 
   /// The folder they all came from, watched for the same chain: kept as a
-  /// preset first, where it is not one yet. Into the folder they all went to,
-  /// or beside the file where that is the same folder or there is none.
+  /// preset first, where it is not one yet. Copies into the folder they all
+  /// went to, or into the folder itself, as Folders does for "next to the
+  /// file": a preset's copies need somewhere to go. Nothing is made where the
+  /// folder cannot be watched.
   @discardableResult
   func watch(_ habit: Habit) -> MonitoredFolder? {
-    guard let from = habit.from else { return nil }
+    guard let candidate = watching(habit), whyNotWatch(candidate) == nil else { return nil }
     let preset = keep(habit)
-    let path = from.standardizedFileURL.path
-    let into = habit.into.flatMap { $0.standardizedFileURL.path == path ? nil : $0 }
-    addFolder(url: from, presetID: preset.id, mode: .copyTo, destination: into, subfolders: .none)
+    addFolder(url: candidate.url, presetID: preset.id, mode: .copyTo, destination: candidate.destinationURL, subfolders: .none)
+    let path = candidate.url.standardizedFileURL.path
     return folders.first { $0.url.standardizedFileURL.path == path && $0.ruleId == preset.id }
+  }
+
+  /// Why the habit's folder cannot be watched, for its tile to say. Nil where
+  /// it can, or where there is no one folder.
+  func whyNotWatch(_ habit: Habit) -> String? {
+    watching(habit).flatMap(whyNotWatch)
+  }
+
+  /// The watch it would be: what the folder is watched for is not yet known.
+  private func watching(_ habit: Habit) -> MonitoredFolder? {
+    habit.from.map { MonitoredFolder(url: $0, ruleId: AppModel.noPreset, destinationMode: .copyTo, destinationURL: habit.into ?? $0, isActive: true, subfolders: .none) }
   }
 
   /// Where a preset is offered, by the names the app gives those places:

@@ -226,6 +226,52 @@ final class HabitsInTheAppTests: BaseTestCase {
     XCTAssertFalse(preset.accepts(photos.appendingPathComponent("b.heic")))
   }
 
+  /// Converted beside the originals, the habit is watched so: a copy into the
+  /// folder itself, never a watch Folders calls broken, nor a run again that
+  /// would replace the originals.
+  func test_watch_whereTheCopiesStayedBeside_copiesIntoTheFolder() throws {
+    let model = fresh()
+    addTeardownBlock { @MainActor in model.folders.forEach { model.toggleFolder($0, active: false) } }
+    let now = Date(), photos = try folder("Photos")
+    habitual(model, in: photos, now: now)
+    let habit = try XCTUnwrap(model.habits(now: now).first)
+    let watched = try XCTUnwrap(model.watch(habit))
+    XCTAssertEqual(watched.destinationMode, .copyTo)
+    XCTAssertEqual(watched.destinationURL?.standardizedFileURL.path, photos.standardizedFileURL.path)
+    XCTAssertFalse(watched.lacksDestination)
+    XCTAssertNil(model.trouble(with: watched))
+
+    // What the folder records as it converts, run again.
+    let arrived = photos.appendingPathComponent("b.png")
+    XCTAssertTrue(FileManager.default.createFile(atPath: arrived.path, contents: Data([1])))
+    model.rerun(ProcessingHistory(
+      fileURL: arrived, timestamp: now, status: .completed, duration: 1, outputURL: photos.appendingPathComponent("b.jpeg"),
+      destinationFolder: watched.destinationURL, actions: habit.actions, origin: .folder(photos)
+    ))
+    XCTAssertEqual(model.pending?.mode, .copyTo, "a copy again, never the originals replaced")
+  }
+
+  /// A folder that cannot be watched is said on the tile, before anything is
+  /// made: no preset is left behind for a watch that never began.
+  func test_watch_whereTheFolderIsWatchedAlready_makesNothing_andSaysWhy() throws {
+    let model = fresh()
+    addTeardownBlock { @MainActor in model.folders.forEach { model.toggleFolder($0, active: false) } }
+    let now = Date(), photos = try folder("Photos")
+    let trip = photos.appendingPathComponent("Trip", isDirectory: true)
+    try FileManager.default.createDirectory(at: trip, withIntermediateDirectories: true)
+    model.addFolder(url: photos, presetID: AppModel.noPreset, mode: .copyTo, destination: nil, subfolders: .all)
+    XCTAssertEqual(model.folders.count, 1)
+    habitual(model, in: trip, now: now)
+    let habit = try XCTUnwrap(model.habits(now: now).first)
+    let before = model.presets.count
+
+    let why = try XCTUnwrap(model.whyNotWatch(habit))
+    XCTAssertTrue(why.contains("Photos"), why)
+    XCTAssertNil(model.watch(habit))
+    XCTAssertEqual(model.presets.count, before, "no preset for a watch that never began")
+    XCTAssertEqual(model.folders.count, 1)
+  }
+
   func test_watchAfterMakeItAPreset_reusesThatPreset() throws {
     let model = fresh()
     addTeardownBlock { @MainActor in model.folders.forEach { model.toggleFolder($0, active: false) } }

@@ -284,20 +284,6 @@ final class AppModel: ObservableObject {
     url: URL, presetID: UUID, mode: DestinationMode, destination: URL?,
     subfolders: MonitoredFolder.Subfolders, converts: MonitoredFolder.Converts = .everything
   ) {
-    // Two watchers on one folder convert everything twice, and the second copy
-    // arrives named "photo 2.jpeg" with nothing to say where it came from.
-    let path = url.standardizedFileURL.path
-    if folders.contains(where: { $0.url.standardizedFileURL.path == path }) {
-      lastError = "“\(url.lastPathComponent)” is already being watched."
-      return
-    }
-    let says = saysSomething
-    if let covering = folders.first(where: { $0.hears(in: url, says: says) }) {
-      lastError = "“\(url.lastPathComponent)” is already inside “\(covering.displayName)”, "
-        + "which watches its subfolders - everything in it would be converted twice."
-      return
-    }
-
     var folder = MonitoredFolder(
       url: url,
       ruleId: presetID,
@@ -307,11 +293,32 @@ final class AppModel: ObservableObject {
       subfolders: subfolders
     )
     folder.converts = converts
-    // And the other way round: one that is watched already, inside this one.
-    guard !takesInAnother(folder) else { return }
+    if let why = whyNotWatch(folder) {
+      lastError = why
+      return
+    }
     folders.append(folder)
     persistFolders()
     startWatcher(folder)
+  }
+
+  /// Why a folder cannot be added to those watched, before anything is made
+  /// for it. Nil where nothing is in the way.
+  func whyNotWatch(_ folder: MonitoredFolder) -> String? {
+    let url = folder.url
+    // Two watchers on one folder convert everything twice, and the second copy
+    // arrives named "photo 2.jpeg" with nothing to say where it came from.
+    let path = url.standardizedFileURL.path
+    if folders.contains(where: { $0.url.standardizedFileURL.path == path }) {
+      return "“\(url.lastPathComponent)” is already being watched."
+    }
+    let says = saysSomething
+    if let covering = folders.first(where: { $0.hears(in: url, says: says) }) {
+      return "“\(url.lastPathComponent)” is already inside “\(covering.displayName)”, "
+        + "which watches its subfolders - everything in it would be converted twice."
+    }
+    // And the other way round: one that is watched already, inside this one.
+    return clash(of: folder)
   }
 
   func toggleFolder(_ folder: MonitoredFolder, active: Bool) {
@@ -375,13 +382,6 @@ final class AppModel: ObservableObject {
     return { Arrival.says(folderNamed: $0, presets: presets) }
   }
 
-  /// Another watched folder in what this one would take in: two watchers on
-  /// the same files, and everything converted twice. Said, where it is so.
-  private func takesInAnother(_ folder: MonitoredFolder) -> Bool {
-    guard let why = clash(of: folder) else { return false }
-    lastError = why
-    return true
-  }
 
   /// Why a folder may not be changed so, where it may not: watching other
   /// subfolders, it would take in another watched folder. The pane says it

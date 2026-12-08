@@ -38,6 +38,8 @@ private struct HabitTile: View {
   let habit: Habit
   @Binding var acted: HabitsActedOn
   @State private var isHovered = false
+  /// Why its folder could not be watched, said where it was asked.
+  @State private var refusal: String?
 
   private var isMade: Bool { acted.made.contains(habit.actions) }
   private var isWatching: Bool { acted.watching.contains(habit.actions) }
@@ -47,13 +49,15 @@ private struct HabitTile: View {
       HStack(spacing: 8) {
         HabitButton(title: "Make it a preset", done: "In Presets", isDone: isMade) {
           hold()
+          refusal = nil
           model.keep(habit)
           acted.made.insert(habit.actions)
         }
         if let from = habit.from, isWatching || !isWatched(from) {
           HabitButton(title: "Watch \(from.lastPathComponent) for it", done: "Watching \(from.lastPathComponent)", isDone: isWatching) {
             hold()
-            guard model.watch(habit) != nil else { return }
+            refusal = model.whyNotWatch(habit)
+            guard refusal == nil, model.watch(habit) != nil else { return }
             acted.made.insert(habit.actions)
             acted.watching.insert(habit.actions)
           }
@@ -77,6 +81,7 @@ private struct HabitTile: View {
   }
 
   private var line: String {
+    if let refusal { return refusal }
     if isWatching, let watched = habit.watchedLine { return watched }
     guard isMade else { return habit.line }
     let made = model.presets.first { $0.actions == habit.actions }
