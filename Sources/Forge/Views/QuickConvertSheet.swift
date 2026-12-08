@@ -154,7 +154,7 @@ struct QuickConvertSheet: View {
       } else if let kind {
         formatCard(for: kind)
         toolCard
-        if !offered.isEmpty { presetCard }
+        if !offered.isEmpty { presetField }
       } else {
         mixed
       }
@@ -314,9 +314,14 @@ struct QuickConvertSheet: View {
     format.type.map(choice.formats.contains) ?? false
   }
 
-  /// The user's presets for this kind, as the same chips as the formats.
-  private var presetCard: some View {
-    card(title: "Or one of your presets", symbol: "slider.horizontal.3", tint: .gray) {
+  /// The user's presets for this kind, as the same chips as the formats: a
+  /// quiet title and no box, a way in beside the formats rather than one more
+  /// question.
+  private var presetField: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Text("Or one of your presets")
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(.secondary)
       FlowLayout(spacing: 6) {
         ForEach(offered) { preset in
           Button(preset.name) { choice = choice.adopting(preset) }

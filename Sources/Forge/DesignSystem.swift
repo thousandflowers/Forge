@@ -589,6 +589,13 @@ extension AskRequest.Question {
     }
   }
 
-  /// Drawn as a title above its choices; the privacy one is a checkbox that says it.
-  var heading: QuestionTitle { QuestionTitle(title: title, symbol: symbol, tint: tint) }
+  /// Drawn as a title above its choices; the privacy one is a checkbox that says
+  /// it. The user's own presets are a way in, not a question: a quiet title.
+  @ViewBuilder var heading: some View {
+    if self == .forYou {
+      Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+    } else {
+      QuestionTitle(title: title, symbol: symbol, tint: tint)
+    }
+  }
 }
