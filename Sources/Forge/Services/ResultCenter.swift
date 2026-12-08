@@ -17,6 +17,9 @@ struct ResultCard: Identifiable {
   var isSomethingElse = false
   /// The row of History it is about, where there is one.
   var entry: UUID?
+  /// The file it was made from, where it is another: a new extension is what
+  /// was asked of it when no word was.
+  var source: URL?
   /// What its name came to, a line for each thing there is to say.
   var lines: [String] = []
   /// The words of its name, each with what became of it.
@@ -36,6 +39,36 @@ struct ResultCard: Identifiable {
   /// A card that asks waits for its answer: it is never pushed out, and
   /// never goes by itself.
   var asks: Bool { !choices.isEmpty }
+
+  /// What came of a conversion, and nothing to answer or read: the lines of
+  /// a named one say its words again.
+  var isOutcome: Bool { choices.isEmpty && (lines.isEmpty || !words.isEmpty) }
+
+  /// Everything asked of it was done, and there is nothing more to say.
+  var isAllDone: Bool { isOutcome && failure == nil && note == nil && words.allSatisfy(\.isDone) }
+
+  /// One thing asked of a file, as it was typed, and whether it was done.
+  struct Tag: Equatable {
+    let text: String
+    let isDone: Bool
+    var reason: String?
+  }
+
+  /// What was asked of it: its words, with the sign in force; with none, a
+  /// new extension.
+  var tags: [Tag] {
+    guard words.isEmpty else { return words.map { Tag(text: WordMark.word($0.word), isDone: $0.isDone, reason: $0.reason) } }
+    let made = file.pathExtension
+    guard let from = source?.pathExtension, !made.isEmpty, made.lowercased() != from.lowercased() else { return [] }
+    return [Tag(text: ".\(made)", isDone: true)]
+  }
+
+  /// What was not done, each with why: its words, or the file itself where
+  /// it went wrong or was left alone.
+  var notDone: [Tag] {
+    if let why = failure ?? note { return [Tag(text: title, isDone: false, reason: why)] }
+    return tags.filter { !$0.isDone }
+  }
 
   /// What VoiceOver says when it comes up: its name, and the one thing to know.
   var spoken: String {
@@ -66,18 +99,24 @@ final class ResultCenter: ObservableObject {
   private let linger: UInt64
 
   @Published private(set) var cards: [ResultCard] = []
+  /// How they are shown, as Settings say. Every one, until told.
+  @Published var style: AppSettings.ResultStyle = .corner
+  /// Those on screen: one that was all done is not, where only the rest is
+  /// asked for. It still goes, and is put back, like any other.
+  var shown: [ResultCard] { cards.filter(style.shows) }
+  /// Those on screen in one place.
+  func shown(in place: AppSettings.ResultStyle.Place) -> [ResultCard] { shown.filter { style.place(of: $0) == place } }
   /// How many newer cards pushed out while these were up: said on one card,
   /// "+N more", that opens History. Counted again from nothing when the
   /// corner is empty.
   @Published private(set) var more = 0
-  /// Whether ⌘Z is Forge's in the Finder right now. Only then does a card
-  /// say that the key undoes it.
-  @Published var isKeyHeld = false
   /// Why an undo that was tried went wrong, by card: the card says so.
   @Published private(set) var couldNotUndo: [UUID: String] = [:]
   /// Whether the last thing to happen was that one went.
   private(set) var isLeaving = false
   private var panel: ResultPanel?
+  private var near: ResultNearFile?
+  private var notch: ResultNotch?
   private let shows: Bool
 
   /// - Parameter linger: how long a card stays, in nanoseconds.
@@ -96,31 +135,51 @@ final class ResultCenter: ObservableObject {
   func show(_ card: ResultCard) {
     if card.hasUndo { remember(card) }
     cards.append(card)
-    makeRoom()
+    makeRoom(for: card)
     isLeaving = false
-    if shows {
-      if panel == nil { panel = ResultPanel(center: self) }
-      panel?.appear()
-      ResultPanel.announce(card.spoken)
-    }
+    if shows, style.shows(card) { present(card) }
     // A question is not gone in seven seconds: it is answered, or closed.
     // What went wrong is given longer to be read.
     guard !card.asks else { return }
     countDown(card.id, from: card.failure == nil ? linger : linger * 2, afterLeaving: min(Self.afterLeaving, linger))
   }
 
-  /// Past three the oldest that may go goes, and is counted: never one under
-  /// the pointer, and never one that asks. One with no row in History that
-  /// can still be put back goes last: its card is the only way back.
-  private func makeRoom() {
-    while cards.count > Self.most, let oldest = oldestThatMayGo {
+  /// In the place it is drawn.
+  private func present(_ card: ResultCard) {
+    switch style.place(of: card) {
+    case .corner:
+      if panel == nil { panel = ResultPanel(center: self) }
+      panel?.appear()
+    case .nearFile:
+      if near == nil { near = ResultNearFile(center: self) }
+      near?.appear(for: card)
+    case .notch:
+      if notch == nil { notch = ResultNotch(center: self) }
+      notch?.appear()
+    }
+    ResultPanel.announce(card.spoken)
+  }
+
+  /// Beside the file and in the notch there is room for one, and the newer
+  /// takes the older's place. In the corner, past three the oldest that may
+  /// go goes, and is counted: never one under the pointer, and never one that
+  /// asks. One with no row in History that can still be put back goes last:
+  /// its card is the only way back.
+  private func makeRoom(for card: ResultCard) {
+    guard style.shows(card) else { return }
+    let place = style.place(of: card)
+    guard place == .corner else {
+      shown(in: place).filter { $0.id != card.id }.forEach { close($0.id) }
+      return
+    }
+    while shown(in: .corner).count > Self.most, let oldest = oldestThatMayGo {
       close(oldest.id)
       more += 1
     }
   }
 
   private var oldestThatMayGo: ResultCard? {
-    let mayGo = cards.dropLast().filter { !held.contains($0.id) && !$0.asks }
+    let mayGo = shown(in: .corner).dropLast().filter { !held.contains($0.id) && !$0.asks }
     return mayGo.first { $0.entry != nil || !$0.hasUndo } ?? mayGo.first
   }
 
@@ -131,7 +190,7 @@ final class ResultCenter: ObservableObject {
     guard let card = cards.first(where: { $0.id == id }) else { return }
     isLeaving = true
     cards.removeAll { $0.id == id }
-    if cards.isEmpty { more = 0 }
+    if shown(in: .corner).isEmpty { more = 0 }
     // With no row in History it is put back only while its card is up: a
     // clipboard an hour later is somebody else's.
     if card.entry == nil { past.removeAll { $0.id == id } }
@@ -157,7 +216,7 @@ final class ResultCenter: ObservableObject {
   private var left: [UUID: UInt64] = [:]
   private var timers: [UUID: Task<Void, Never>] = [:]
   /// Long enough to come back to it, short enough for it to be gone.
-  private static let afterLeaving: UInt64 = 3_000_000_000
+  private static let afterLeaving: UInt64 = 5_000_000_000
   /// How often a card under the pointer looks whether it still is.
   private static let watching: UInt64 = 200_000_000
 
@@ -193,7 +252,7 @@ final class ResultCenter: ObservableObject {
   /// The card ⌘Z from the Finder would put back: the newest on screen that
   /// can still be. Never one closed, and never one that was never shown.
   var nextCard: UUID? {
-    cards.last { card in !undone.contains(card.id) && past.contains { $0.id == card.id } && card.isPossible() }?.id
+    shown.last { card in !undone.contains(card.id) && past.contains { $0.id == card.id } && card.isPossible() }?.id
   }
   /// Whether one that ⌘Z would put back is on screen. Only then is the key
   /// taken from the Finder.

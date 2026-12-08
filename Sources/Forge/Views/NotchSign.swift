@@ -71,7 +71,9 @@ struct NotchSignView: View {
   /// How long it takes to be gone.
   static let away = 0.45
   private static let ear: CGFloat = 38
-  private static let shelf: CGFloat = 46
+  /// How far it comes down under the notch with what was done: what came of
+  /// it comes down as far, and covers it.
+  static let shelf: CGFloat = 46
   private static let widest: CGFloat = 340
 
   static func size(around notch: NSSize) -> NSSize {

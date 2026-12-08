@@ -60,6 +60,7 @@ struct SettingsView: View {
         }
       }
       workSign
+      resultStyle
       Section {
         Toggle("Hide the Dock icon", isOn: $model.settings.hidesDockIcon)
       } header: {
@@ -96,6 +97,19 @@ struct SettingsView: View {
       Text("While converting")
     } footer: {
       note(shown.caption)
+    }
+  }
+
+  /// What came of a conversion, and where it is said.
+  private var resultStyle: some View {
+    Section {
+      Picker("Show the result", selection: $model.settings.resultStyle) {
+        ForEach(AppSettings.ResultStyle.allCases, id: \.self) { Text($0.title).tag($0) }
+      }
+    } header: {
+      Text("When it is done")
+    } footer: {
+      note(model.settings.resultStyle.caption)
     }
   }
 

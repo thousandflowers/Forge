@@ -114,6 +114,7 @@ final class AppModel: ObservableObject {
     self.help.presets = { [weak self] in self?.presets ?? [] }
     self.help.choose = { [weak self] entry, file in self?.choose(entry, for: [file].compactMap { $0 }) ?? .copied }
     self.results.open = { [weak self] entry in self?.showHistory(at: entry) }
+    self.results.style = loaded.resultStyle
     self.results.$next.assign(to: &$nextUndo)
   }
 
@@ -638,7 +639,7 @@ final class AppModel: ObservableObject {
     guard let output = entry.outputURL else { return nil }
     return ResultCard(
       title: output.lastPathComponent, file: output, before: before, after: Self.size(of: output),
-      isSomethingElse: entry.isSomethingElse == true, entry: entry.id,
+      isSomethingElse: entry.isSomethingElse == true, entry: entry.id, source: entry.fileURL,
       // Asked first: what is no longer there to put back is passed over by
       // the key, and not complained about.
       isPossible: { Undo.isPossible(for: entry) },
@@ -704,6 +705,7 @@ final class AppModel: ObservableObject {
     let snapshot = settings
     Task { await coordinator.update(settings: snapshot) }
     DockIcon.show(hidden: settings.hidesDockIcon)
+    results.style = settings.resultStyle
     startAutomatic()
     startDragMenu()
   }
@@ -780,8 +782,6 @@ final class AppModel: ObservableObject {
   /// there it is somebody's typing.
   private func followUndoKey(front: String? = NSWorkspace.shared.frontmostApplication?.bundleIdentifier) {
     undoKey.follow(cardUp: results.hasCardToUndo, front: front)
-    // The card says ⌘Z only while ⌘Z is Forge's.
-    if results.isKeyHeld != undoKey.isHeld { results.isKeyHeld = undoKey.isHeld }
   }
 
   private func startUndoKey() {

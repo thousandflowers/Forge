@@ -94,6 +94,49 @@ struct AppSettings: Codable, Sendable, Equatable {
     func showsHammer(hasNotch: Bool) -> Bool { self == .menuBar || self == .both || (self == .notch && !hasNotch) }
     func showsNotch(hasNotch: Bool) -> Bool { hasNotch && (self == .notch || self == .both) }
   }
+  /// What came of a conversion, and where it is said.
+  var resultStyle: ResultStyle = .whenNotDone
+
+  enum ResultStyle: String, Codable, CaseIterable, Sendable {
+    case corner, nearFile, notch, whenNotDone
+
+    /// Where a card is drawn.
+    enum Place: Equatable { case corner, nearFile, notch }
+
+    var title: String {
+      switch self {
+      case .corner: return "A line in the corner"
+      case .nearFile: return "Next to the file"
+      case .notch: return "From the notch"
+      case .whenNotDone: return "Only when something is not done"
+      }
+    }
+
+    /// What the choice does, said under it.
+    var caption: String {
+      switch self {
+      case .corner: return "The file's name in a corner of the screen, the words that were done in green and the others crossed out."
+      case .nearFile: return "A small label beside the file in the Finder, with a check for what was done and a cross for what was not."
+      case .notch: return "What was done comes out of the notch, or the top of the screen on a Mac without one."
+      case .whenNotDone: return "Nothing when everything was done. When something was not, a line in the corner says what and why."
+      }
+    }
+
+    /// Everything is shown, but what was all done when only the rest is asked for.
+    func shows(_ card: ResultCard) -> Bool { self != .whenNotDone || !card.isAllDone }
+
+    /// A question, or something to read, needs the room of the corner; what
+    /// came of a conversion goes where it was asked to.
+    func place(of card: ResultCard) -> Place {
+      guard card.isOutcome else { return .corner }
+      switch self {
+      case .nearFile: return .nearFile
+      case .notch: return .notch
+      case .corner, .whenNotDone: return .corner
+      }
+    }
+  }
+
   /// Apps the menu keeps out of, by bundle identifier.
   var dragMenuIgnored: [String] = []
   /// The presets in the menu, where they were chosen. None, and the menu goes by
@@ -195,7 +238,7 @@ extension AppSettings {
     case maxConcurrentNative, createBackupBeforeOverwrite, notifyWhenFinished, whenFinished
     case defaultFitMode, defaultQuality, privacy, nameTemplate, appearance, hidesDockIcon
     case lighterClipboard, lighterRecordings, friendlyDownloads, convertsRenames
-    case dragMenu, dragMenuKeys, dragMenuIgnored, menuPresets, spokenLanguage, notchZone, workSign, wordMark
+    case dragMenu, dragMenuKeys, dragMenuIgnored, menuPresets, spokenLanguage, notchZone, workSign, wordMark, resultStyle
   }
 
   /// Every key is optional on the way in. A setting added in a later version
@@ -224,6 +267,7 @@ extension AppSettings {
     notchZone = try c.decodeIfPresent(Bool.self, forKey: .notchZone) ?? fresh.notchZone
     workSign = try c.decodeIfPresent(WorkSign.self, forKey: .workSign) ?? fresh.workSign
     wordMark = try c.decodeIfPresent(String.self, forKey: .wordMark) ?? fresh.wordMark
+    resultStyle = try c.decodeIfPresent(ResultStyle.self, forKey: .resultStyle) ?? fresh.resultStyle
     menuPresets = try c.decodeIfPresent([UUID].self, forKey: .menuPresets) ?? fresh.menuPresets
     spokenLanguage = try c.decodeIfPresent(String.self, forKey: .spokenLanguage) ?? fresh.spokenLanguage
   }
