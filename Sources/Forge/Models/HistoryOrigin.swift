@@ -65,6 +65,8 @@ struct Lenient<Value: Codable & Sendable>: Codable, Sendable {
   func encode(to encoder: Encoder) throws { try wrappedValue.encode(to: encoder) }
 }
 
+extension Lenient: Equatable where Value: Equatable {}
+
 extension KeyedDecodingContainer {
   /// Absent, it is nil; present and unreadable, nil too.
   func decode<Value>(_ type: Lenient<Value>.Type, forKey key: Key) throws -> Lenient<Value> {

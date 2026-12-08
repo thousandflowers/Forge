@@ -1,7 +1,7 @@
 import Foundation
 import UniformTypeIdentifiers
 
-struct ProcessingHistory: Identifiable, Codable, Sendable {
+struct ProcessingHistory: Identifiable, Codable, Sendable, Equatable {
   var id = UUID()
   var fileURL: URL
   var ruleId: UUID?

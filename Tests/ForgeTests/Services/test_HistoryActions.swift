@@ -230,6 +230,24 @@ final class HistoryActionTests: BaseTestCase {
     XCTAssertEqual(model.historyDays.flatMap(\.runs).map(\.id), [later.id, first.id])
   }
 
+  /// Read again with nothing new in it, History is not set again: every row
+  /// and day would be drawn again for nothing.
+  func test_historyReadAgainUnchanged_isNotSetAgain() async throws {
+    let model = AppModel(persistence: store)
+    try await store.appendHistory(Self.entry(file: path("a.png"), actions: [.convertFormat(to: .jpeg)]))
+    var sets = 0
+    let watching = model.$history.dropFirst().sink { _ in sets += 1 }
+    defer { watching.cancel() }
+    await model.refreshHistory()
+    XCTAssertEqual(sets, 1)
+    await model.refreshHistory()
+    XCTAssertEqual(sets, 1, "nothing changed")
+    try await store.appendHistory(Self.entry(file: path("b.png"), actions: [.convertFormat(to: .jpeg)]))
+    await model.refreshHistory()
+    XCTAssertEqual(sets, 2)
+    XCTAssertEqual(model.history.count, 2)
+  }
+
   /// A row's picture is a file that is there: what was made, else the
   /// original, else none, and no square is drawn for it.
   func test_aRowsPicture_isAFileThatIsThere() throws {

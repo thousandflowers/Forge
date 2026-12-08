@@ -776,7 +776,11 @@ final class AppModel: ObservableObject {
 
   func refreshHistory() async {
     do {
-      history = try await persistence.loadHistory().sorted { $0.timestamp > $1.timestamp }
+      let loaded = try await persistence.loadHistory()
+      let sorted = await Task.detached(priority: .userInitiated) { loaded.sorted { $0.timestamp > $1.timestamp } }.value
+      // Set only when something is new: every day and row is worked out
+      // and drawn again after it.
+      if sorted != history { history = sorted }
     } catch {
       report(error, doing: "loading history")
     }
