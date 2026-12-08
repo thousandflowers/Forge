@@ -61,6 +61,30 @@ final class UndoTests: BaseTestCase {
     XCTAssertTrue(model.wroteThis(source))
   }
 
+  /// Undo on a row of many: put back away from the main thread, the row
+  /// saying so meanwhile. What cannot be put back is said, and the rest go.
+  @MainActor
+  func test_undoingARow_putsItsFilesBack_awayFromTheWindow() async throws {
+    let out = try folder("out")
+    var entries: [ProcessingHistory] = []
+    for name in ["a", "b", "c"] { entries.append(try await convert(try Fixture.image(at: path("\(name).png")), .copyTo, to: out)) }
+    try FileManager.default.removeItem(at: try XCTUnwrap(entries[1].outputURL))
+    let model = AppModel(persistence: store, results: ResultCenter(shows: false))
+    model.discard = { try FileManager.default.removeItem(at: $0) }
+    await model.refreshHistory()
+
+    let undoing = model.undo(entries)
+    XCTAssertEqual(model.undoing, Set(entries.map(\.id)), "the row says it is being put back")
+    await undoing.value
+
+    XCTAssertEqual(model.undoing, [])
+    XCTAssertFalse(exists(try XCTUnwrap(entries[0].outputURL)))
+    XCTAssertFalse(exists(try XCTUnwrap(entries[2].outputURL)))
+    let undone = Set(model.history.filter(\.isUndone).map(\.id))
+    XCTAssertEqual(undone, [entries[0].id, entries[2].id])
+    XCTAssertTrue(model.lastError?.contains("b.png") ?? false, model.lastError ?? "nothing said")
+  }
+
   /// #87: once it has landed, the same name given again is somebody asking.
   @MainActor
   func test_whatWasPutBackIsForgottenOnceItHasLanded() async throws {

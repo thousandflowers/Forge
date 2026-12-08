@@ -132,10 +132,15 @@ actor PersistenceManager {
     cachedStamp = historyStamp()
   }
 
-  func markUndone(_ id: UUID) async throws {
+  func markUndone(_ id: UUID) async throws { try await markUndone([id]) }
+
+  /// Written once for a row of many.
+  func markUndone(_ ids: [UUID]) async throws {
+    let marked = Set(ids)
     var history = try loadHistory()
-    guard let index = history.firstIndex(where: { $0.id == id }) else { return }
-    history[index].undoneAt = Date()
+    guard history.contains(where: { marked.contains($0.id) }) else { return }
+    let now = Date()
+    for index in history.indices where marked.contains(history[index].id) { history[index].undoneAt = now }
     let data = try JSONEncoder().encode(history)
     try data.write(to: historyFile, options: .atomic)
     cachedHistory = history

@@ -25,7 +25,7 @@ struct HistoryView: View {
           ScrollView {
             LazyVStack(alignment: .leading, spacing: 2) {
               HabitTiles(acted: $acted)
-              ForEach(HistoryDay.days(of: model.history)) { day in
+              ForEach(model.historyDays) { day in
                 Text(day.title)
                   .font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
                   .padding(.leading, 14).padding(.top, 14).padding(.bottom, 4)
@@ -73,7 +73,7 @@ struct HistoryView: View {
   /// Shows the moment a clicked card is about, its files open, once it is there.
   private func focus(_ proxy: ScrollViewProxy) {
     guard let id = model.historyFocus,
-          let run = HistoryRun.run(holding: id, in: HistoryRun.runs(of: model.history)) else { return }
+          let run = HistoryRun.run(holding: id, in: model.historyDays.flatMap(\.runs)) else { return }
     if run.isTogether { open.insert(run.id) }
     model.historyFocus = nil
     DispatchQueue.main.async { proxy.scrollTo(run.id, anchor: .center) }
@@ -85,6 +85,16 @@ struct HistoryDay: Identifiable {
   let id: Date
   let entries: [ProcessingHistory]
   let title: String
+  /// What was converted together that day, the latest first: a day's runs
+  /// never cross midnight. Worked out once, with the day.
+  let runs: [HistoryRun]
+
+  init(id: Date, entries: [ProcessingHistory], title: String) {
+    self.id = id
+    self.entries = entries
+    self.title = title
+    runs = HistoryRun.runs(of: entries)
+  }
 
   /// The app speaks English: its dates and times do too, whatever the Mac's
   /// region, as its sizes do (`Int64.sizeText`).

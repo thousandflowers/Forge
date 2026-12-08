@@ -198,8 +198,3 @@ extension HistoryRun {
   }
 }
 
-extension HistoryDay {
-  /// What was converted together that day, the latest first: a day's
-  /// runs never cross midnight.
-  var runs: [HistoryRun] { HistoryRun.runs(of: entries) }
-}

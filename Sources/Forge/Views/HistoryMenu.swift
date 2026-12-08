@@ -19,7 +19,7 @@ struct HistoryMenu: View {
     let undoable = entries.filter(Undo.isPossible)
     if !undoable.isEmpty {
       // ⌘Z, from the Edit menu, puts back the newest; it is shown on that one.
-      Button("Undo") { undoable.forEach { model.undo($0) } }
+      Button("Undo") { model.undo(undoable) }
         .keyboardShortcut(isOne && model.nextUndo == newest.id ? KeyboardShortcut("z") : nil)
       Divider()
     }

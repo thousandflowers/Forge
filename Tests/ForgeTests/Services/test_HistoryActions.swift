@@ -217,6 +217,32 @@ final class HistoryActionTests: BaseTestCase {
     XCTAssertEqual(model.droppedFolders.count, 1)
   }
 
+  /// History's days and rows are worked out once for each history, not at
+  /// every look at the window, and again as soon as it changes.
+  func test_historyByDay_followsHistory() {
+    let model = AppModel(persistence: store)
+    let first = Self.entry(file: path("a.png"), actions: [.convertFormat(to: .jpeg)])
+    var later = Self.entry(file: path("b.png"), actions: [.convertFormat(to: .jpeg)])
+    later.timestamp = first.timestamp.addingTimeInterval(60)
+    model.history = [first]
+    XCTAssertEqual(model.historyDays.flatMap(\.runs).map(\.id), [first.id])
+    model.history = [later, first]
+    XCTAssertEqual(model.historyDays.flatMap(\.runs).map(\.id), [later.id, first.id])
+  }
+
+  /// A row's picture is a file that is there: what was made, else the
+  /// original, else none, and no square is drawn for it.
+  func test_aRowsPicture_isAFileThatIsThere() throws {
+    let source = try Fixture.image(at: path("c.png")), made = try Fixture.image(at: path("c.jpeg"))
+    var entry = Self.entry(file: source, actions: [.convertFormat(to: .jpeg)])
+    entry.outputURL = made
+    XCTAssertEqual(Recent(entry).picture, made)
+    try FileManager.default.removeItem(at: made)
+    XCTAssertEqual(Recent(entry).picture, source)
+    try FileManager.default.removeItem(at: source)
+    XCTAssertNil(Recent(entry).picture)
+  }
+
   func test_aFolderDroppedIsPlannedAndTheFilesBesideItAreNot() throws {
     let model = AppModel(persistence: store)
     let root = try folder("shoot")

@@ -11,7 +11,7 @@ final class AppModel: ObservableObject {
     didSet { hearNames(since: oldValue) }
   }
   @Published var folders: [MonitoredFolder] = []
-  @Published var history: [ProcessingHistory] = []
+  @Published var history: [ProcessingHistory] = [] { didSet { daysCache = nil } }
   @Published var settings: AppSettings
 
   /// The questions files ask by their names, one at a time.
@@ -733,6 +733,50 @@ final class AppModel: ObservableObject {
     }
     return true
   }
+
+  /// The rows of a row's Undo still being put back, for it to say so.
+  @Published private(set) var undoing: Set<UUID> = []
+
+  /// Undo on a row of History: every file of it put back away from the main
+  /// thread, each remembered just before it lands; History written once when
+  /// all are back. What cannot be put back is said, and the rest go.
+  @discardableResult
+  func undo(_ entries: [ProcessingHistory]) -> Task<Void, Never> {
+    let entries = entries.filter { !undoing.contains($0.id) }
+    undoing.formUnion(entries.map(\.id))
+    let discard = self.discard
+    return Task { [weak self] in
+      var undone: [UUID] = []
+      for entry in entries {
+        self?.rememberWhileItLands(entry.fileURL)
+        let outcome = await Task.detached(priority: .userInitiated) { Result { try Undo.run(entry, discard: discard) } }.value
+        guard let self else { return }
+        switch outcome {
+        case .success(let restored):
+          restored.map(self.rememberWhileItLands)
+          self.results.wasUndone(entry: entry.id)
+          undone.append(entry.id)
+        case .failure(let error):
+          self.report(error, doing: "undoing “\(entry.fileURL.lastPathComponent)”")
+        }
+      }
+      guard let self else { return }
+      do { try await self.persistence.markUndone(undone) } catch { self.report(error, doing: "updating history") }
+      await self.refreshHistory()
+      self.undoing.subtract(entries.map(\.id))
+    }
+  }
+
+  /// History by day and by row: worked out once for each history, and again
+  /// when the day changes, for its titles.
+  var historyDays: [HistoryDay] {
+    let today = Calendar.current.startOfDay(for: Date())
+    if let cache = daysCache, cache.today == today { return cache.days }
+    let days = HistoryDay.days(of: history)
+    daysCache = (today, days)
+    return days
+  }
+  private var daysCache: (today: Date, days: [HistoryDay])?
 
   func refreshHistory() async {
     do {
