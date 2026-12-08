@@ -110,6 +110,29 @@ the commits; this is what somebody using it would notice.
 
 ### Changed
 
+- **Show the result: four ways, and the quietest by default.** Settings ›
+  General › When it is done. *Only when something is not done* shows
+  nothing when every word was done, and otherwise a dark line in the corner
+  with each word that was not (`✗ _zzz not a word Forge knows`) or what went
+  wrong. *A line in the corner* shows the file's name, the words that were
+  done in green and the others crossed out, and Undo. *Next to the file* is a
+  small label, `✓ _800px ✗ _gray ↶`, beside the file in the Finder, or
+  beside the pointer. *From the notch* comes down out of the notch, or the
+  top of the screen on a Mac without one. Each says the words as they were
+  typed, with the sign chosen; a click opens History, a right click offers
+  Show in Finder, Open and Show in History; it stays while the pointer is on
+  it and goes five seconds after it leaves. A question, or help, still has
+  its room in the corner. The old card, with its sizes, ⋯ and ✕, is gone.
+  With nothing shown, ⌘Z in the Finder is the Finder's; ⌘Z in Forge and
+  History still undo.
+- **Goes to is one pop-up**, as the Save panel's Where: *Next to
+  holiday.png*, *Replace holiday.png*, the last three folders chosen, and
+  *Choose folder…*. Beside it, one line says what becomes of the original;
+  for a folder, whether the originals are kept or removed. In Convert it
+  fits the window without scrolling.
+- **Quieter titles where nothing is asked.** "Or one of your presets" in
+  Convert and "For you" in the menu beside the pointer are small grey
+  titles, with no box and no picture: the questions keep theirs.
 - **The window, redrawn.** Every screen is built from the same pieces, with
   the same corners, spacing and type: Folders, History, Presets, the Store,
   Tools and Settings. The window opens at 1100 × 720, wide enough for every
