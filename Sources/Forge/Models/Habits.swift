@@ -9,7 +9,7 @@ struct Habit: Identifiable, Equatable {
   let actions: [Operation]
   /// How many times this week. Files converted together are one time.
   let times: Int
-  /// The chain in words: `PNG → JPEG, 800 px wide`.
+  /// The chain in words: `PNG → JPEG, 800 wide`.
   let title: String
   /// The folder they all went into, if they did.
   let into: URL?

@@ -234,8 +234,8 @@ enum PresetChip {
     case .resize(let width, let height, _):
       switch (width, height) {
       case let (width?, height?): return "\(width) × \(height)"
-      case let (width?, nil): return "\(width) px wide"
-      case let (nil, height?): return "\(height) px tall"
+      case let (width?, nil): return "\(width) wide"
+      case let (nil, height?): return "\(height) tall"
       case (nil, nil): return "resize"
       }
     case .stripMetadata(let policy):

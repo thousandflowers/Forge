@@ -111,7 +111,7 @@ the commits; this is what somebody using it would notice.
 ### Changed
 
 - **History reads like a diary.** One sentence a moment, the latest first,
-  under Today, Yesterday and the date: *scatto1.png became JPEG, 800 px
+  under Today, Yesterday and the date: *scatto1.png became JPEG, 800
   wide*, and under it in grey where it went, how much lighter it is and who
   started it (*Menu over the file*, *Convert*, *by Automatic*, *by the
   folder Foto*), with a small square for each. Files converted together are
@@ -123,7 +123,7 @@ the commits; this is what somebody using it would notice.
   before this version have no square: who started them was not written
   down, and it is not guessed. The page scrolls inside the window.
 - **You do these often.** The same steps done by hand five times or more in
-  a week show at the top of History, two at most: *PNG → JPEG, 800 px wide,
+  a week show at the top of History, two at most: *PNG → JPEG, 800 wide,
   5 times this week, always into Foto, always by hand.* Make it a preset
   saves it once; Watch abitudine for it, where all the originals came from
   the same folder, watches that folder with it. The × sets one aside for

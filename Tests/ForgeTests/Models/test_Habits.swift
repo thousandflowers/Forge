@@ -106,9 +106,9 @@ final class HabitsTests: XCTestCase {
   // MARK: - What the tile says
 
   func test_theTitle_isTheChainInWords() throws {
-    XCTAssertEqual(try XCTUnwrap(habits(times(5) { entry(hoursAgo: $0) }).first).title, "PNG → JPEG, 800 px wide")
+    XCTAssertEqual(try XCTUnwrap(habits(times(5) { entry(hoursAgo: $0) }).first).title, "PNG → JPEG, 800 wide")
     let mixed = times(3) { entry("a.png", hoursAgo: $0) } + times(2, startingHoursAgo: 10) { entry("b.heic", hoursAgo: $0) }
-    XCTAssertEqual(try XCTUnwrap(habits(mixed).first).title, "JPEG, 800 px wide", "from PNG and HEIC: the format is not said")
+    XCTAssertEqual(try XCTUnwrap(habits(mixed).first).title, "JPEG, 800 wide", "from PNG and HEIC: the format is not said")
     XCTAssertNil(try XCTUnwrap(habits(mixed).first).preset.inputFormats)
   }
 
@@ -127,7 +127,7 @@ final class HabitsTests: XCTestCase {
 
   func test_afterwards_theLineSaysWhereItIsNow() throws {
     let habit = try XCTUnwrap(habits(times(5) { entry(hoursAgo: $0) }).first)
-    XCTAssertEqual(habit.madeLine, "Now a preset, “PNG → JPEG, 800 px wide”: it’s in Presets and in Convert.")
+    XCTAssertEqual(habit.madeLine, "Now a preset, “PNG → JPEG, 800 wide”: it’s in Presets and in Convert.")
     XCTAssertEqual(habit.watchedLine, "Photos is watched too: a PNG put there becomes this by itself.")
   }
 }

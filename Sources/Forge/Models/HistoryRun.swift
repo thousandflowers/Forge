@@ -127,7 +127,7 @@ extension HistoryRun {
     return kinds.count == 1 ? kinds.first.flatMap { $0 }?.plural ?? "files" : "files"
   }
 
-  /// ` became JPEG, 800 px wide`: the chain in the words its blocks use.
+  /// ` became JPEG, 800 wide`: the chain in the words its blocks use.
   private static func becoming(_ done: [ProcessingHistory]) -> String {
     let isOne = done.count == 1
     let chains = Set(done.map(chain))

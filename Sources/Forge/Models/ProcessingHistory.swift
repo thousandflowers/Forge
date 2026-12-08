@@ -114,7 +114,7 @@ extension ProcessingHistory {
     return ([head] + others).filter { !$0.isEmpty }.joined(separator: ", ")
   }
 
-  /// What a chain does, without what came in: `JPEG, 800 px wide`.
+  /// What a chain does, without what came in: `JPEG, 800 wide`.
   static func describedChain(_ actions: [Operation]) -> String {
     let formats = actions.compactMap { if case .convertFormat(let to) = $0 { return OutputFormat(type: to).label } else { return nil } }
     let into = formats.isEmpty ? [] : [formats.joined(separator: " + ")]
