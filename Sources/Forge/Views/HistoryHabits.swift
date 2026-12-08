@@ -1,7 +1,116 @@
 import SwiftUI
 
-/// "You do these often": at most two, side by side.
-struct HabitTiles {
+/// What was done about a habit while History is open. Made a preset, a habit
+/// is no longer offered: its tile stays, saying so, until History is left.
+struct HabitsActedOn: Equatable {
+  var kept: [Habit] = []
+  var made: Set<[Operation]> = []
+  var watching: Set<[Operation]> = []
+}
+
+/// "You do these often": at most two, side by side, and only when there are.
+struct HabitTiles: View {
+  @EnvironmentObject private var model: AppModel
+  @Binding var acted: HabitsActedOn
+
   static let most = 2
   static func offered(_ habits: [Habit]) -> [Habit] { Array(habits.prefix(most)) }
+
+  var body: some View {
+    let shown = Array((acted.kept + Self.offered(model.habits()).filter { !acted.kept.contains($0) }).prefix(Self.most))
+    if !shown.isEmpty {
+      VStack(alignment: .leading, spacing: 10) {
+        Text("You do these often").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary).padding(.leading, 2)
+        HStack(alignment: .top, spacing: 12) {
+          ForEach(shown) { HabitTile(habit: $0, acted: $acted) }
+          if shown.count < Self.most { Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+      }
+      .padding(.bottom, 8)
+    }
+  }
+}
+
+/// One habit: the chain in words, how often, and the two ways to keep it.
+private struct HabitTile: View {
+  @EnvironmentObject private var model: AppModel
+  let habit: Habit
+  @Binding var acted: HabitsActedOn
+  @State private var isHovered = false
+
+  private var isMade: Bool { acted.made.contains(habit.actions) }
+  private var isWatching: Bool { acted.watching.contains(habit.actions) }
+
+  var body: some View {
+    Tile(symbol: habit.category.icon, title: habit.title, line: line) {
+      HStack(spacing: 8) {
+        HabitButton(title: "Make it a preset", done: "In Presets", isDone: isMade) {
+          hold()
+          model.keep(habit)
+          acted.made.insert(habit.actions)
+        }
+        if let from = habit.from, isWatching || !isWatched(from) {
+          HabitButton(title: "Watch \(from.lastPathComponent) for it", done: "Watching \(from.lastPathComponent)", isDone: isWatching) {
+            hold()
+            guard model.watch(habit) != nil else { return }
+            acted.made.insert(habit.actions)
+            acted.watching.insert(habit.actions)
+          }
+        }
+      }
+    }
+    .overlay(alignment: .topTrailing) {
+      if !isMade {
+        Button { notNow() } label: {
+          Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
+            .frame(width: 18, height: 18).background(Circle().fill(Color.primary.opacity(0.08)))
+        }
+        .buttonStyle(.plain)
+        .help("Not now")
+        .accessibilityLabel("Not now")
+        .padding(8)
+        .opacity(isHovered ? 1 : 0)
+      }
+    }
+    .onHover { isHovered = $0 }
+  }
+
+  private var line: String {
+    if isWatching, let watched = habit.watchedLine { return watched }
+    return isMade ? habit.madeLine : habit.line
+  }
+
+  /// Kept on screen, whatever it is now that something was done about it.
+  private func hold() {
+    if !acted.kept.contains(habit) { acted.kept.append(habit) }
+  }
+
+  private func notNow() {
+    model.setAside(habit)
+    acted.kept.removeAll { $0 == habit }
+  }
+
+  private func isWatched(_ folder: URL) -> Bool {
+    model.folders.contains { $0.url.standardizedFileURL.path == folder.standardizedFileURL.path }
+  }
+}
+
+/// A button that says it was done, once it was: a check and where it is now.
+private struct HabitButton: View {
+  let title: String
+  let done: String
+  let isDone: Bool
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      HStack(spacing: 5) {
+        if isDone { Image(systemName: "checkmark").foregroundStyle(ResultInk.done) }
+        Text(isDone ? done : title)
+      }
+    }
+    .controlSize(.small)
+    .disabled(isDone)
+  }
 }
