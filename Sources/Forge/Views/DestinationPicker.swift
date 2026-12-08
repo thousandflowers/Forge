@@ -8,30 +8,80 @@ import AppKit
 /// that means for the originals; in a folder, whether they are kept or
 /// removed, so every mode there is stays one choice away.
 struct DestinationPicker: View {
-  @Binding var mode: DestinationMode
-  @Binding var url: URL?
+  /// Where copies go and what becomes of the originals, changed together:
+  /// set one after the other, each from what was there before, the second
+  /// undid the first.
+  @Binding var destination: Destination
   let fileCount: Int
   /// A file to name the places by, where there is one.
   var sampleName: String? = nil
   var sampleExtension: String? = nil
 
+  /// The last folders chosen, looked for on the disk when shown, not at
+  /// every redraw.
   @State private var recent = RecentFolders.load()
+  @State private var offered: [URL] = []
+
+  struct Destination: Equatable {
+    var mode: DestinationMode
+    var url: URL?
+  }
 
   enum Place: Hashable { case beside, replace, folder(URL), choose }
 
+  /// Two bindings kept apart by whoever owns them: each set goes straight to
+  /// the value, so one after the other is safe.
+  init(mode: Binding<DestinationMode>, url: Binding<URL?>, fileCount: Int, sampleName: String? = nil, sampleExtension: String? = nil) {
+    self.init(
+      destination: Binding(get: { Destination(mode: mode.wrappedValue, url: url.wrappedValue) },
+                           set: { mode.wrappedValue = $0.mode; url.wrappedValue = $0.url }),
+      fileCount: fileCount, sampleName: sampleName, sampleExtension: sampleExtension
+    )
+  }
+
+  init(destination: Binding<Destination>, fileCount: Int, sampleName: String? = nil, sampleExtension: String? = nil) {
+    _destination = destination
+    self.fileCount = fileCount
+    self.sampleName = sampleName
+    self.sampleExtension = sampleExtension
+  }
+
+  private var mode: DestinationMode { destination.mode }
+  private var url: URL? { destination.url }
+
   private var place: Place {
-    switch mode {
+    let place = Self.place(of: destination)
+    // The same folder however its address was written.
+    guard case .folder(let url) = place else { return place }
+    return .folder(folders.first { $0.path == url.path } ?? url)
+  }
+
+  /// What the pop-up shows for where things go.
+  static func place(of destination: Destination) -> Place {
+    switch destination.mode {
     case .overwrite: return .replace
-    case .copyTo, .moveTo:
-      guard let url else { return .beside }
-      // The same folder however its address was written.
-      return .folder(folders.first { $0.path == url.path } ?? url)
+    case .copyTo, .moveTo: return destination.url.map(Place.folder) ?? .beside
     }
+  }
+
+  /// Where a place picked leaves both: next to it keeps the originals, a
+  /// folder keeps or removes them as before, Replace keeps the folder for later.
+  static func picked(_ place: Place, from now: Destination) -> Destination {
+    switch place {
+    case .beside: return Destination(mode: .copyTo, url: nil)
+    case .replace: return Destination(mode: .overwrite, url: now.url)
+    case .folder(let folder): return Destination(mode: now.mode == .overwrite ? .copyTo : now.mode, url: folder)
+    case .choose: return now
+    }
+  }
+
+  /// The same folder, keeping the originals or removing them.
+  static func removing(_ removes: Bool, from now: Destination) -> Destination {
+    Destination(mode: removes ? .moveTo : .copyTo, url: now.url)
   }
 
   /// The one chosen first, where it is not one of the last ones; then those.
   private var folders: [URL] {
-    let offered = recent.existing
     guard let url, !offered.contains(where: { $0.path == url.path }) else { return offered }
     return [url] + offered
   }
@@ -54,7 +104,7 @@ struct DestinationPicker: View {
       .fixedSize()
       .help(url.map(\.path) ?? "")
       if url != nil, mode != .overwrite {
-        Picker("The originals", selection: Binding(get: { mode == .moveTo }, set: { mode = $0 ? .moveTo : .copyTo })) {
+        Picker("The originals", selection: Binding(get: { mode == .moveTo }, set: { destination = Self.removing($0, from: destination) })) {
           Text("Keep the originals").tag(false)
           Text("Remove the originals").tag(true)
         }
@@ -69,6 +119,7 @@ struct DestinationPicker: View {
           .truncationMode(.tail)
       }
     }
+    .onAppear { offered = recent.existing }
   }
 
   /// Where a copy goes when nowhere was said, named by the file where there is one.
@@ -98,11 +149,8 @@ struct DestinationPicker: View {
   /// what it was, Replace included.
   private func choose(_ new: Place) {
     switch new {
-    case .beside:
-      mode = .copyTo
-      url = nil
-    case .replace:
-      mode = .overwrite
+    case .beside, .replace:
+      destination = Self.picked(new, from: destination)
     case .folder(let folder):
       take(folder)
     case .choose:
@@ -113,10 +161,10 @@ struct DestinationPicker: View {
 
   /// Into this folder, and offered first from now on.
   private func take(_ folder: URL) {
-    if mode == .overwrite { mode = .copyTo }
-    url = folder
+    destination = Self.picked(.folder(folder), from: destination)
     recent = recent.adding(folder)
     recent.save()
+    offered = recent.existing
   }
 
   private func pickFolder() -> URL? {

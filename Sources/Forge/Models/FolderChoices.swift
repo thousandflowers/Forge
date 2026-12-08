@@ -104,9 +104,23 @@ extension MonitoredFolder {
 
   /// Where the pop-up says it goes: nowhere said is next to the file, and so
   /// is the folder itself.
+  ///
+  /// Moved into the folder itself is shown as that folder: the originals go,
+  /// and "next to it" would say they stay.
   var shownDestination: URL? {
-    guard let destinationURL, destinationURL.standardizedFileURL.path != url.standardizedFileURL.path else { return nil }
+    guard let destinationURL,
+          destinationMode == .moveTo || destinationURL.standardizedFileURL.path != url.standardizedFileURL.path else { return nil }
     return destinationURL
+  }
+
+  /// Where it goes, as Goes to shows it.
+  var destination: DestinationPicker.Destination { .init(mode: destinationMode, url: shownDestination) }
+
+  /// Where copies go and what becomes of the originals, both at once.
+  func going(_ mode: DestinationMode, to place: URL?) -> MonitoredFolder {
+    var folder = going(to: place)
+    folder.destinationMode = mode
+    return folder
   }
 
   /// Next to the file, for a preset, is into the folder itself: its copies

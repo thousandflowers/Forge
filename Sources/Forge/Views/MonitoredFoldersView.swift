@@ -292,12 +292,11 @@ private struct FolderPane: View {
 
   @ViewBuilder private var goesTo: some View {
     DestinationPicker(
-      mode: Binding(get: { folder.destinationMode }, set: { mode in
-        var changed = folder
-        changed.destinationMode = mode
-        model.replaceFolder(folder, with: changed)
+      destination: Binding(get: { folder.destination }, set: { new in
+        // As it is now: a folder chosen in a panel comes back after a redraw.
+        let now = model.folders.first { $0.id == folder.id } ?? folder
+        model.replaceFolder(now, with: now.going(new.mode, to: new.url))
       }),
-      url: Binding(get: { folder.shownDestination }, set: { model.replaceFolder(folder, with: folder.going(to: $0)) }),
       fileCount: 1
     )
     if folder.lacksDestination { hint("No folder is chosen for the copies: choose where they go.", isTrouble: true) }
