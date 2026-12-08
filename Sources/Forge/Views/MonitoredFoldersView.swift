@@ -242,9 +242,9 @@ private struct FolderPane: View {
   private var choice: MonitoredFolder.Choice { folder.choice }
 
   @ViewBuilder private var when: some View {
-    FittedPicker(title: "When", selection: Binding(get: { choice.when }, set: { set(choice.choosing($0)) }), shown: choice.when.title) {
-      ForEach(MonitoredFolder.When.allCases, id: \.self) { Text($0.title).tag($0) }
-    }
+    FittedPicker(title: "When", selection: Binding(get: { choice.when }, set: { set(choice.choosing($0)) }),
+                 options: MonitoredFolder.When.allCases.map { ($0, $0.title) })
+      .fixedSize()
     HStack(spacing: 8) {
       Toggle("In subfolders too", isOn: Binding(get: { choice.inSubfolders }, set: { set(choice.ticking($0)) }))
         .toggleStyle(.checkbox)

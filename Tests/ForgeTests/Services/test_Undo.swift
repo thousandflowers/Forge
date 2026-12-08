@@ -422,6 +422,9 @@ final class CommandZTests: BaseTestCase {
   /// and the key takes what was made away.
   func test_aNameInAWatchedFolderShowsACard_andIsPutBackByTheKey() async throws {
     let model = model()
+    // A new Mac starts quiet and shows nothing for what was done; this is
+    // about the card.
+    model.settings.resultStyle = .corner
     let home = try folder("watched"), source = try Fixture.image(at: home.appendingPathComponent("a.png"), width: 400, height: 300)
     let before = try Data(contentsOf: source), named = home.appendingPathComponent("a_100px.png")
     model.addFolder(url: home, presetID: AppModel.noPreset, mode: .copyTo, destination: home, subfolders: .none, converts: .renamedOrPlaced)

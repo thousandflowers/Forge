@@ -87,23 +87,54 @@ struct SettingsCaption: View {
 
 /// A control with its name above it.
 /// A pop-up as wide as the choice it shows, not as its longest one: a
-/// menu-style Picker is always as wide as its widest item.
-struct FittedPicker<Value: Hashable, Choices: View>: View {
+/// Picker, like the pop-up button under it, is as wide as its widest item.
+struct FittedPicker<Value: Hashable>: NSViewRepresentable {
   let title: String
   @Binding var selection: Value
-  /// What it shows: the chosen one's title.
-  let shown: String
-  @ViewBuilder let choices: Choices
+  let options: [(value: Value, title: String)]
 
-  var body: some View {
-    Menu {
-      Picker(title, selection: $selection) { choices }.pickerStyle(.inline).labelsHidden()
-    } label: {
-      Text(shown)
+  func makeNSView(context: Context) -> FittedPopUp {
+    let button = FittedPopUp(frame: .zero, pullsDown: false)
+    button.target = context.coordinator
+    button.action = #selector(Coordinator.chose(_:))
+    button.setAccessibilityLabel(title)
+    return button
+  }
+
+  func updateNSView(_ button: FittedPopUp, context: Context) {
+    context.coordinator.parent = self
+    let titles = options.map(\.title)
+    if button.itemArray.map(\.title) != titles {
+      // One by one: addItems(withTitles:) drops a title it has already.
+      button.removeAllItems()
+      titles.forEach { button.menu?.addItem(withTitle: $0, action: nil, keyEquivalent: "") }
     }
-    .fixedSize()
-    .accessibilityLabel(title)
-    .accessibilityValue(shown)
+    button.selectItem(at: options.firstIndex { $0.value == selection } ?? -1)
+    button.invalidateIntrinsicContentSize()
+  }
+
+  func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+  final class Coordinator: NSObject {
+    var parent: FittedPicker
+    init(_ parent: FittedPicker) { self.parent = parent }
+
+    @objc func chose(_ button: NSPopUpButton) {
+      guard parent.options.indices.contains(button.indexOfSelectedItem) else { return }
+      parent.selection = parent.options[button.indexOfSelectedItem].value
+    }
+  }
+
+  /// The cell's own width with the chosen title in place of the widest.
+  final class FittedPopUp: NSPopUpButton {
+    override var intrinsicContentSize: NSSize {
+      var size = super.intrinsicContentSize
+      guard let chosen = selectedItem?.title else { return size }
+      let font = self.font ?? .systemFont(ofSize: NSFont.systemFontSize)
+      let width = { (title: String) in ceil((title as NSString).size(withAttributes: [.font: font]).width) }
+      size.width -= (itemTitles.map(width).max() ?? 0) - width(chosen)
+      return size
+    }
   }
 }
 

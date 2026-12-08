@@ -15,20 +15,17 @@ struct GeneralTab: View {
         VStack(alignment: .leading, spacing: 10) {
           Labeled(title: "Progress") {
             HStack(spacing: 10) {
-              FittedPicker(title: "Progress", selection: Binding(get: { shown }, set: { model.settings.workSign = $0 }), shown: shown.title) {
-                ForEach(AppSettings.WorkSign.choices(hasNotch: hasNotch), id: \.self) { Text($0.title).tag($0) }
-              }
-              .help(shown.caption)
+              FittedPicker(title: "Progress", selection: Binding(get: { shown }, set: { model.settings.workSign = $0 }),
+                           options: AppSettings.WorkSign.choices(hasNotch: hasNotch).map { ($0, $0.title) })
+                .fixedSize().help(shown.caption)
               Button("Try it") { model.signs.rehearse() }
                 .buttonStyle(.link)
                 .disabled(model.settings.workSign == .nowhere)
             }
           }
           Labeled(title: "Result") {
-            FittedPicker(title: "Result", selection: $model.settings.resultStyle, shown: model.settings.resultStyle.title) {
-              ForEach(AppSettings.ResultStyle.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-            .help(model.settings.resultStyle.caption)
+            FittedPicker(title: "Result", selection: $model.settings.resultStyle, options: AppSettings.ResultStyle.allCases.map { ($0, $0.title) })
+              .fixedSize().help(model.settings.resultStyle.caption)
           }
         }
       }
@@ -49,10 +46,8 @@ struct GeneralTab: View {
           HStack {
             Text("Pictures in History")
             Spacer()
-            Picker("Pictures in History", selection: $model.settings.historyPictures) {
-              ForEach(HistoryPictures.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-            .labelsHidden().fixedSize()
+            FittedPicker(title: "Pictures in History", selection: $model.settings.historyPictures, options: HistoryPictures.allCases.map { ($0, $0.title) })
+              .fixedSize()
           }
         }
       },
@@ -66,9 +61,8 @@ struct GeneralTab: View {
           HStack {
             Text("Then")
             Spacer()
-            FittedPicker(title: "Then", selection: $model.settings.whenFinished, shown: model.settings.whenFinished.title) {
-              ForEach(AppSettings.WhenFinished.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
+            FittedPicker(title: "Then", selection: $model.settings.whenFinished, options: AppSettings.WhenFinished.allCases.map { ($0, $0.title) })
+              .fixedSize()
           }
         }
       }
@@ -140,10 +134,8 @@ struct ConversionsTab: View {
     )
     Tile(symbol: "waveform", title: "Language in recordings", line: "For what is said in videos and audio.") {
       FittedPicker(title: "Language in recordings", selection: $model.settings.spokenLanguage,
-                   shown: Transcription.languages.first { $0.tag == model.settings.spokenLanguage }?.name ?? Self.macLanguage) {
-        Text(Self.macLanguage).tag("")
-        ForEach(Transcription.languages, id: \.tag) { Text($0.name).tag($0.tag) }
-      }
+                   options: [("", Self.macLanguage)] + Transcription.languages.map { ($0.tag, $0.name) })
+        .fixedSize()
     }
     .fixedSize(horizontal: false, vertical: true)
   }
