@@ -15,29 +15,12 @@ final class SubfolderModeTests: BaseTestCase {
 
   // MARK: - The three of them
 
-  func test_thereAreThree_inTheOrderTheyAreOffered() {
+  func test_thereAreThree() {
     XCTAssertEqual(Mode.allCases, [.none, .named, .all])
-    XCTAssertEqual(Mode.allCases.map(\.title), ["None", "Named only", "All"])
-  }
-
-  func test_eachSaysWhatItWatches() {
-    XCTAssertEqual(Mode.none.explanation, "Only what lands in the folder itself.")
-    XCTAssertEqual(Mode.named.explanation, "Also what lands in a subfolder whose name says what it wants, like Trip_800px.")
-    XCTAssertEqual(Mode.all.explanation, "Also what lands in any subfolder.")
   }
 
   func test_aFolderWatchesNoSubfolders_untilSomebodySaysSo() {
     XCTAssertEqual(MonitoredFolder(url: URL(fileURLWithPath: "/tmp/in"), ruleId: UUID(), destinationMode: .copyTo).subfolders, .none)
-  }
-
-  func test_theDetailSaysWhich() {
-    var folder = watched(.none)
-    folder.destinationMode = .overwrite
-    XCTAssertEqual(folder.detail(presetName: "Web"), "Web · replaces the originals · subfolders ignored")
-    folder.subfolders = .named
-    XCTAssertEqual(folder.detail(presetName: "Web"), "Web · replaces the originals · named subfolders too")
-    folder.subfolders = .all
-    XCTAssertEqual(folder.detail(presetName: "Web"), "Web · replaces the originals · subfolders too")
   }
 
   // MARK: - What each one covers
@@ -289,30 +272,8 @@ final class WhenAFileIsConvertedTests: BaseTestCase {
   /// Two things can ask, each ticked by itself; with neither ticked there is
   /// nothing to wait for, and whatever arrives is converted.
   func test_thereAreTwoTicks_andNeitherIsEverything() {
-    XCTAssertEqual(Converts.choices, [.renamed, .placed])
-    XCTAssertEqual(Converts.choices.map(\.title), ["Renamed files", "Files put in a named subfolder"])
-    XCTAssertEqual(Converts.everything.title, "Everything")
     XCTAssertTrue(Converts.everything.isEmpty)
     XCTAssertEqual(Converts.renamedOrPlaced, [.renamed, .placed])
-  }
-
-  func test_eachSaysWhatItComesTo() {
-    XCTAssertEqual(Converts.everything.explanation, "Whatever lands in the folder is converted.")
-    XCTAssertEqual(Converts.renamedOrPlaced.explanation, "A file is left alone until its name says what it wants: photo_max2MB, photo_privacy, or a preset’s own word. One put into a subfolder like Trip_800px is converted as it lands, unless the subfolder says _once.")
-    XCTAssertEqual(Converts.renamed.explanation, "A file is left alone until its name says what it wants, in a subfolder like Trip_800px too, unless the subfolder says _always.")
-    XCTAssertEqual(Converts.placed.explanation, "A file put into a subfolder like Trip_800px is converted as it lands, unless the subfolder says _once. Anywhere else it is left alone, whatever it is called.")
-  }
-
-  /// A tick is put on or taken off; the last one taken off leaves Everything,
-  /// and Everything taken off leaves both.
-  func test_ticking() {
-    XCTAssertEqual(Converts.everything.toggled(.renamed), .renamed)
-    XCTAssertEqual(Converts.renamed.toggled(.placed), .renamedOrPlaced)
-    XCTAssertEqual(Converts.renamedOrPlaced.toggled(.renamed), .placed)
-    XCTAssertEqual(Converts.placed.toggled(.placed), .everything)
-    XCTAssertEqual(Converts.renamed.settingEverything(true), .everything)
-    XCTAssertEqual(Converts.everything.settingEverything(false), .renamedOrPlaced)
-    XCTAssertEqual(Converts.renamed.settingEverything(false), .renamed, "it was not everything: nothing to take off")
   }
 
   func test_aFolderConvertsWhateverArrives_untilSomebodySaysOtherwise() {
@@ -430,16 +391,6 @@ final class WhenAFileIsConvertedTests: BaseTestCase {
     XCTAssertTrue(Arrival.takesWhole(worded, presets: [], onlyWhenRenamed: false, renamed: false, namesAsk: true))
   }
 
-  /// The row says when, in the folder's own sentence.
-  func test_theRowSaysWhen() {
-    XCTAssertEqual(every.map { watched($0).arrivalSentence }, [
-      "When files arrive in /tmp/watched",
-      "When files are renamed in /tmp/watched",
-      "When files are renamed in /tmp/watched",
-      "When files are put in a named subfolder of /tmp/watched",
-    ])
-  }
-
   /// A file written by hand that says nothing asks, where not everything
   /// is converted, would convert nothing and show as Everything: a name asks.
   func test_aSavedFolderWhereNothingAsks_isReadAsRenamedFiles() throws {
@@ -457,11 +408,11 @@ final class WhenAFileIsConvertedTests: BaseTestCase {
     typealias Subfolders = MonitoredFolder.Subfolders
     XCTAssertEqual(Subfolders.allCases.map { Converts.placed.subfolders(from: $0) }, [.named, .named, .all])
     for other in [Converts.everything, .renamedOrPlaced, .renamed] {
-      XCTAssertEqual(Subfolders.allCases.map { other.subfolders(from: $0) }, Subfolders.allCases, "\(other.title)")
+      XCTAssertEqual(Subfolders.allCases.map { other.subfolders(from: $0) }, Subfolders.allCases, "\(other.rawValue)")
     }
     XCTAssertEqual(every.map { Subfolders.none.converts(from: $0) }, [.everything, .renamedOrPlaced, .renamed, .renamedOrPlaced])
     for watching in [Subfolders.named, .all] {
-      XCTAssertEqual(every.map { watching.converts(from: $0) }, every, watching.title)
+      XCTAssertEqual(every.map { watching.converts(from: $0) }, every, watching.rawValue)
     }
   }
 
@@ -702,6 +653,23 @@ final class SubfolderWatcherTests: BaseTestCase {
     try await Task.sleep(nanoseconds: 1_500_000_000)
     let all = await seen.all()
     XCTAssertEqual(all.map(\.lastPathComponent), ["top.png"])
+  }
+}
+
+/// What the pane's answers come to, for the tests that change a folder
+/// while it is watched.
+@MainActor
+private extension AppModel {
+  func setSubfolders(_ folder: MonitoredFolder, _ mode: MonitoredFolder.Subfolders) {
+    var changed = folders.first { $0.id == folder.id } ?? folder
+    changed.subfolders = mode
+    replaceFolder(folder, with: changed)
+  }
+
+  func setConverts(_ folder: MonitoredFolder, _ converts: MonitoredFolder.Converts) {
+    var changed = folders.first { $0.id == folder.id } ?? folder
+    changed.converts = converts
+    replaceFolder(folder, with: changed)
   }
 }
 

@@ -411,20 +411,10 @@ final class AppModel: ObservableObject {
     }
   }
 
-  /// Which subfolders are watched with it, changed while it is watched: for
-  /// any folder, the Desktop and Downloads among them.
-  func setSubfolders(_ folder: MonitoredFolder, _ mode: MonitoredFolder.Subfolders) {
-    change(folder) { $0.subfolders = mode }
-  }
-
-  /// When its files are converted. Asked of the folder as each file arrives,
-  /// so the next one goes by it: nothing has to begin again.
-  func setConverts(_ folder: MonitoredFolder, _ converts: MonitoredFolder.Converts) {
-    change(folder) { $0.converts = converts }
-  }
-
-  /// Either of the two, which can each bring the other with it: only what is
-  /// put into a named subfolder has the named ones watched.
+  /// Written as changed, unless it would take in another folder. Which
+  /// subfolders and when can each bring the other with them: only what is
+  /// put into a named subfolder has the named ones watched. A watcher told
+  /// other subfolders begins again; when is asked as each file arrives.
   private func change(_ folder: MonitoredFolder, _ edit: (inout MonitoredFolder) -> Void) {
     guard let index = folders.firstIndex(where: { $0.id == folder.id }) else { return }
     var changed = folders[index]

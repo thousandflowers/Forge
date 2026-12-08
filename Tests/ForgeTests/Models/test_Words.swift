@@ -526,7 +526,6 @@ final class MonitoredFolderStorageTests: XCTestCase {
     var folder = MonitoredFolder(url: URL(fileURLWithPath: "/tmp/in"), ruleId: UUID(), destinationMode: .overwrite)
     folder.onlyWhenRenamed = true
     XCTAssertEqual(try JSONDecoder().decode(MonitoredFolder.self, from: JSONEncoder().encode(folder)), folder)
-    XCTAssertEqual(folder.arrivalSentence, "When files are renamed in /tmp/in")
   }
 }
 

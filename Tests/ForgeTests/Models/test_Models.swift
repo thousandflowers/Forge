@@ -1295,29 +1295,16 @@ final class SidebarCountTests: BaseTestCase {
   }
 }
 
-/// A watched folder reads as a sentence, the way Shortcuts lists automations.
-final class FolderSentenceTests: XCTestCase {
+/// A watched folder's place, as the pane's header says it.
+final class FolderPlaceTests: XCTestCase {
   private let home = FileManager.default.homeDirectoryForCurrentUser
 
-  func test_theSentenceNamesTheFolderFromHome() {
-    let folder = MonitoredFolder(url: home.appendingPathComponent("Downloads"), ruleId: UUID(), destinationMode: .copyTo)
-    XCTAssertEqual(folder.arrivalSentence, "When files arrive in ~/Downloads")
+  func test_theFolderIsNamedFromHome() {
+    XCTAssertEqual(MonitoredFolder.abbreviated(home.appendingPathComponent("Downloads")), "~/Downloads")
   }
 
   func test_aFolderOutsideHomeKeepsItsFullPath() {
-    let folder = MonitoredFolder(url: URL(fileURLWithPath: "/Volumes/Card/DCIM"), ruleId: UUID(), destinationMode: .copyTo)
-    XCTAssertEqual(folder.arrivalSentence, "When files arrive in /Volumes/Card/DCIM")
-  }
-
-  func test_theDetailSaysWhereTheyGoAndAboutSubfolders() {
-    var folder = MonitoredFolder(
-      url: home.appendingPathComponent("Downloads"), ruleId: UUID(), destinationMode: .copyTo,
-      destinationURL: home.appendingPathComponent("Desktop")
-    )
-    XCTAssertEqual(folder.detail(presetName: "Web JPEG"), "Web JPEG · copies into ~/Desktop · subfolders ignored")
-    folder.destinationMode = .overwrite
-    folder.subfolders = .all
-    XCTAssertEqual(folder.detail(presetName: "Web JPEG"), "Web JPEG · replaces the originals · subfolders too")
+    XCTAssertEqual(MonitoredFolder.abbreviated(URL(fileURLWithPath: "/Volumes/Card/DCIM")), "/Volumes/Card/DCIM")
   }
 }
 
@@ -1368,7 +1355,7 @@ final class RedesignReviewTests: XCTestCase {
 
   func test_aFolderWithoutADestinationSaysSo() {
     let folder = MonitoredFolder(url: URL(fileURLWithPath: "/tmp/in"), ruleId: UUID(), destinationMode: .moveTo)
-    XCTAssertEqual(folder.detail(presetName: "Web JPEG"), "Web JPEG · moves, but no folder is chosen · subfolders ignored")
+    XCTAssertTrue(folder.lacksDestination)
   }
 }
 
