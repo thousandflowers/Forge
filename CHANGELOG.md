@@ -114,11 +114,16 @@ the commits; this is what somebody using it would notice.
   under Today, Yesterday and the date: *scatto1.png became JPEG, 800
   wide*, and under it in grey where it went, how much lighter it is and who
   started it (*Menu over the file*, *Convert*, *by Automatic*, *by the
-  folder Foto*), with a small square for each. Files converted together are
-  one sentence (*3 images became JPEG*); a click shows each of them under
-  it, another hides them. What was not done says so beside an orange dot.
-  Under the pointer, Undo and Show; once undone the row fades, says when and
-  what is back, and offers Run again. The words of a file's name that were
+  folder Foto*), with a small square for each. A row reads time, square,
+  pictures of what was made, sentence: the pictures only for files still
+  there, in a column of their own, so every sentence starts at the same
+  place. Files converted together with the same steps are one sentence
+  (*3 images became JPEG*); a click shows each of them under it, another
+  hides them. What was not done says so beside an orange dot. Under the
+  pointer, Undo and Show, and nothing on the right otherwise; Undo on many
+  files works away from the window and says *Undoing…* meanwhile. Once
+  undone the row fades, says when and what is back, and offers Run again: a
+  dropped folder again as the folder, subfolders and all. The words of a file's name that were
   done are in the sentence, as the conversion took them. Conversions from
   before this version have no square: who started them was not written
   down, and it is not guessed. Unlabeled for now too, with no square:
@@ -131,14 +136,16 @@ the commits; this is what somebody using it would notice.
   now offered (*in Convert, in Folders and in the menu over the file*).
   Watch abitudine for it, where all the originals came from the same
   folder, watches that folder with that preset, made the same way if it
-  was not yet. The × sets one aside for good. Steps already saved as a
+  was not yet; the copies go where they went, or into the folder itself.
+  A folder that cannot be watched is said on the tile, and nothing is made. The × sets one aside for good. Steps already saved as a
   preset are not offered.
 - **A new preset can start from them.** New preset… (⌘N) offers the same
   habits in a strip at the top, three at most: one click fills the steps,
   the name and the formats it takes (*PNG only, like what you did*), and
   nothing is saved until Save. With no habits the editor is as it was. A
   preset of a kind that takes only some of its formats keeps them when it
-  is saved from the editor, where they were dropped.
+  is saved from the editor, where they were dropped; opened and saved
+  untouched, it keeps them exactly, in their order, and is not changed.
 
 - **Show the result: four ways, and the quietest by default.** Settings ›
   General › When it is done. *Only when something is not done* shows
