@@ -184,6 +184,9 @@ private struct HistoryThumbs: View {
       }
       .frame(width: Self.size * 1.3 + CGFloat(shown.count - 1) * Self.size * 0.45, alignment: .leading)
       .overlay(alignment: .bottomTrailing) { if failed { NotDoneDot().offset(x: 2, y: 2) } }
+    } else {
+      // Something, or the column it is framed in collapses and the sentence moves left.
+      Color.clear.frame(height: Self.size)
     }
   }
 }
