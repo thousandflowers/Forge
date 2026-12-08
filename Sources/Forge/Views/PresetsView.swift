@@ -165,6 +165,8 @@ struct PresetCard<Actions: View>: View {
 
   /// What is turned off dims its words, never the switch that turns it back on.
   private static var dimmed: Double { 0.5 }
+  private static var mostTags: Int { 2 }
+  private static var afterSwitch: CGFloat { 10 }
 
   var body: some View {
     ItemCard(icon: preset.cardSymbol, tint: preset.category.tint, title: preset.name, detail: preset.description, isDimmed: !isEnabled) {
@@ -188,8 +190,11 @@ struct PresetCard<Actions: View>: View {
           .fixedSize()
           .help(isEnabled ? "Offered when you convert" : "Kept, and offered nowhere")
           .accessibilityLabel(Text("In Convert, \(preset.name)"))
-        TagRow(texts: preset.actions.map(PresetChip.text))
+        // Two at most, as on the Store's card, and room between them and
+        // the switch: they read as what it does, not as part of the switch.
+        TagRow(texts: preset.actions.map(PresetChip.text), most: Self.mostTags)
           .opacity(isEnabled ? 1 : Self.dimmed)
+          .padding(.leading, Self.afterSwitch)
         Spacer(minLength: 0)
         MoreMenu(for: preset.name, items: actions)
       }

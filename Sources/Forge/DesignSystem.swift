@@ -149,10 +149,15 @@ struct Tag: View {
 struct TagRow: View {
   let texts: [String]
   var warning: String? = nil
+  /// No more than this many, however many would fit: the rest is "+N".
+  var most: Int? = nil
+
+  /// How many to try, the most first: the first that fits is shown.
+  static func counts(of count: Int, most: Int?) -> [Int] { Array((0...min(count, most ?? count)).reversed()) }
 
   var body: some View {
     ViewThatFits(in: .horizontal) {
-      ForEach((0...texts.count).reversed(), id: \.self) { shown in
+      ForEach(Self.counts(of: texts.count, most: most), id: \.self) { shown in
         HStack(spacing: 5) {
           if let warning { Tag(text: warning, tint: .orange) }
           ForEach(Array(texts.prefix(shown).enumerated()), id: \.offset) { Tag(text: $0.element) }

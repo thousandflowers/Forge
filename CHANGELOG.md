@@ -133,6 +133,8 @@ the commits; this is what somebody using it would notice.
 - **Quieter titles where nothing is asked.** "Or one of your presets" in
   Convert and "For you" in the menu beside the pointer are small grey
   titles, with no box and no picture: the questions keep theirs.
+- **Two formats at most on a preset's card.** Beside In Convert, as on the
+  Store's card, then +N for the rest, with room between them and the switch.
 - **The window, redrawn.** Every screen is built from the same pieces, with
   the same corners, spacing and type: Folders, History, Presets, the Store,
   Tools and Settings. The window opens at 1100 × 720, wide enough for every
