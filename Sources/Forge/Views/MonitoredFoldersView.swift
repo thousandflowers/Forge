@@ -226,7 +226,7 @@ private struct AddFolderSheet: View {
           }
           if mode != .overwrite {
             Button { pick(source: false) } label: {
-              Label(destinationURL?.path ?? "Choose destination…", systemImage: "tray.and.arrow.down").lineLimit(1)
+              Label(destinationURL?.path ?? "Choose folder…", systemImage: "tray.and.arrow.down").lineLimit(1)
             }
           }
         }

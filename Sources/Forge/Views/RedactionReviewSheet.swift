@@ -187,7 +187,7 @@ struct RedactionReviewSheet: View {
 
   private func count(_ session: RedactionSession) -> String {
     let confirmed = session.confirmedRegions.count
-    guard confirmed > 0 else { return "Nothing ticked, so nothing will be covered." }
+    guard confirmed > 0 else { return "Nothing checked, so nothing will be covered." }
     return confirmed == 1
       ? "1 region will be covered, permanently, in the copy."
       : "\(confirmed) regions will be covered, permanently, in the copy."

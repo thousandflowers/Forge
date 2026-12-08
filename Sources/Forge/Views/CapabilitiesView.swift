@@ -282,7 +282,7 @@ private struct CapabilityCard: View {
       ? "\(tool.name) is here, and Forge uses it for \(tool.adds)."
       : "\(tool.name) is here. Forge does not call it yet."
     let removal = Toolbox.shared.has(tool.name)
-      ? Footing.Action(title: "Remove…", help: "Delete the copy Forge downloaded", name: "Remove \(tool.name)", run: { remove(tool) })
+      ? Footing.Action(title: "Remove…", help: "Remove the copy Forge downloaded", name: "Remove \(tool.name)", run: { remove(tool) })
       : nil
     return Footing(status: wired ? "Ready" : "Not used yet", color: wired ? .lighter : .secondary, help: sentence, action: removal)
   }

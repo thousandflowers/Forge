@@ -450,7 +450,7 @@ final class AppModel: ObservableObject {
 
   private func persistFolders() {
     let snapshot = folders.filter { $0.id != Self.lessonID }
-    persist({ try await $0.saveMonitoredFolders(snapshot) }, doing: "saving your monitored folders")
+    persist({ try await $0.saveMonitoredFolders(snapshot) }, doing: "saving your watched folders")
   }
 
   /// Run a conversion started from the menu bar, where there is no progress to

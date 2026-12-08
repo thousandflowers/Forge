@@ -536,7 +536,7 @@ struct BatchProcessingView: View {
   private var replaceTitle: String {
     let isOne = targets.count == 1
     return vm.choice.destinationMode == .overwrite
-      ? (isOne ? "Replace file" : "Replace files")
+      ? (isOne ? "Replace the original" : "Replace the originals")
       : (isOne ? "Move file" : "Move files")
   }
 

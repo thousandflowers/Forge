@@ -84,7 +84,7 @@ struct ConversionBar: View {
     }
     .padding(.horizontal, 20)
     .padding(.vertical, 12)
-    .alert("Save as a preset", isPresented: $naming) {
+    .alert("Save as preset", isPresented: $naming) {
       TextField("Name", text: $name)
       Button("Save") {
         let kept = name.trimmingCharacters(in: .whitespaces)

@@ -16,7 +16,7 @@ enum Lighter {
   /// recording: 0.996 alike, frame for frame. Not for a film already in HEVC.
   private static let filmShare = 0.5
 
-  static let notLighter = "It would not be any lighter."
+  static let notLighter = "It would not be any smaller."
 
   static func isWorthIt(from before: Int64, to after: Int64) -> Bool {
     after > 0 && before > 0 && Double(before - after) / Double(before) >= smallestSaving
