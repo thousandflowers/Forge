@@ -18,6 +18,9 @@ final class OneWordForOneThingTests: XCTestCase {
     "monitored folders": "watched folders",
     "\"Save as a preset\"": "Save as preset",
     "\"Choose destination…\"": "Choose folder…",
+    // "Goes to" is one pop-up, named by the file, as the Save panel's "Where:".
+    "Beside the original": "Next to the original",
+    "\"Another folder\"": "Choose folder…",
     "Make lighter": "Compress",
     "\"Pixellate\"": "Pixelate",
     // A button in a window capitalises its first word only.
