@@ -20,6 +20,12 @@ final class OneWordForOneThingTests: XCTestCase {
     "\"Choose destination…\"": "Choose folder…",
     "Make lighter": "Compress",
     "\"Pixellate\"": "Pixelate",
+    // A button in a window capitalises its first word only.
+    "Save a Copy": "Save a copy",
+    "Cut Again": "Cut again",
+    "Try Again": "Try again",
+    "Cover and Save": "Cover and save",
+    "Add Password": "Add password",
   ]
 
   func test_aRetiredNameIsNotShown() throws {

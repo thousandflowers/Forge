@@ -36,6 +36,7 @@ struct CutView: View {
         .padding(.vertical, 12)
     }
     .frame(minWidth: 720, minHeight: model.hasPicture ? 560 : 260)
+    .onExitCommand(perform: isFinished ? close : nil)
     .task {
       await model.load()
       player.part = model.from...max(model.from, model.to)
@@ -52,6 +53,13 @@ struct CutView: View {
   }
 
   private var isEditing: Bool { if case .editing = state { return true } else { return false } }
+  /// Made or failed: nothing is left to lose, so Esc closes it, as Done does.
+  private var isFinished: Bool {
+    switch state {
+    case .done, .failed: return true
+    case .editing, .working: return false
+    }
+  }
 
   // MARK: - The picture
 
@@ -181,7 +189,7 @@ struct CutView: View {
       switch state {
       case .editing:
         Button("Cancel", action: close).keyboardShortcut(.cancelAction)
-        Button { run() } label: { Text("Save a Copy").frame(minWidth: 90) }
+        Button { run() } label: { Text("Save a copy").frame(minWidth: 90) }
           .buttonStyle(.borderedProminent)
           .keyboardShortcut(.defaultAction)
           .disabled(model.tools.isEmpty || !model.isReady)
@@ -191,11 +199,11 @@ struct CutView: View {
       case .done(let outputs):
         Text(outputs.first?.lastPathComponent ?? "").fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
         ResultActions(urls: outputs)
-        Button("Cut Again") { state = .editing }
+        Button("Cut again") { state = .editing }
         Button("Done", action: close).keyboardShortcut(.defaultAction)
       case .failed(let reason):
         Label(reason, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red).lineLimit(2)
-        Button("Try Again") { state = .editing }
+        Button("Try again") { state = .editing }
       }
     }
   }

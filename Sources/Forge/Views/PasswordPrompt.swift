@@ -20,7 +20,7 @@ enum PasswordPrompt {
     let alert = NSAlert()
     alert.messageText = question.isNew ? "Add a password to “\(question.fileName)”" : "“\(question.fileName)” is locked"
     alert.informativeText = text(for: question)
-    alert.addButton(withTitle: question.isNew ? "Add Password" : "Unlock")
+    alert.addButton(withTitle: question.isNew ? "Add password" : "Unlock")
     alert.addButton(withTitle: "Cancel")
 
     let field = NSSecureTextField(frame: NSRect(x: 0, y: 30, width: 260, height: 22))

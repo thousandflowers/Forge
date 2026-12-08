@@ -178,8 +178,9 @@ struct RedactionReviewSheet: View {
 
       Button("Cancel", role: .cancel) { dismiss() }
         .keyboardShortcut(.cancelAction)
-      Button(applying ? "Writing…" : "Cover and Save a Copy…") { save() }
+      Button(applying ? "Writing…" : "Cover and save a copy…") { save() }
         .buttonStyle(.borderedProminent)
+        .keyboardShortcut(.defaultAction)
         .disabled(session?.hasSomethingToDo != true || applying)
     }
     .padding(16)
