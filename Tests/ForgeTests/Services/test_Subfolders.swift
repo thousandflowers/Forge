@@ -770,6 +770,30 @@ final class SubfoldersInTheAppTests: BaseTestCase {
     XCTAssertNil(model.lastError)
   }
 
+  /// A preset's copies "next to it" are next to the file, in the subfolder it
+  /// arrived in: not gathered at the top of the watched folder.
+  func test_aPresetsCopyNextToIt_landsInTheSubfolderTheFileCameTo() async throws {
+    _ = try folder("watched/Trip")
+    try await longThere()
+    let model = AppModel(persistence: store, results: ResultCenter(shows: false), help: HelpCenter(shows: false))
+    model.discard = { try FileManager.default.removeItem(at: $0) }
+    let preset = RulePreset.make(format: .jpeg, category: .image)
+    model.savePreset(preset)
+    home = try folder("watched")
+    let made = MonitoredFolder(url: home, ruleId: AppModel.noPreset, destinationMode: .copyTo, destinationURL: nil, subfolders: .all)
+      .making(preset.id, backsUp: true)
+    model.addFolder(url: home, presetID: preset.id, mode: made.destinationMode, destination: made.destinationURL, subfolders: .all, converts: .everything)
+    addTeardownBlock { @MainActor in model.folders.forEach { model.toggleFolder($0, active: false) } }
+    self.model = model
+    try await Task.sleep(nanoseconds: 800_000_000)
+
+    _ = try drop("deep.png", into: home.appendingPathComponent("Trip"))
+    try await waitFor { self.contents(of: self.home.appendingPathComponent("Trip")).contains("deep.jpeg") }
+    XCTAssertEqual(contents(of: home.appendingPathComponent("Trip")), ["deep.jpeg", "deep.png"])
+    XCTAssertFalse(contents(of: home).contains("deep.jpeg"), "not at the top of the watched folder")
+    XCTAssertNil(model.lastError)
+  }
+
   /// Changed while Forge runs, for a folder that was there already: what
   /// arrives next is heard the new way, and the choice is kept.
   func test_theChoiceIsChangedWhileWatching_andKept() async throws {

@@ -1406,8 +1406,10 @@ final class AppModel: ObservableObject {
     guard !wroteThis(url), let folder = folders.first(where: { $0.id == folder.id }), folder.isActive,
           Arrival.takesWhole(url, presets: presets, onlyWhenRenamed: folder.onlyWhenRenamed, renamed: renamed, namesAsk: folder.namesAsk) else { return }
     let preset = presets.first { $0.id == folder.ruleId }
-    // Into the folder's destination, or beside it where the folder has none.
-    let into = preset == nil || folder.destinationMode == .overwrite ? nil : folder.destinationURL
+    // Into the folder's destination, or beside it where the folder has none
+    // or it is the folder itself: next to the folder dropped, wherever it was.
+    let isBeside = folder.destinationMode == .copyTo && folder.shownDestination == nil
+    let into = preset == nil || folder.destinationMode == .overwrite || isBeside ? nil : folder.destinationURL
     do {
       let plan = try FolderPlan.make(url, preset: preset, presets: presets, into: into, wordsFrom: folder.url)
       guard plan.toConvert > 0 else { return }
@@ -1445,11 +1447,13 @@ final class AppModel: ObservableObject {
     await coordinator.update(settings: snapshot)
     // A folder watched for names was never asked how: it does what is safe now.
     let isForNames = folder.ruleId == Self.noPreset
+    // Next to it is next to the file, in whichever subfolder it came to.
+    let isBeside = isForNames || (folder.destinationMode == .copyTo && folder.shownDestination == nil)
     let entry = try await coordinator.processFile(
       file,
       with: preset.from(.folder(folder.url)),
       destinationMode: isForNames ? Automatic.mode(for: snapshot) : folder.destinationMode,
-      destinationURL: isForNames ? file.url.deletingLastPathComponent() : folder.destinationURL
+      destinationURL: isBeside ? file.url.deletingLastPathComponent() : folder.destinationURL
     ) { [progress = AskSession.progress] in progress?($0) }
     // Every file it wrote, not only the first: the second one lands in the
     // same watched folder and would be converted again.
