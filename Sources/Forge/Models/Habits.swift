@@ -108,3 +108,10 @@ extension HistoryRun {
     UTType(filenameExtension: url.pathExtension).map { OutputFormat(type: $0).label } ?? url.pathExtension.uppercased()
   }
 }
+
+/// What the habits were worked out from, history apart: it clears them itself.
+struct HabitsKey: Equatable {
+  let hour: Int
+  let presets: [[Operation]]
+  let setAside: [[Operation]]
+}

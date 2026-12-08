@@ -163,6 +163,32 @@ final class HabitsInTheAppTests: BaseTestCase {
     XCTAssertEqual(HabitTiles.offered(model.habits(now: now)), Array(all.prefix(2)))
   }
 
+  /// Worked out once and kept: whatever it depends on changed, it is worked
+  /// out again, and never says what was true before.
+  func test_kept_untilHistoryPresetsOrWhatWasSetAsideChange() throws {
+    let model = fresh()
+    let now = Date()
+    let photos = try folder("Photos")
+    let chain: [Forge.Operation] = [.convertFormat(to: .jpeg), .resize(width: 1301, height: nil, fitMode: .proportional)]
+    let entry = { (hour: Int) in
+      ProcessingHistory(
+        fileURL: photos.appendingPathComponent("a.heic"), timestamp: now.addingTimeInterval(-Double(hour) * 3600),
+        status: .completed, duration: 1, outputURL: photos.appendingPathComponent("a.out"), destinationFolder: photos,
+        actions: chain, origin: .convert
+      )
+    }
+    model.history = (1...4).map(entry)
+    XCTAssertEqual(model.habits(now: now), [], "four times is not yet a habit")
+    model.history += [entry(5)]
+    XCTAssertEqual(model.habits(now: now).map(\.actions), [chain], "history changed")
+    model.settings.habitsSetAside = [chain]
+    XCTAssertEqual(model.habits(now: now), [], "set aside")
+    model.settings.habitsSetAside = []
+    XCTAssertEqual(model.habits(now: now).count, 1)
+    model.presets = [RulePreset(name: "x", description: "", category: .image, actions: chain)]
+    XCTAssertEqual(model.habits(now: now), [], "kept as a preset")
+  }
+
   /// Settings are the test process's own defaults: what one test set aside
   /// is set back, or the next one would not see its habit.
   private func fresh() -> AppModel {

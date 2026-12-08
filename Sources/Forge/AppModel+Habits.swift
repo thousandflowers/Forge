@@ -3,8 +3,16 @@ import Foundation
 /// What is done by hand again and again, and what can be done about it: the
 /// same answer for History's tiles and for a new preset's strip.
 extension AppModel {
+  /// Worked out once, and again when history, the presets or what was set
+  /// aside change: History's tiles ask at every redraw.
+  // ponytail: the week is counted to the hour; a habit can come or go up to
+  // an hour late. Key on `now` itself if that is ever seen.
   func habits(now: Date = Date()) -> [Habit] {
-    Habits.of(history, presets: presets, setAside: settings.habitsSetAside, now: now)
+    let key = HabitsKey(hour: Int(now.timeIntervalSinceReferenceDate / 3600), presets: presets.map(\.actions), setAside: settings.habitsSetAside)
+    if let habitsCache, habitsCache.key == key { return habitsCache.habits }
+    let habits = Habits.of(history, presets: presets, setAside: settings.habitsSetAside, now: now)
+    habitsCache = (key, habits)
+    return habits
   }
 
   /// Kept as a preset, without leaving the screen it was asked from.

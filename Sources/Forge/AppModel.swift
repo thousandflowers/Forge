@@ -11,7 +11,7 @@ final class AppModel: ObservableObject {
     didSet { hearNames(since: oldValue) }
   }
   @Published var folders: [MonitoredFolder] = []
-  @Published var history: [ProcessingHistory] = [] { didSet { daysCache = nil } }
+  @Published var history: [ProcessingHistory] = [] { didSet { daysCache = nil; habitsCache = nil } }
   @Published var settings: AppSettings
 
   /// The questions files ask by their names, one at a time.
@@ -771,6 +771,8 @@ final class AppModel: ObservableObject {
     return days
   }
   private var daysCache: (today: Date, days: [HistoryDay])?
+  /// What `habits()` last worked out, and from what.
+  var habitsCache: (key: HabitsKey, habits: [Habit])?
 
   func refreshHistory() async {
     do {
