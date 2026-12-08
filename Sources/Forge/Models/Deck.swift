@@ -39,7 +39,8 @@ struct Deck: Equatable {
   private static let fanAngle = 13.0, fanReach = 19.0, fanScale = 1.12
   /// The middle of the hand is raised; its ends are not.
   private static let fanLow = 4.0, fanHigh = -5.0
-  private static let rowScale = 1.75, rowGap = 4.0, rowLift = -4.0
+  static let rowScale = 1.75
+  private static let rowGap = 4.0, rowLift = -4.0
   /// From one card's centre to the next: a card's width, and the gap.
   private static let rowStep = card.width * rowScale + rowGap
   /// Round the row, the same on every side.

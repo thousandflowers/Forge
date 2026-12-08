@@ -173,11 +173,17 @@ private struct Pill: View {
 struct HistoryThumb: View {
   let url: URL
   let height: CGFloat
+  /// How much bigger it is ever shown: a deck opened in a row.
+  var grows: CGFloat = 1
+
+  private static let aspect: CGFloat = 1.3
+
+  /// Its longest side, at the largest it is shown, on a Retina screen.
+  static func pixels(height: CGFloat, grows: CGFloat) -> Int { Int((height * aspect * grows * 2).rounded(.up)) }
 
   var body: some View {
-    // Sharp enough for a deck opened in a row, at almost twice the size.
-    PreviewImage(url: url, maxPixels: Int(height * 8))
-      .frame(width: height * 1.3, height: height)
+    PreviewImage(url: url, maxPixels: Self.pixels(height: height, grows: grows))
+      .frame(width: height * Self.aspect, height: height)
       .clipShape(RoundedRectangle(cornerRadius: height * 0.2, style: .continuous))
       .overlay(RoundedRectangle(cornerRadius: height * 0.2, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
       .accessibilityHidden(true)

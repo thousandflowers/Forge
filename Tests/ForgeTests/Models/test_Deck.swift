@@ -96,3 +96,26 @@ final class HistoryPicturesSettingTests: XCTestCase {
     XCTAssertEqual(HistoryPictures.allCases.map(\.title), ["As a fan", "In a row"])
   }
 }
+
+/// Pictures are decoded once for each file, size and change: History scrolled
+/// back up, or a deck opened again, shows what was made before.
+final class PictureCacheTests: BaseTestCase {
+  func test_theSamePicture_isDecodedOnce_untilTheFileChanges() async throws {
+    let url = try Fixture.image(at: path("a.png"), width: 400, height: 300)
+    let first = await PreviewImage.seen(url, maxPixels: 80)
+    let again = await PreviewImage.seen(url, maxPixels: 80)
+    XCTAssertTrue(first === again, "kept, not decoded again")
+    let bigger = await PreviewImage.seen(url, maxPixels: 160)
+    XCTAssertFalse(first === bigger, "another size is another picture")
+
+    try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(60)], ofItemAtPath: url.path)
+    let changed = await PreviewImage.seen(url, maxPixels: 80)
+    XCTAssertFalse(first === changed, "a file written again is looked at again")
+  }
+
+  /// Twice the largest it is shown at, for a Retina screen; not eight times.
+  func test_aCardIsDecodedAtTwiceItsLargestSize() {
+    XCTAssertEqual(HistoryThumb.pixels(height: 30, grows: 1.75), 137)
+    XCTAssertEqual(HistoryThumb.pixels(height: 22, grows: 1), 58)
+  }
+}

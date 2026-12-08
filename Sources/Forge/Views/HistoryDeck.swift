@@ -51,7 +51,7 @@ struct HistoryDeck: View {
           .transition(.opacity)
       }
       ForEach(Array(zip(shown, poses).enumerated()), id: \.offset) { _, card in
-        HistoryThumb(url: card.0, height: Deck.card.height)
+        HistoryThumb(url: card.0, height: Deck.card.height, grows: Deck.rowScale)
           .shadow(color: .black.opacity(deck.opens ? 0.35 : 0), radius: 2, y: 1)
           .scaleEffect(card.1.scale)
           .rotationEffect(.degrees(card.1.rotation), anchor: .bottom)
