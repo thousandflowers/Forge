@@ -1,0 +1,78 @@
+import XCTest
+@testable import Forge
+
+/// What the Settings tiles offer is worked out from the rules the app keeps,
+/// and a value stored outside the offer is still shown.
+final class SettingsChoicesTests: XCTestCase {
+  // MARK: - Words in names
+
+  func test_theSignsOffered_areTheOnesTheRuleAllows() {
+    let offered = WordMark.offered(including: "_")
+    XCTAssertTrue(offered.contains("_"))
+    XCTAssertTrue(offered.contains("+"))
+    XCTAssertTrue(offered.contains("#"))
+    for refused in Array("./:{}aZ5 ") { XCTAssertFalse(offered.contains(refused), "\(refused)") }
+    XCTAssertTrue(offered.allSatisfy { WordMark.from(String($0)) == $0 })
+    XCTAssertEqual(offered.first, WordMark.usual, "the usual one first")
+  }
+
+  func test_aSignOfOnesOwn_thatIsAllowed_isOfferedToo() {
+    XCTAssertEqual(WordMark.offered(including: "§").last, "§")
+    XCTAssertEqual(WordMark.offered(including: "§").filter { $0 == "§" }.count, 1)
+    XCTAssertFalse(WordMark.offered(including: "a").contains("a"), "not one the rule refuses")
+    XCTAssertEqual(WordMark.offered(including: "+"), WordMark.offered(including: "_"), "one offered anyway is not added twice")
+  }
+
+  // MARK: - Conversions at once
+
+  func test_conversionsAtOnce_offersDoubling_andWhatIsStored() {
+    XCTAssertEqual(AppSettings.atOnceChoices(current: 2), [1, 2, 4, 8])
+    XCTAssertEqual(AppSettings.atOnceChoices(current: 3), [1, 2, 3, 4, 8])
+    XCTAssertEqual(AppSettings.atOnceChoices(current: 12), [1, 2, 4, 8, 12])
+  }
+
+  // MARK: - Said plainly
+
+  func test_showInTheDock_isHidingTheIconTheOtherWayRound() {
+    var settings = AppSettings()
+    settings.hidesDockIcon = true
+    XCTAssertFalse(settings.showsInDock)
+    settings.showsInDock = true
+    XCTAssertFalse(settings.hidesDockIcon)
+  }
+
+  func test_authorAndLocation_threeChoicesInPlainWords() {
+    XCTAssertEqual(PrivacyPolicy.allCases.map(\.title), ["Keep them", "Remove the location", "Remove them"])
+  }
+
+  func test_whenABatchFinishes_nothingIsDoNothing() {
+    XCTAssertEqual(AppSettings.WhenFinished.nothing.title, "Do nothing")
+  }
+
+  func test_appearance_lightDarkThenTheMac() {
+    XCTAssertEqual(Appearance.allCases, [.light, .dark, .system])
+  }
+}
+
+/// Click, hold the keys, let go: what was held at most is what is kept.
+final class KeyRecordingTests: XCTestCase {
+  func test_whatWasHeldAtMost_isKept_whenAllAreLetGo() {
+    var recording = KeyRecording()
+    XCTAssertNil(recording.reading([.shift]))
+    XCTAssertNil(recording.reading([.shift, .command]))
+    XCTAssertNil(recording.reading([.shift]), "one let go: the others still held")
+    XCTAssertEqual(recording.reading([]), [.shift, .command])
+  }
+
+  func test_nothingHeld_isNothingKept() {
+    var recording = KeyRecording()
+    XCTAssertNil(recording.reading([]), "at least one key")
+    XCTAssertTrue(recording.held.isEmpty)
+  }
+
+  func test_whatIsHeldNow_isShownWhileRecording() {
+    var recording = KeyRecording()
+    _ = recording.reading([.option, .control])
+    XCTAssertEqual(recording.held, [.option, .control])
+  }
+}

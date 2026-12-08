@@ -1386,10 +1386,10 @@ final class ConvertSheetNothingTests: XCTestCase {
     XCTAssertNil(nothing.resolved(against: [webJPEG]))
   }
 
-  func test_keepingEveryTagIsNotCalledNoMetadata() {
-    XCTAssertEqual(PresetChip.text(.stripMetadata(policy: .keepAll)), "all metadata")
+  func test_keepingEveryTagIsNotCalledRemovingThem() {
+    XCTAssertEqual(PresetChip.text(.stripMetadata(policy: .keepAll)), "author kept")
     XCTAssertEqual(PresetChip.text(.stripMetadata(policy: .stripLocation)), "no location")
-    XCTAssertEqual(PresetChip.text(.stripMetadata(policy: .stripAll)), "no metadata")
+    XCTAssertEqual(PresetChip.text(.stripMetadata(policy: .stripAll)), "no author")
   }
 }
 

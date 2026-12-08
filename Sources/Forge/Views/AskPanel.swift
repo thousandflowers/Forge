@@ -515,7 +515,7 @@ struct AskView: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .help("Tools, file size and metadata")
+    .help("Tools, file size, author and location")
     .onHover { isOverMore = $0 }
     .background(GeometryReader { Color.clear.preference(key: MoreFrame.self, value: $0.frame(in: .global)) })
     .padding([.horizontal, .bottom], -Self.padding)

@@ -23,14 +23,20 @@ enum PrivacyPolicy: String, Codable, Sendable, Hashable, CaseIterable {
 
   var title: String {
     switch self {
-    case .keepAll: return "Keep all metadata"
+    case .keepAll: return "Keep them"
     case .stripLocation: return "Remove the location"
-    case .stripAll: return "Remove identifying metadata"
+    case .stripAll: return "Remove them"
     }
   }
 
   /// The choice as the Remove metadata block words it.
-  var blockTitle: String { self == .keepAll ? "Keep everything" : title }
+  var blockTitle: String {
+    switch self {
+    case .keepAll: return "Keep everything"
+    case .stripLocation: return title
+    case .stripAll: return "Remove author and location"
+    }
+  }
 
   var summary: String {
     switch self {

@@ -23,7 +23,7 @@ struct AppSettings: Codable, Sendable, Equatable {
 
     var title: String {
       switch self {
-      case .nothing: return "Nothing"
+      case .nothing: return "Do nothing"
       case .show: return "Show the files in the Finder"
       case .sleep: return "Put the Mac to sleep"
       case .quit: return "Quit Forge"

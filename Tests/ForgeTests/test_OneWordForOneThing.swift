@@ -29,6 +29,11 @@ final class OneWordForOneThingTests: XCTestCase {
     "Try Again": "Try again",
     "Cover and Save": "Cover and save",
     "Add Password": "Add password",
+    // Nobody calls it that: what is kept or taken out is the author and the location.
+    " metadata\"": "author and location",
+    " metadata ": "author and location",
+    " metadata.": "author and location",
+    "\"Metadata": "Author and location",
   ]
 
   func test_aRetiredNameIsNotShown() throws {

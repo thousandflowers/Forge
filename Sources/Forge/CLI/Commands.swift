@@ -26,7 +26,7 @@ struct Convert: AsyncParsableCommand {
         --out), laid out the same. The words in the names of the folders
         inside it are read like a file's own: delivery_max10MB_privacy makes
         every picture in it lighter than ten megabytes and takes the
-        metadata out of every file that has any. Files nothing is asked of
+        author and location out of every file that has any. Files nothing is asked of
         are copied as they are. A folder is never converted in place.
         """
     )
@@ -293,9 +293,9 @@ struct Presets: AsyncParsableCommand {
         return "merge into \(kind.title)"
       case .stripMetadata(let policy):
         switch policy {
-        case .keepAll: return "keeps all metadata"
+        case .keepAll: return "keeps author and location"
         case .stripLocation: return "no location"
-        case .stripAll: return "no identifying metadata"
+        case .stripAll: return "no author or location"
         }
       }
     }

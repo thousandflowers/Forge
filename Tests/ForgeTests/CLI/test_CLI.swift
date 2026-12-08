@@ -266,11 +266,11 @@ final class CommandParsingTests: BaseTestCase {
     if let toml = UTType("public.toml") { XCTAssertEqual(FormatCatalog.fileExtension(for: toml), "toml") }
   }
 
-  /// "Keep all metadata" was listed as "no metadata".
+  /// Keeping everything was once listed as keeping nothing.
   func test_thePresetListSaysWhatEachLevelKeeps() {
-    XCTAssertEqual(ForgeCommand.Presets.describe(.stripMetadata(policy: .keepAll)), "keeps all metadata")
+    XCTAssertEqual(ForgeCommand.Presets.describe(.stripMetadata(policy: .keepAll)), "keeps author and location")
     XCTAssertEqual(ForgeCommand.Presets.describe(.stripMetadata(policy: .stripLocation)), "no location")
-    XCTAssertEqual(ForgeCommand.Presets.describe(.stripMetadata(policy: .stripAll)), "no identifying metadata")
+    XCTAssertEqual(ForgeCommand.Presets.describe(.stripMetadata(policy: .stripAll)), "no author or location")
   }
 }
 

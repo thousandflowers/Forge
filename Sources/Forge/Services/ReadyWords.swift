@@ -22,7 +22,7 @@ enum ReadyWords {
      [.resize(width: 1080, height: 1350, fitMode: .cropCenter), .quality(level: 85), .tool(.srgb)]),
     ("story", "Story", "JPEG, 1080 × 1920, filled and cropped, in sRGB.", .image, ["jpg"],
      [.resize(width: 1080, height: 1920, fitMode: .cropCenter), .quality(level: 85), .tool(.srgb)]),
-    ("email", "Email picture", "JPEG, 1600 px, under 1 MB, in sRGB, without metadata.", .image, ["jpg"],
+    ("email", "Email picture", "JPEG, 1600 px, under 1 MB, in sRGB, without author or location.", .image, ["jpg"],
      [.resize(width: 1600, height: 1600, fitMode: .proportional), .quality(level: 75), .limitSize(bytes: 1_000_000), .tool(.srgb), .stripMetadata(policy: .stripAll)]),
     ("sticker", "Sticker", "PNG without its background, 512 px.", .image, ["png"],
      [.tool(.removeBackground), .resize(width: 512, height: 512, fitMode: .proportional)]),

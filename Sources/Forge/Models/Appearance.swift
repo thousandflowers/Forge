@@ -2,7 +2,8 @@ import SwiftUI
 
 /// Which appearance the window uses: the Mac's own, or one chosen here.
 enum Appearance: String, Codable, CaseIterable, Sendable {
-  case system, light, dark
+  // In the order they are shown: the two, then the Mac's own.
+  case light, dark, system
 
   var title: String {
     switch self {

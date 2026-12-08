@@ -240,9 +240,9 @@ enum PresetChip {
       }
     case .stripMetadata(let policy):
       switch policy {
-      case .keepAll: return "all metadata"
+      case .keepAll: return "author kept"
       case .stripLocation: return "no location"
-      case .stripAll: return "no metadata"
+      case .stripAll: return "no author"
       }
     case .when(let condition, _, _):
       return "if \(condition.subject.title.lowercased())"

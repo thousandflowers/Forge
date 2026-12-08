@@ -58,7 +58,7 @@ enum Operation: Codable, Hashable, Identifiable, Sendable {
     case .encode: return "Codec"
     case .film: return "Video settings"
     case .limitSize: return "Max file size"
-    case .stripMetadata: return "Remove metadata"
+    case .stripMetadata: return "Remove author and location"
     case .tool(let tool): return tool.title
     }
   }
