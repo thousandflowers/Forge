@@ -16,6 +16,9 @@ struct DestinationPicker: View {
   /// A file to name the places by, where there is one.
   var sampleName: String? = nil
   var sampleExtension: String? = nil
+  /// In a watched folder, whether Backups keeps what it replaces; nil where
+  /// files are converted once, and asked about. There the line goes under it.
+  var watchedWithBackups: Bool? = nil
 
   /// The last folders chosen, looked for on the disk when shown, not at
   /// every redraw.
@@ -39,11 +42,12 @@ struct DestinationPicker: View {
     )
   }
 
-  init(destination: Binding<Destination>, fileCount: Int, sampleName: String? = nil, sampleExtension: String? = nil) {
+  init(destination: Binding<Destination>, fileCount: Int, sampleName: String? = nil, sampleExtension: String? = nil, watchedWithBackups: Bool? = nil) {
     _destination = destination
     self.fileCount = fileCount
     self.sampleName = sampleName
     self.sampleExtension = sampleExtension
+    self.watchedWithBackups = watchedWithBackups
   }
 
   private var mode: DestinationMode { destination.mode }
@@ -87,7 +91,10 @@ struct DestinationPicker: View {
   }
 
   var body: some View {
-    HStack(spacing: 12) {
+    let layout = watchedWithBackups == nil
+      ? AnyLayout(HStackLayout(spacing: 12))
+      : AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+    layout {
       Picker("Goes to", selection: Binding(get: { place }, set: choose)) {
         Label(Self.besideTitle(count: fileCount, sample: sampleName), systemImage: "folder").tag(Place.beside)
         Label(Self.replaceTitle(count: fileCount, sample: sampleName), systemImage: "arrow.triangle.2.circlepath").tag(Place.replace)
@@ -112,10 +119,10 @@ struct DestinationPicker: View {
         .fixedSize()
         .help("Copy into the folder and keep the originals, or move into it and remove them")
       } else {
-        Text(consequence)
+        Text(Self.consequence(of: place, count: fileCount, watchedWithBackups: watchedWithBackups))
           .font(.callout)
           .foregroundStyle(.secondary)
-          .lineLimit(1)
+          .lineLimit(watchedWithBackups == nil ? 1 : 2)
           .truncationMode(.tail)
       }
     }
@@ -136,12 +143,14 @@ struct DestinationPicker: View {
   /// Where a copy goes when nowhere was said.
   static func beside(_ count: Int) -> String { count > 1 ? "Next to the originals" : "Next to the original" }
 
-  /// What the choice means for the originals.
-  private var consequence: String {
-    let isOne = fileCount == 1
-    switch place {
-    case .replace: return "You're asked before anything is replaced."
-    case .beside, .folder, .choose: return isOne ? "The original stays as it is." : "The originals stay as they are."
+  /// What the choice means for the originals. Asked once, a replace is
+  /// confirmed; in a watched folder nobody is there to ask.
+  static func consequence(of place: Place, count: Int, watchedWithBackups: Bool?) -> String {
+    switch (place, watchedWithBackups) {
+    case (.replace, nil): return "You're asked before anything is replaced."
+    case (.replace, true?): return "Replaced as files arrive; the original goes to Backups."
+    case (.replace, false?): return "Replaced as files arrive; the original is not kept."
+    default: return count == 1 ? "The original stays as it is." : "The originals stay as they are."
     }
   }
 

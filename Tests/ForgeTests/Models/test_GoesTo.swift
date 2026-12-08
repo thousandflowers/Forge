@@ -18,6 +18,19 @@ final class GoesToTests: BaseTestCase {
     XCTAssertEqual(DestinationPicker.replaceTitle(count: 1, sample: nil), "Replace the original")
   }
 
+  // MARK: - What it means for the originals
+
+  /// Asked once, a replace is confirmed. In a watched folder nobody is asked:
+  /// the line says where the original goes, or that it is not kept.
+  func test_theLineBeside_saysWhatBecomesOfTheOriginal() {
+    typealias Picker = DestinationPicker
+    XCTAssertEqual(Picker.consequence(of: .replace, count: 1, watchedWithBackups: nil), "You're asked before anything is replaced.")
+    XCTAssertEqual(Picker.consequence(of: .replace, count: 1, watchedWithBackups: true), "Replaced as files arrive; the original goes to Backups.")
+    XCTAssertEqual(Picker.consequence(of: .replace, count: 1, watchedWithBackups: false), "Replaced as files arrive; the original is not kept.")
+    XCTAssertEqual(Picker.consequence(of: .beside, count: 1, watchedWithBackups: true), "The original stays as it is.")
+    XCTAssertEqual(Picker.consequence(of: .beside, count: 3, watchedWithBackups: nil), "The originals stay as they are.")
+  }
+
   // MARK: - The folders it remembers
 
   func test_aChosenFolder_comesFirst_andOnlyOnce() throws {

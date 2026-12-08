@@ -304,7 +304,8 @@ private struct FolderPane: View {
         let now = model.folders.first { $0.id == folder.id } ?? folder
         model.replaceFolder(now, with: now.going(new.mode, to: new.url))
       }),
-      fileCount: 1
+      fileCount: 1,
+      watchedWithBackups: model.settings.createBackupBeforeOverwrite
     )
     if folder.lacksDestination { hint("No folder is chosen for the copies: choose where they go.", isTrouble: true) }
   }
