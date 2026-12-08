@@ -108,6 +108,36 @@ final class FolderChoicesTests: XCTestCase {
     XCTAssertEqual(copies.going(to: other).shownDestination?.path, other.path)
   }
 
+  /// Desktop and Downloads, watched while backups were on, replace the
+  /// original. Given a preset, they copy into the folder itself: a preset never
+  /// inherits the names folder's way, which kept no original.
+  func test_aNamesFolderGivenAPreset_copiesIntoItself() {
+    let names = MonitoredFolder(url: root, ruleId: AppModel.noPreset, destinationMode: .overwrite, destinationURL: nil)
+    for backsUp in [true, false] {
+      let made = names.making(UUID(), backsUp: backsUp)
+      XCTAssertEqual(made.destinationMode, .copyTo, "backups \(backsUp)")
+      XCTAssertEqual(made.destinationURL?.path, root.path, "backups \(backsUp)")
+    }
+  }
+
+  func test_anotherPreset_neverKeepsReplacing_withoutBackups() {
+    let replacing = MonitoredFolder(url: root, ruleId: UUID(), destinationMode: .overwrite, destinationURL: nil)
+    XCTAssertEqual(replacing.making(UUID(), backsUp: true).destinationMode, .overwrite, "the original is kept in Backups")
+    let unsafe = replacing.making(UUID(), backsUp: false)
+    XCTAssertEqual(unsafe.destinationMode, .copyTo)
+    XCTAssertEqual(unsafe.destinationURL?.path, root.path)
+  }
+
+  func test_anotherPreset_keepsWhereItWent() {
+    let out = URL(fileURLWithPath: "/tmp/out")
+    let moving = MonitoredFolder(url: root, ruleId: UUID(), destinationMode: .moveTo, destinationURL: out)
+    let made = moving.making(UUID(), backsUp: false)
+    XCTAssertEqual(made.destinationMode, .moveTo)
+    XCTAssertEqual(made.destinationURL?.path, out.path)
+    let lacking = MonitoredFolder(url: root, ruleId: UUID(), destinationMode: .copyTo, destinationURL: nil)
+    XCTAssertEqual(lacking.making(UUID(), backsUp: true).destinationURL?.path, root.path, "copies need somewhere to go")
+  }
+
   // MARK: - The line in the list
 
   func test_theLineInTheList() {

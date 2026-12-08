@@ -132,6 +132,18 @@ extension MonitoredFolder {
     return folder
   }
 
+  /// Making what the preset with that id makes. A folder that did what names
+  /// say replaced the original only because Backups kept it: given a preset it
+  /// copies into itself. Nothing replaces an original Backups does not keep.
+  func making(_ id: UUID, backsUp: Bool) -> MonitoredFolder {
+    var folder = self
+    folder.ruleId = id
+    guard id != AppModel.noPreset else { return folder }
+    let wasNames = ruleId == AppModel.noPreset
+    if wasNames || (destinationMode == .overwrite && !backsUp) { return folder.going(.copyTo, to: nil) }
+    return folder.lacksDestination ? folder.going(to: nil) : folder
+  }
+
   /// Where it goes, in a few words.
   private var whereItGoes: String {
     switch destinationMode {

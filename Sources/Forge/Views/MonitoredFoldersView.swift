@@ -272,11 +272,7 @@ private struct FolderPane: View {
 
   @ViewBuilder private var makes: some View {
     Picker("Makes", selection: Binding(get: { folder.ruleId }, set: { id in
-      var changed = folder
-      changed.ruleId = id
-      // A preset's copies need somewhere to go: next to the file, where none was said.
-      if changed.lacksDestination { changed = changed.going(to: nil) }
-      model.replaceFolder(folder, with: changed)
+      model.replaceFolder(folder, with: folder.making(id, backsUp: model.settings.createBackupBeforeOverwrite))
     })) {
       Text("As its name says").tag(AppModel.noPreset)
       Divider()
