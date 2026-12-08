@@ -327,11 +327,36 @@ final class AppModel: ObservableObject {
     for place in [FileManager.SearchPathDirectory.desktopDirectory, .downloadsDirectory] {
       guard let url = FileManager.default.urls(for: place, in: .userDomainMask).first,
             !folders.contains(where: { $0.url.standardizedFileURL.path == url.standardizedFileURL.path }) else { continue }
-      addFolder(
-        url: url, presetID: Self.noPreset, mode: Automatic.mode(for: settings),
-        destination: settings.createBackupBeforeOverwrite ? nil : url, subfolders: .none, converts: .renamedOrPlaced
-      )
+      watchForNames(url)
     }
+  }
+
+  /// One folder watched for what names say, as Desktop and Downloads are: its
+  /// settings are changed from there in the pane.
+  /// - Returns: the folder, the one already watched there, or nil where it
+  ///   could not be.
+  @discardableResult
+  func watchForNames(_ url: URL) -> MonitoredFolder? {
+    let path = url.standardizedFileURL.path
+    let same = { (folder: MonitoredFolder) in folder.url.standardizedFileURL.path == path }
+    if let watched = folders.first(where: same) { return watched }
+    addFolder(
+      url: url, presetID: Self.noPreset, mode: Automatic.mode(for: settings),
+      destination: settings.createBackupBeforeOverwrite ? nil : url, subfolders: .none, converts: .renamedOrPlaced
+    )
+    return folders.first(where: same)
+  }
+
+  /// A folder answering otherwise, from the pane. A watcher is told what to
+  /// make and where when it begins: it begins again for those.
+  func replaceFolder(_ folder: MonitoredFolder, with changed: MonitoredFolder) {
+    let before = folders.first { $0.id == folder.id }
+    change(folder) { $0 = changed }
+    guard let before, let now = folders.first(where: { $0.id == folder.id }), now.isActive,
+          now.ruleId != before.ruleId || now.destinationMode != before.destinationMode || now.destinationURL != before.destinationURL
+    else { return }
+    stopWatcher(now)
+    startWatcher(now)
   }
 
   var watchesForNames: Bool {

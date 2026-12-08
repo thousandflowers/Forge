@@ -135,6 +135,15 @@ the commits; this is what somebody using it would notice.
   titles, with no box and no picture: the questions keep theirs.
 - **Two formats at most on a preset's card.** Beside In Convert, as on the
   Store's card, then +N for the rest, with room between them and the switch.
+- **Folders: the list, and the one chosen beside it.** On the left every
+  watched folder with what it does in a line, `Renamed → as its name says →
+  next to it`, or Paused. On the right, always open: When, with In
+  subfolders too; Makes; Goes to, the same pop-up as Convert; and For
+  example, a real file in the folder and what would come of it, worked out
+  from those settings. Add folder… watches the folder chosen and shows it
+  there, in place of the sheet with five questions. Every folder set up
+  before reads the same: one renamed or put in a named subfolder is a fourth
+  When of its own.
 - **The window, redrawn.** Every screen is built from the same pieces, with
   the same corners, spacing and type: Folders, History, Presets, the Store,
   Tools and Settings. The window opens at 1100 × 720, wide enough for every

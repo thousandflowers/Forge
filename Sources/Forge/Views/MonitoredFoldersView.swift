@@ -1,9 +1,13 @@
 import SwiftUI
 import AppKit
 
+/// The watched folders on the left, and on the right everything about the one
+/// chosen, always open, with what would become of a real file in it.
 struct MonitoredFoldersView: View {
   @EnvironmentObject private var model: AppModel
-  @State private var showAdd = false
+  @State private var selected: UUID?
+
+  private static let listWidth: CGFloat = 260
 
   var body: some View {
     Group {
@@ -16,31 +20,52 @@ struct MonitoredFoldersView: View {
             + "Files that land in a watched folder are converted too.",
           actionTitle: "Watch Desktop and Downloads",
           action: { model.watchForNames() },
-          secondaryTitle: canAdd ? "Add folder…" : nil,
-          secondaryAction: canAdd ? { showAdd = true } : nil
+          secondaryTitle: "Add folder…",
+          secondaryAction: add
         )
       } else {
-        List {
-          ForEach(model.folders) { folder in
-            FolderRow(folder: folder)
+        HStack(spacing: 0) {
+          list.frame(width: Self.listWidth)
+          Divider()
+          if let folder = shown {
+            FolderPane(folder: folder).id(folder.id)
+          } else {
+            Spacer()
           }
-          .onDelete { model.deleteFolders(at: $0) }
         }
       }
     }
     .navigationTitle(model.editorTitle ?? "Folders")
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
-        Button { showAdd = true } label: { Label("Add folder…", systemImage: "plus") }
+        Button(action: add) { Label("Add folder…", systemImage: "plus") }
           .labelStyle(.titleAndIcon)
-          .disabled(!canAdd)
       }
     }
-    .sheet(isPresented: $showAdd) { AddFolderSheet() }
   }
 
-  /// A folder is watched for a preset: with none turned on there is nothing to tie it to.
-  private var canAdd: Bool { !model.usablePresets.isEmpty }
+  /// The one chosen, or the first while none is.
+  private var shown: MonitoredFolder? {
+    model.folders.first { $0.id == selected } ?? model.folders.first
+  }
+
+  private var list: some View {
+    List(selection: Binding(get: { shown?.id }, set: { selected = $0 })) {
+      ForEach(model.folders) { folder in
+        FolderListItem(folder: folder).tag(folder.id)
+      }
+    }
+    .listStyle(.sidebar)
+    .scrollContentBackground(.hidden)
+    .background(Color.black.opacity(0.06))
+  }
+
+  /// Watched as Desktop and Downloads are, and chosen: what it does is set in
+  /// the pane.
+  private func add() {
+    guard let url = chooseFolder(prompt: "Watch"), let folder = model.watchForNames(url) else { return }
+    selected = folder.id
+  }
 }
 
 extension MonitoredFolder {
@@ -53,22 +78,22 @@ extension MonitoredFolder {
 }
 
 extension AppModel {
-  /// Where a folder's copies go, chosen after it was added. Through the switch,
-  /// which writes the folders down and has the watcher begin again: it was
-  /// told where to put things when it began.
-  func setDestination(_ folder: MonitoredFolder, to destination: URL) {
-    guard let index = folders.firstIndex(where: { $0.id == folder.id }) else { return }
-    var changed = folders[index]
-    changed.destinationURL = destination
-    folders[index] = changed
-    toggleFolder(changed, active: false)
-    if folder.isActive { toggleFolder(changed, active: true) }
+  /// Its preset was deleted: it still watches, and converts nothing.
+  func lacksPreset(_ folder: MonitoredFolder) -> Bool {
+    folder.ruleId != AppModel.noPreset && !presets.contains { $0.id == folder.ruleId }
+  }
+
+  /// What is wrong with it, said where it is: nil where nothing is.
+  func trouble(with folder: MonitoredFolder) -> String? {
+    if lacksPreset(folder) { return "Its preset was deleted: choose what it makes." }
+    if folder.lacksDestination { return "No folder is chosen for the copies: choose where they go." }
+    return nil
   }
 }
 
 /// A folder, one picked in an Open panel, or nil if none was.
 @MainActor
-fileprivate func chooseFolder(prompt: String = "Choose") -> URL? {
+private func chooseFolder(prompt: String = "Choose") -> URL? {
   let panel = NSOpenPanel()
   panel.canChooseDirectories = true
   panel.canChooseFiles = false
@@ -77,201 +102,250 @@ fileprivate func chooseFolder(prompt: String = "Choose") -> URL? {
   return panel.runModal() == .OK ? panel.url : nil
 }
 
-/// One watched folder as a sentence: where, what happens, a switch, and ⋯.
-private struct FolderRow: View {
+/// Show in Finder, and Remove… after asking: in the list on a right click, and
+/// at the foot of the pane.
+private struct FolderRemoval: ViewModifier {
   @EnvironmentObject private var model: AppModel
   let folder: MonitoredFolder
-  @State private var confirmingRemoval = false
+  @Binding var isAsking: Bool
 
-  private var isBroken: Bool { folder.lacksDestination }
-  /// Its preset was deleted: it still watches, and converts nothing.
-  private var lacksPreset: Bool {
-    folder.ruleId != AppModel.noPreset && !model.presets.contains { $0.id == folder.ruleId }
-  }
-  private var needsCare: Bool { isBroken || lacksPreset }
-  private var detail: String { folder.detail(presetName: model.presetName(for: folder.ruleId)) }
-
-  var body: some View {
-    ListRow(title: folder.arrivalSentence, detail: detail, detailColor: needsCare ? .heavier : .secondary) {
-      BlockIcon(symbol: needsCare ? "exclamationmark.triangle.fill" : "folder.fill",
-                tint: needsCare ? .heavier : folder.isActive ? .accentColor : .gray,
-                size: Metrics.thumbnail)
-        .accessibilityHidden(true)
-    } trailing: {
-      if isBroken {
-        Button("Choose folder…", action: chooseDestination)
-          .controlSize(.small)
-          .help(detail)
-      }
-      Toggle("Watch \(folder.displayName)", isOn: Binding(
-        get: { folder.isActive },
-        set: { model.toggleFolder(folder, active: $0) }
-      ))
-      .toggleStyle(.switch).labelsHidden().controlSize(.small)
-      .help(folder.isActive ? "Pause watching \(folder.displayName)" : "Watch \(folder.displayName) again")
-      MoreMenu(for: folder.displayName) { menu }
-    }
-    .contextMenu { menu }
+  func body(content: Content) -> some View {
     // Deleting a preset asks; so does clearing the history. This went at once.
-    .confirmationDialog("Remove “\(folder.displayName)” from Folders?", isPresented: $confirmingRemoval) {
-      Button("Remove", role: .destructive) { remove() }
+    content.confirmationDialog("Remove “\(folder.displayName)” from Folders?", isPresented: $isAsking) {
+      Button("Remove", role: .destructive) {
+        guard let index = model.folders.firstIndex(where: { $0.id == folder.id }) else { return }
+        model.deleteFolders(at: IndexSet(integer: index))
+      }
       Button("Cancel", role: .cancel) {}
     } message: {
       Text("Forge stops converting what arrives in it. The folder and everything in it stay where they are.")
     }
   }
+}
 
-  /// The same in the ⋯ and on a right-click.
-  @ViewBuilder
-  private var menu: some View {
-    if isBroken {
-      Button("Choose folder…", action: chooseDestination)
-    }
-    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([folder.url]) }
-    converts
-    subfolders
-    Divider()
-    Button("Remove…", role: .destructive) { confirmingRemoval = true }
-  }
+/// One folder in the list: its tile, its name, and what it does in a line.
+private struct FolderListItem: View {
+  @EnvironmentObject private var model: AppModel
+  let folder: MonitoredFolder
+  @State private var isAsking = false
 
-  /// Whatever arrives, or only what asks: each of the two things that can
-  /// ask has a tick of its own.
-  private var converts: some View {
-    Menu("Converts") {
-      Toggle(MonitoredFolder.Converts.everything.title, isOn: Binding(
-        get: { folder.converts.isEmpty },
-        set: { model.setConverts(folder, folder.converts.settingEverything($0)) }
-      ))
-      ForEach(MonitoredFolder.Converts.choices, id: \.self) { choice in
-        Toggle(choice.title, isOn: Binding(
-          get: { folder.converts.contains(choice) },
-          set: { _ in model.setConverts(folder, folder.converts.toggled(choice)) }
-        ))
+  var body: some View {
+    let trouble = model.trouble(with: folder)
+    HStack(spacing: 9) {
+      FolderTile(folder: folder, isTroubled: trouble != nil, size: Metrics.thumbnail)
+      VStack(alignment: .leading, spacing: 1) {
+        Text(folder.displayName).font(.body.weight(.semibold)).lineLimit(1)
+        Text(folder.isActive ? trouble ?? folder.summary(presetName: presetName) : "Paused")
+          .font(.caption)
+          .foregroundStyle(trouble != nil && folder.isActive ? Color.heavier : .secondary)
+          .lineLimit(1)
+          .truncationMode(.tail)
       }
     }
-  }
-
-  /// For any folder, the Desktop and Downloads among them, while it is watched.
-  private var subfolders: some View {
-    Picker("Subfolders", selection: Binding(
-      get: { folder.subfolders },
-      set: { model.setSubfolders(folder, $0) }
-    )) {
-      ForEach(MonitoredFolder.Subfolders.allCases, id: \.self) { Text($0.title).tag($0) }
+    .padding(.vertical, 4)
+    .help(folder.isActive ? folder.summary(presetName: presetName) : "Paused")
+    .contextMenu {
+      Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([folder.url]) }
+      Divider()
+      Button("Remove…", role: .destructive) { isAsking = true }
     }
+    .modifier(FolderRemoval(folder: folder, isAsking: $isAsking))
   }
 
-  private func chooseDestination() {
-    guard let destination = chooseFolder() else { return }
-    model.setDestination(folder, to: destination)
-  }
+  private var presetName: String? { folder.ruleId == AppModel.noPreset ? nil : model.presetName(for: folder.ruleId) }
+}
 
-  private func remove() {
-    guard let index = model.folders.firstIndex(where: { $0.id == folder.id }) else { return }
-    model.deleteFolders(at: IndexSet(integer: index))
+/// A folder's tile: blue while watched, grey while paused, a warning where
+/// something is missing.
+private struct FolderTile: View {
+  let folder: MonitoredFolder
+  let isTroubled: Bool
+  let size: CGFloat
+
+  var body: some View {
+    BlockIcon(
+      symbol: isTroubled ? "exclamationmark.triangle.fill" : "folder.fill",
+      tint: isTroubled ? .heavier : folder.isActive ? .accentColor : .gray,
+      size: size
+    )
+    .accessibilityHidden(true)
   }
 }
 
-private struct AddFolderSheet: View {
+/// Everything about one folder: When, Makes, Goes to, and what would become
+/// of a real file in it.
+private struct FolderPane: View {
   @EnvironmentObject private var model: AppModel
-  @Environment(\.dismiss) private var dismiss
-  @State private var folderURL: URL?
-  @State private var presetID: UUID?
-  @State private var mode: DestinationMode = .copyTo
-  @State private var destinationURL: URL?
-  @State private var subfolders: MonitoredFolder.Subfolders = .none
-  @State private var converts: MonitoredFolder.Converts = .everything
+  let folder: MonitoredFolder
+  @State private var sample = "photo.jpg"
+  @State private var isAsking = false
 
-  private var canAdd: Bool {
-    folderURL != nil && presetID != nil && (mode == .overwrite || destinationURL != nil)
-  }
+  private static let labelWidth: CGFloat = 64
+  private static let tile: CGFloat = 42
 
   var body: some View {
-    VStack(spacing: 0) {
-      Form {
-        Section("Folder to watch") {
-          Button { pick(source: true) } label: {
-            Label(folderURL?.path ?? "Choose folder…", systemImage: "folder").lineLimit(1)
-          }
-          Picker(selection: $subfolders) {
-            ForEach(MonitoredFolder.Subfolders.allCases, id: \.self) { Text($0.title).tag($0) }
-          } label: {
-            Text("Subfolders")
-            Text(subfolders.explanation)
-          }
-        }
-        Section {
-          Toggle(MonitoredFolder.Converts.everything.title, isOn: Binding(
-            get: { converts.isEmpty },
-            set: { converts = converts.settingEverything($0) }
-          ))
-          ForEach(MonitoredFolder.Converts.choices, id: \.self) { choice in
-            Toggle(choice.title, isOn: Binding(
-              get: { converts.contains(choice) },
-              set: { _ in converts = converts.toggled(choice) }
-            ))
-          }
-        } header: {
-          Text("Converts")
-        } footer: {
-          Text(converts.explanation)
-        }
-        Section("Apply") {
-          Picker("Preset", selection: $presetID) {
-            Text("Choose a preset").tag(UUID?.none)
-            ForEach(model.usablePresets) { Text($0.name).tag(Optional($0.id)) }
-          }
-          Picker("Destination", selection: $mode) {
-            ForEach(DestinationMode.allCases, id: \.self) { Text($0.displayName).tag($0) }
-          }
-          if mode != .overwrite {
-            Button { pick(source: false) } label: {
-              Label(destinationURL?.path ?? "Choose folder…", systemImage: "tray.and.arrow.down").lineLimit(1)
-            }
-          }
-        }
+    ScrollView {
+      VStack(alignment: .leading, spacing: 16) {
+        header
+        Divider()
+        question("When") { when }
+        question("Makes") { makes }
+        question("Goes to") { goesTo }
+        example
       }
-      .formStyle(.grouped)
-      // As tall as what it holds: at a fixed height it scrolled inside the sheet.
-      .scrollDisabled(true)
-      .fixedSize(horizontal: false, vertical: true)
-      // Each brings the other with it, as it does for a folder already watched.
-      .onChange(of: converts) { subfolders = $0.subfolders(from: subfolders) }
-      .onChange(of: subfolders) { converts = $0.converts(from: converts) }
-      // One ground, with the buttons under it.
-      .scrollContentBackground(.hidden)
-      Divider()
-      HStack {
-        Spacer()
-        Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-        Button("Add") {
-          if let folderURL, let presetID {
-            model.addFolder(
-              url: folderURL,
-              presetID: presetID,
-              mode: mode,
-              destination: destinationURL,
-              subfolders: subfolders,
-              converts: converts
-            )
-          }
-          dismiss()
-        }
-        .buttonStyle(.borderedProminent)
-        .disabled(!canAdd)
-        .keyboardShortcut(.defaultAction)
-      }
-      .padding()
+      .padding(Metrics.inset + 2)
     }
-    .frame(width: 460)
-    .fixedSize(horizontal: false, vertical: true)
-    .translucentSheet()
-    // One that is on offer: the first preset may be turned off, and is not in the list.
-    .onAppear { if presetID == nil { presetID = model.usablePresets.first?.id } }
+    .safeAreaInset(edge: .bottom) { foot }
+    .task(id: folder.url) {
+      let url = folder.url
+      // Off the main thread: Downloads can hold thousands.
+      sample = await Task.detached { Self.realFile(in: url) }.value ?? "photo.jpg"
+    }
+    .modifier(FolderRemoval(folder: folder, isAsking: $isAsking))
   }
 
-  private func pick(source: Bool) {
-    guard let url = chooseFolder() else { return }
-    if source { folderURL = url } else { destinationURL = url }
+  private var header: some View {
+    HStack(spacing: 12) {
+      FolderTile(folder: folder, isTroubled: model.trouble(with: folder) != nil, size: Self.tile)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(folder.displayName).font(.title2.weight(.bold)).lineLimit(1)
+        Text(MonitoredFolder.abbreviated(folder.url)).font(.callout).foregroundStyle(.secondary)
+          .lineLimit(1).truncationMode(.middle)
+      }
+      Spacer(minLength: 12)
+      Toggle("Watching", isOn: Binding(get: { folder.isActive }, set: { model.toggleFolder(folder, active: $0) }))
+        .toggleStyle(.switch)
+        .help(folder.isActive ? "Pause watching \(folder.displayName)" : "Watch \(folder.displayName) again")
+    }
+  }
+
+  private func question<Answer: View>(_ label: String, @ViewBuilder answer: () -> Answer) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: 12) {
+      Text(label).foregroundStyle(.secondary).frame(width: Self.labelWidth, alignment: .trailing)
+      VStack(alignment: .leading, spacing: 6) { answer() }
+      Spacer(minLength: 0)
+    }
+  }
+
+  private func hint(_ text: String, isTrouble: Bool = false) -> some View {
+    Text(text).font(.callout).foregroundStyle(isTrouble ? Color.heavier : .secondary).fixedSize(horizontal: false, vertical: true)
+  }
+
+  // MARK: - When
+
+  private var choice: MonitoredFolder.Choice { folder.choice }
+
+  @ViewBuilder private var when: some View {
+    Picker("When", selection: Binding(get: { choice.when }, set: { set(choice.choosing($0)) })) {
+      ForEach(MonitoredFolder.When.allCases, id: \.self) { Text($0.title).tag($0) }
+    }
+    .labelsHidden()
+    .fixedSize()
+    HStack(spacing: 8) {
+      Toggle("In subfolders too", isOn: Binding(get: { choice.inSubfolders }, set: { set(choice.ticking($0)) }))
+        .toggleStyle(.checkbox)
+      if choice.inSubfolders, choice.when.choosesWhichSubfolders {
+        Picker("Which subfolders", selection: Binding(get: { choice.subfolders }, set: { set(choice.picking($0)) })) {
+          Text("all of them").tag(MonitoredFolder.Subfolders.all)
+          Text("only those that ask, like \(MonitoredFolder.When.trip)").tag(MonitoredFolder.Subfolders.named)
+        }
+        .labelsHidden()
+        .fixedSize()
+        .controlSize(.small)
+      }
+    }
+    hint(choice.hint)
+  }
+
+  private func set(_ choice: MonitoredFolder.Choice) { model.replaceFolder(folder, with: folder.with(choice)) }
+
+  // MARK: - Makes
+
+  @ViewBuilder private var makes: some View {
+    Picker("Makes", selection: Binding(get: { folder.ruleId }, set: { id in
+      var changed = folder
+      changed.ruleId = id
+      // A preset's copies need somewhere to go: next to the file, where none was said.
+      if changed.lacksDestination { changed = changed.going(to: nil) }
+      model.replaceFolder(folder, with: changed)
+    })) {
+      Text("As its name says").tag(AppModel.noPreset)
+      Divider()
+      // A deleted one keeps its place until another is chosen.
+      if model.lacksPreset(folder) { Text("Deleted preset").tag(folder.ruleId) }
+      ForEach(model.usablePresets) { Text($0.name).tag($0.id) }
+    }
+    .labelsHidden()
+    .fixedSize()
+    if model.lacksPreset(folder) {
+      hint("Its preset was deleted: choose what it makes.", isTrouble: true)
+    } else if let preset {
+      hint(preset.description.isEmpty ? preset.actions.map(PresetChip.text).joined(separator: " · ") : preset.description)
+    } else {
+      hint("No preset: the words you type decide, like \(WordMark.word(MonitoredFolder.When.word)).")
+    }
+  }
+
+  private var preset: RulePreset? { model.presets.first { $0.id == folder.ruleId } }
+
+  // MARK: - Goes to
+
+  @ViewBuilder private var goesTo: some View {
+    DestinationPicker(
+      mode: Binding(get: { folder.destinationMode }, set: { mode in
+        var changed = folder
+        changed.destinationMode = mode
+        model.replaceFolder(folder, with: changed)
+      }),
+      url: Binding(get: { folder.shownDestination }, set: { model.replaceFolder(folder, with: folder.going(to: $0)) }),
+      fileCount: 1
+    )
+    if folder.lacksDestination { hint("No folder is chosen for the copies: choose where they go.", isTrouble: true) }
+  }
+
+  // MARK: - For example
+
+  private var example: some View {
+    let made = folder.example(for: sample, preset: preset)
+    return VStack(alignment: .leading, spacing: 5) {
+      Text("For example").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+      HStack(alignment: .firstTextBaseline, spacing: 7) {
+        Text(made.name).font(.callout.monospaced()).lineLimit(1).truncationMode(.middle)
+        Image(systemName: "arrow.right").font(.caption).foregroundStyle(.secondary)
+        Text(made.result).font(.callout.weight(.semibold)).foregroundStyle(Color.lighter).lineLimit(2)
+      }
+    }
+    .padding(12)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(RoundedRectangle(cornerRadius: Radius.control + 2, style: .continuous).fill(Color.primary.opacity(0.05)))
+    .accessibilityElement(children: .combine)
+  }
+
+  /// The newest file in it whose name asks nothing yet, where there is one:
+  /// the example is about a file that is really there.
+  nonisolated private static func realFile(in folder: URL) -> String? {
+    let keys: [URLResourceKey] = [.isRegularFileKey, .contentModificationDateKey]
+    let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])) ?? []
+    let dated = files.compactMap { url -> (URL, Date)? in
+      guard MonitoredFolder.asksNothing(url.lastPathComponent),
+            let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { return nil }
+      return (url, values.contentModificationDate ?? .distantPast)
+    }
+    return dated.max { $0.1 < $1.1 }?.0.lastPathComponent
+  }
+
+  // MARK: - Foot
+
+  private var foot: some View {
+    HStack {
+      Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([folder.url]) }
+        .buttonStyle(.link)
+      Spacer()
+      Button("Remove…") { isAsking = true }
+        .buttonStyle(.link)
+        .foregroundStyle(Color.failure)
+    }
+    .padding(.horizontal, Metrics.inset + 2)
+    .padding(.vertical, 12)
   }
 }

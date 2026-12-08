@@ -1,0 +1,173 @@
+import Foundation
+import UniformTypeIdentifiers
+
+/// A watched folder as the Folders pane asks it: When, In subfolders too,
+/// Makes and Goes to. Only how it is put: the folder itself is as it was, and
+/// every folder there is reads as one answer to each and is written back by
+/// them as it was.
+extension MonitoredFolder {
+  /// What has to happen to a file for it to be converted.
+  enum When: CaseIterable, Hashable {
+    case anything, renamed, lands, renamedOrLands
+
+    var converts: Converts {
+      switch self {
+      case .anything: return .everything
+      case .renamed: return .renamed
+      case .lands: return .placed
+      case .renamedOrLands: return .renamedOrPlaced
+      }
+    }
+
+    init(_ converts: Converts) { self = Self.allCases.first { $0.converts == converts } ?? .renamedOrLands }
+
+    var title: String {
+      switch self {
+      case .anything: return "Anything arrives"
+      case .renamed: return "A file is renamed"
+      case .lands: return "A file lands in a subfolder that asks, like \(Self.trip)"
+      case .renamedOrLands: return "A file is renamed, or lands in a subfolder that asks"
+      }
+    }
+
+    /// The one line under it.
+    var hint: String {
+      switch self {
+      case .anything: return "Whatever lands in the folder is converted."
+      case .renamed: return "A file is left alone until its name says what it wants, like photo\(WordMark.word(Self.word))."
+      case .lands: return "A file put into \(Self.trip) is converted as it lands. Renaming one does nothing."
+      case .renamedOrLands: return "Rename a file to photo\(WordMark.word(Self.word)), or put it into \(Self.trip)."
+      }
+    }
+
+    /// In the list, before the arrow.
+    var short: String {
+      switch self {
+      case .anything: return "Anything new"
+      case .renamed: return "Renamed"
+      case .lands: return "Put in a named subfolder"
+      case .renamedOrLands: return "Renamed or put in a named subfolder"
+      }
+    }
+
+    /// Which subfolders are watched with the box off, and ticked. A file put
+    /// into a named subfolder needs those watched, box or no box.
+    var off: Subfolders { self == .lands ? .named : .none }
+    var on: Subfolders { self == .anything || self == .lands ? .all : .named }
+    /// Ticked, whether it is all of them or only those that ask. Where only
+    /// those that ask count, ticked is all of them.
+    var choosesWhichSubfolders: Bool { self != .lands }
+
+    /// The word an example is written with where nothing has its own.
+    static let word = "800px"
+    static var trip: String { "Trip" + WordMark.word(word) }
+  }
+
+  /// The answers in the pane, all of one piece.
+  struct Choice: Hashable {
+    var when: When
+    var inSubfolders: Bool
+    var subfolders: Subfolders
+
+    static func make(_ when: When, _ subfolders: Subfolders) -> Choice {
+      Choice(when: when, inSubfolders: subfolders != when.off, subfolders: subfolders)
+    }
+
+    /// The box ticked or not.
+    func ticking(_ on: Bool) -> Choice { .make(when, on ? when.on : when.off) }
+
+    /// Another When, the box as it was: what was watched stays watched.
+    func choosing(_ new: When) -> Choice { .make(new, inSubfolders ? subfolders : new.off) }
+
+    /// All of them, or only those that ask.
+    func picking(_ which: Subfolders) -> Choice { .make(when, which) }
+
+    /// The line under it. With no subfolder watched, one that asks is not
+    /// heard: what it would take is said instead of promised.
+    var hint: String {
+      guard when == .renamedOrLands, subfolders == .none else { return when.hint }
+      return "Rename a file to photo\(WordMark.word(When.word)). Tick In subfolders too and one put into \(When.trip) counts as well."
+    }
+  }
+
+  var choice: Choice { .make(When(converts), subfolders) }
+
+  /// The same folder answering as chosen.
+  func with(_ choice: Choice) -> MonitoredFolder {
+    var folder = self
+    folder.converts = choice.when.converts
+    folder.subfolders = choice.subfolders
+    return folder
+  }
+
+  // MARK: - Goes to
+
+  /// Where the pop-up says it goes: nowhere said is next to the file, and so
+  /// is the folder itself.
+  var shownDestination: URL? {
+    guard let destinationURL, destinationURL.standardizedFileURL.path != url.standardizedFileURL.path else { return nil }
+    return destinationURL
+  }
+
+  /// Next to the file, for a preset, is into the folder itself: its copies
+  /// need somewhere to go. A folder that does what names say writes beside
+  /// the file whatever it is told.
+  func going(to place: URL?) -> MonitoredFolder {
+    var folder = self
+    folder.destinationURL = place ?? (ruleId == AppModel.noPreset ? nil : url)
+    return folder
+  }
+
+  /// Where it goes, in a few words.
+  private var whereItGoes: String {
+    switch destinationMode {
+    case .overwrite: return "in its place"
+    case .copyTo: return shownDestination.map { "into \($0.lastPathComponent)" } ?? "next to it"
+    case .moveTo: return shownDestination.map { "moved into \($0.lastPathComponent)" } ?? "next to it"
+    }
+  }
+
+  /// With nothing put into a subfolder heard, only a rename asks.
+  private var heardWhen: When {
+    let when = When(converts)
+    return when == .renamedOrLands && subfolders == .none ? .renamed : when
+  }
+
+  // MARK: - In the list
+
+  /// `Renamed → as its name says → next to it`. Nil for what the name says.
+  func summary(presetName: String?) -> String {
+    [heardWhen.short, presetName ?? "as its name says", whereItGoes].joined(separator: " → ")
+  }
+
+  // MARK: - For example
+
+  /// No word in its name says anything yet: a file to give the example with.
+  static func asksNothing(_ name: String) -> Bool {
+    let file = name as NSString
+    let type = UTType(filenameExtension: file.pathExtension)
+    // Any sign between words, not only the one in force: what Forge made
+    // carries its own after them, `photo_800px-800`.
+    let pieces = file.deletingPathExtension.components(separatedBy: CharacterSet.alphanumerics.inverted).dropFirst()
+    return !pieces.contains { NameTokens.word($0, for: type) != nil || Tool(word: $0) != nil }
+  }
+
+  /// A file it might hear of, named as it would have to be, and what would
+  /// come of it: worked out from what it is set to do.
+  func example(for sample: String, preset: RulePreset?) -> (name: String, result: String) {
+    let word = WordMark.word(preset?.triggerWord ?? When.word)
+    let file = sample as NSString
+    let typed = file.deletingPathExtension + word + (file.pathExtension.isEmpty ? "" : ".\(file.pathExtension)")
+    let name: String
+    switch heardWhen {
+    // A preset takes it as it is; without one, it is the words that say.
+    case .anything: name = preset == nil ? typed : sample
+    case .renamed, .renamedOrLands: name = typed
+    case .lands: name = "Trip\(word)/\(sample)"
+    }
+    let base = preset?.actions ?? []
+    let steps = name == sample ? base : NameTokens.applying(to: base, from: typed)
+    let what = steps.isEmpty ? "converted" : steps.map(PresetChip.text).joined(separator: " · ")
+    return (name, "\(what), \(whereItGoes)")
+  }
+}
