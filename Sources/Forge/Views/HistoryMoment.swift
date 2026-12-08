@@ -9,6 +9,8 @@ struct HistoryMoment: View {
   @EnvironmentObject private var model: AppModel
   let run: HistoryRun
   let isOpen: Bool
+  /// Its Undo is putting it back.
+  let isUndoing: Bool
   let toggle: () -> Void
 
   @State private var isHovered = false
@@ -18,11 +20,13 @@ struct HistoryMoment: View {
   /// Each file as it is on the disk now: its weight, its picture, whether it
   /// can be put back. Looked up away from the main thread, never in `body`.
   @State private var weighed: [UUID: Recent] = [:]
+  /// The sentence, worked out with the weights rather than at every redraw.
+  @State private var sentence: HistorySentence?
 
   private static let square: CGFloat = 26
 
   var body: some View {
-    let said = run.sentence(before: before, after: after)
+    let said = sentence ?? run.sentence(before: nil, after: nil)
     HStack(alignment: .top, spacing: 14) {
       Text(HistoryDay.time(of: run.newest.timestamp))
         .font(.system(size: 12).monospacedDigit()).foregroundStyle(.secondary)
@@ -59,6 +63,7 @@ struct HistoryMoment: View {
       weighed = await Task.detached(priority: .utility) {
         Dictionary(uniqueKeysWithValues: entries.map { ($0.id, Recent($0)) })
       }.value
+      sentence = run.sentence(before: before, after: after)
     }
     .zIndex(isDeckOpen ? 1 : 0)
   }
@@ -96,7 +101,7 @@ struct HistoryMoment: View {
   private var actions: some View {
     let undoable = run.entries.filter { weighed[$0.id]?.canUndo == true }
     return HStack(spacing: 8) {
-      if run.entries.contains(where: { model.undoing.contains($0.id) }) {
+      if isUndoing {
         HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Undoing…") }
           .font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary).frame(height: 26)
       } else if run.isUndone {

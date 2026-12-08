@@ -30,7 +30,7 @@ struct HistoryView: View {
                   .font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
                   .padding(.leading, 14).padding(.top, 14).padding(.bottom, 4)
                 ForEach(day.runs) { run in
-                  HistoryMoment(run: run, isOpen: open.contains(run.id)) { toggle(run.id) }.id(run.id)
+                  HistoryMoment(run: run, isOpen: open.contains(run.id), isUndoing: run.entries.contains { model.undoing.contains($0.id) }) { toggle(run.id) }.id(run.id)
                 }
               }
             }
