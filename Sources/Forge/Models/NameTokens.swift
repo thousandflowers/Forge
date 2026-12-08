@@ -300,6 +300,13 @@ enum WordMark {
     set { held.withLock { $0 = newValue } }
   }
 
+  /// A word written with the usual sign, as it is typed now: `_scan` is
+  /// `@scan` when the sign is @. What does not begin with the sign is left.
+  static func typed(_ word: String) -> String {
+    guard word.first == usual else { return word }
+    return String(current) + word.dropFirst()
+  }
+
   /// One sign, and one a name can hold without being taken for something
   /// else: no letter or number, no space, and nothing a path or an extension
   /// is made with.

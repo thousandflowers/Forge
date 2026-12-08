@@ -21,7 +21,7 @@ enum WelcomeSamples {
     /// What it is then called.
     var given: String {
       let name = name as NSString
-      return name.deletingPathExtension + word + (word.contains(".") ? "" : "." + name.pathExtension)
+      return name.deletingPathExtension + WordMark.typed(word) + (word.contains(".") ? "" : "." + name.pathExtension)
     }
   }
 

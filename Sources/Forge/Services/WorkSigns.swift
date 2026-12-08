@@ -130,7 +130,7 @@ final class WorkSigns: ObservableObject {
   /// The whole of it, with nothing converted: to see what was chosen.
   func rehearse() {
     let id = UUID()
-    hear(.began(id, URL(fileURLWithPath: "/photo_gray.jpg")))
+    hear(.began(id, URL(fileURLWithPath: "/photo\(WordMark.typed("_gray")).jpg")))
     Task { [weak self] in
       for step in 1...20 {
         try? await Task.sleep(nanoseconds: 90_000_000)

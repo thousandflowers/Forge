@@ -24,6 +24,21 @@ final class PremiumTests: BaseTestCase {
     XCTAssertFalse(Lesson.isIn(path("a"), path("b.png")))
   }
 
+  /// With another sign chosen, the lesson asks for the word written with it,
+  /// and hears it: `@scan` passes the step `_scan` would.
+  @MainActor
+  func test_theLessonSpeaksTheSignThatWasChosen() {
+    WordMark.current = "@"
+    defer { WordMark.current = WordMark.usual }
+    func entry(_ from: String, _ to: String) -> ProcessingHistory {
+      ProcessingHistory(fileURL: path(from), status: .completed, duration: 0, outputURL: path(to))
+    }
+    XCTAssertTrue(Lesson.answers(entry("Recipe@scan.jpg", "Recipe.jpg"), .scan))
+    XCTAssertEqual(WelcomeSamples.Extra(name: "Ember.wav", word: "_reverse").given, "Ember@reverse.wav")
+    XCTAssertEqual(WelcomeSamples.Extra(name: "First light.png", word: "_gray.pdf").given, "First light@gray.pdf")
+    XCTAssertEqual(WelcomeSamples.Extra(name: "Recipe.jpg", word: ".pdf").given, "Recipe.pdf", "a format is not a word")
+  }
+
   /// Watched while it lasts; never written down.
   @MainActor
   func test_theLessonsFolderIsForgotten() async throws {

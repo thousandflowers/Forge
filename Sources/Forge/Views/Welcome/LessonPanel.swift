@@ -190,9 +190,9 @@ struct LessonView: View {
     switch lesson.step {
     case .hello: return "Three files to play with."
     case .kind: return "Now make it .pdf. If the Finder asks, choose Use .pdf."
-    case .word: return "Add _reverse to the recording, and listen."
+    case .word: return "Add \(WordMark.typed("_reverse")) to the recording, and listen."
     case .drag: return "Hold \(keys) while you drag the picture, and let go on a format."
-    case .scan: return "Select the photo, press Return, and add _scan."
+    case .scan: return "Select the photo, press Return, and add \(WordMark.typed("_scan"))."
     case .keep: return "It works the same in any folder you watch."
     case .end: return lesson.made == nil ? "A few more names to try." : "The PDF is yours: drag it anywhere."
     }
