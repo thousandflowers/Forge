@@ -588,13 +588,17 @@ final class AppModel: ObservableObject {
     droppedFolders.append(DroppedFolder(root: run.root, preset: run.presetId.flatMap { id in presets.first { $0.id == id } }))
   }
 
-  func rerun(_ entry: ProcessingHistory) {
-    guard let preset = entry.rerunPreset else {
+  func rerun(_ entry: ProcessingHistory) { rerun([entry]) }
+
+  /// Files converted together, together again: the newest one's chain, on
+  /// all of their originals.
+  func rerun(_ entries: [ProcessingHistory]) {
+    guard let entry = entries.first, let preset = entry.rerunPreset else {
       lastError = "That run was recorded before Forge kept the steps, so it cannot be repeated."
       return
     }
 
-    let sources = Self.split([entry.fileURL])
+    let sources = Self.split(entries.map(\.fileURL))
     if let missing = Self.describeMissing(sources.missing) { lastError = missing }
     guard !sources.here.isEmpty else { return }
 
