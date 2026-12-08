@@ -110,6 +110,25 @@ the commits; this is what somebody using it would notice.
 
 ### Changed
 
+- **The window, redrawn.** Every screen is built from the same pieces, with
+  the same corners, spacing and type: Folders, History, Presets, the Store,
+  Tools and Settings. The window opens at 1100 × 720, wide enough for every
+  column. History shows each conversion's kind, formats and sizes, with one
+  ⋯ per row; a card clicked in the corner opens History on its row. Presets,
+  the Store and Tools are the same card. Settings fits each tab, every group
+  titled. The menu bar's window keeps its actions in sight, not only under
+  the pointer.
+- **The Convert sheet, simpler.** Goes to is one control with a sentence
+  that shows where the file will land. Formats are written as they are
+  (JPEG, not jpeg). What makes a file lighter is called **Compress**, not
+  Make lighter: a lighter picture is a brighter one.
+- **Undo in the editor.** A block removed, a step moved or the kind of file
+  switched can be undone, and the File menu's Undo and Redo say what they
+  undo. Switching the kind dims the steps that no longer apply instead of
+  deleting them; Save asks before it leaves them out.
+- **The card in the corner undoes what it shows**, says when something
+  failed, and never goes without a word. While a name is being typed in the
+  Finder, ⌘Z is left to the Finder.
 - **The menu beside the pointer looks like the Convert sheet.** The menu that
   comes up while a file is dragged with Shift, or renamed with `_ask`, keeps
   its large numbered tiles, but its questions have the sheet's titles and
@@ -135,9 +154,18 @@ the commits; this is what somebody using it would notice.
 - **A PNG and a JPEG together could not become JPEG from the menu**: it left
   out every format any of the files already was. Now it leaves out only one
   they all are.
-- **Sizes in English everywhere.** On a Mac set to another language, the menu
-  wrote "3,8 MB" beside English words; it now writes 3.8 MB, like the rest of
-  Forge.
+- **Sizes in English everywhere.** On a Mac set to another language, the menu,
+  the editor's preview and the Store's tools wrote "3,8 MB" beside English
+  words; they now write 3.8 MB, like the rest of Forge.
+- **The lesson could not be finished with another sign.** With `@` chosen in
+  Settings it still asked for `_scan` and heard only `_scan`. It now writes
+  and hears every word with the sign that was chosen, as the welcome does.
+- **One name for one thing.** History, not Recent, in the menu bar; Replace
+  the original, Choose folder…, Save as preset and watched folders
+  everywhere; a file left alone "would not be any smaller", not lighter.
+- **Esc and Return where they were missing.** Esc closes a finished Cut,
+  Return covers in the privacy review, and the drop zone's × shows without
+  the pointer over it.
 
 - **A hidden Forge came back when a watched folder converted.** Hidden with
   ⌘H, Forge's window returned over the Finder as soon as the sign in the
