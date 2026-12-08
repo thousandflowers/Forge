@@ -122,3 +122,13 @@ final class KeyListenerTests: XCTestCase {
     XCTAssertNil(gone, "nothing keeps it, so its monitor is taken away with it")
   }
 }
+
+/// Settings written by another version still open.
+final class SettingsFromElsewhereTests: XCTestCase {
+  func test_aResultStyleNotKnownHere_fallsBack_andTheRestIsKept() throws {
+    let json = #"{"resultStyle":"somewhereNew","defaultQuality":42}"#
+    let settings = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
+    XCTAssertEqual(settings.resultStyle, AppSettings().resultStyle)
+    XCTAssertEqual(settings.defaultQuality, 42, "one unknown value does not cost the others")
+  }
+}

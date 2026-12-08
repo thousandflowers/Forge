@@ -267,7 +267,8 @@ extension AppSettings {
     notchZone = try c.decodeIfPresent(Bool.self, forKey: .notchZone) ?? fresh.notchZone
     workSign = try c.decodeIfPresent(WorkSign.self, forKey: .workSign) ?? fresh.workSign
     wordMark = try c.decodeIfPresent(String.self, forKey: .wordMark) ?? fresh.wordMark
-    resultStyle = try c.decodeIfPresent(ResultStyle.self, forKey: .resultStyle) ?? fresh.resultStyle
+    // A style from another version is not worth every other setting.
+    resultStyle = (try? c.decodeIfPresent(ResultStyle.self, forKey: .resultStyle)).flatMap { $0 } ?? fresh.resultStyle
     menuPresets = try c.decodeIfPresent([UUID].self, forKey: .menuPresets) ?? fresh.menuPresets
     spokenLanguage = try c.decodeIfPresent(String.self, forKey: .spokenLanguage) ?? fresh.spokenLanguage
   }
