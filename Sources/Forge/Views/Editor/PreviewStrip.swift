@@ -200,7 +200,7 @@ private struct PreviewThumb: View {
   }
 
   static func size(_ bytes: Int64) -> String {
-    ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    bytes.sizeText
   }
 
   static func detail(_ step: PreviewRunner.Step) -> String {

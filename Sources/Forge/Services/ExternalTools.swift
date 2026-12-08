@@ -48,7 +48,7 @@ struct ExternalTool: Hashable, Identifiable, Sendable {
 
   /// How much there is to download.
   var weight: String {
-    release.map { ByteCountFormatter.string(fromByteCount: $0.build.bytes, countStyle: .file) } ?? ""
+    release.map { Int64($0.build.bytes).sizeText } ?? ""
   }
 }
 
