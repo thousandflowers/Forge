@@ -292,11 +292,7 @@ struct Presets: AsyncParsableCommand {
       case .merge(let kind):
         return "merge into \(kind.title)"
       case .stripMetadata(let policy):
-        switch policy {
-        case .keepAll: return "keeps author and location"
-        case .stripLocation: return "no location"
-        case .stripAll: return "no author or location"
-        }
+        return policy.chip
       }
     }
   }

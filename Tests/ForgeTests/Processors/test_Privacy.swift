@@ -452,7 +452,7 @@ final class PrivacyTests: BaseTestCase {
     )
   }
 
-  /// The block's "Keep everything", against a Mac set to remove everything:
+  /// The block's "Keep them", against a Mac set to remove everything:
   /// the photograph still says where it was taken.
   func test_keepEverythingInTheBlockBeatsSettings() async throws {
     var settings = AppSettings()
@@ -472,7 +472,7 @@ final class PrivacyTests: BaseTestCase {
     let with = try await hasLocation(after: [.stripMetadata(policy: .keepAll)], in: "block")
     XCTAssertFalse(without, "Settings removes it when nothing is said")
     XCTAssertTrue(with)
-    XCTAssertEqual(PrivacyPolicy.allCases.first?.blockTitle, "Keep everything")
+    XCTAssertEqual(PrivacyPolicy.allCases.map(\.title), ["Keep them", "Remove the location", "Remove them"], "one phrase each, the block's as Settings'")
   }
 
   // MARK: - What the sheet shows

@@ -268,7 +268,7 @@ final class CommandParsingTests: BaseTestCase {
 
   /// Keeping everything was once listed as keeping nothing.
   func test_thePresetListSaysWhatEachLevelKeeps() {
-    XCTAssertEqual(ForgeCommand.Presets.describe(.stripMetadata(policy: .keepAll)), "keeps author and location")
+    XCTAssertEqual(ForgeCommand.Presets.describe(.stripMetadata(policy: .keepAll)), "author and location kept")
     XCTAssertEqual(ForgeCommand.Presets.describe(.stripMetadata(policy: .stripLocation)), "no location")
     XCTAssertEqual(ForgeCommand.Presets.describe(.stripMetadata(policy: .stripAll)), "no author or location")
   }

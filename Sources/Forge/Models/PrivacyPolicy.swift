@@ -29,12 +29,12 @@ enum PrivacyPolicy: String, Codable, Sendable, Hashable, CaseIterable {
     }
   }
 
-  /// The choice as the Remove metadata block words it.
-  var blockTitle: String {
+  /// The choice as a step's chip says it, in Presets and `forge presets`.
+  var chip: String {
     switch self {
-    case .keepAll: return "Keep everything"
-    case .stripLocation: return title
-    case .stripAll: return "Remove author and location"
+    case .keepAll: return "author and location kept"
+    case .stripLocation: return "no location"
+    case .stripAll: return "no author or location"
     }
   }
 

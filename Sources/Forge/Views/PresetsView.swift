@@ -239,11 +239,7 @@ enum PresetChip {
       case (nil, nil): return "resize"
       }
     case .stripMetadata(let policy):
-      switch policy {
-      case .keepAll: return "author kept"
-      case .stripLocation: return "no location"
-      case .stripAll: return "no author"
-      }
+      return policy.chip
     case .when(let condition, _, _):
       return "if \(condition.subject.title.lowercased())"
     case .split(let branches):

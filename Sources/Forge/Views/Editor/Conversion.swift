@@ -60,9 +60,9 @@ struct ConversionBar: View {
 
   var body: some View {
     HStack(spacing: 16) {
-      Button(action: back) { Label("Quick convert", systemImage: "chevron.left") }
+      Button(action: back) { Label("Convert", systemImage: "chevron.left") }
         .keyboardShortcut(escGoesBack ? .cancelAction : nil)
-        .accessibilityLabel(Text("Back to Quick convert"))
+        .accessibilityLabel(Text("Back to Convert"))
       Spacer()
       VStack(spacing: 4) {
         Text("Convert \(title)").font(.title3.weight(.semibold)).lineLimit(1).truncationMode(.middle)
@@ -96,7 +96,7 @@ struct ConversionBar: View {
       .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
       Button("Cancel", role: .cancel) {}
     } message: {
-      Text("It shows in Presets and in Quick convert.")
+      Text("It shows in Presets and in Convert.")
     }
   }
 }

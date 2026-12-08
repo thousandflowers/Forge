@@ -238,7 +238,7 @@ final class AppModel: ObservableObject {
     persistFolders()
     lastError = orphaned.count == 1
       ? "“\(orphaned[0].displayName)” was watching with “\(preset.name)”, so it has been switched off."
-      : "\(orphaned.count) watched folders were using “\(preset.name)”, so they have been switched off."
+      : "\(orphaned.count) of your Folders were using “\(preset.name)”, so they have been switched off."
   }
 
   func duplicatePreset(_ preset: RulePreset) {
@@ -484,7 +484,7 @@ final class AppModel: ObservableObject {
 
   private func persistFolders() {
     let snapshot = folders.filter { $0.id != Self.lessonID }
-    persist({ try await $0.saveMonitoredFolders(snapshot) }, doing: "saving your watched folders")
+    persist({ try await $0.saveMonitoredFolders(snapshot) }, doing: "saving Folders")
   }
 
   /// Run a conversion started from the menu bar, where there is no progress to

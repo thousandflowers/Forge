@@ -1374,9 +1374,9 @@ final class ConvertSheetNothingTests: XCTestCase {
   }
 
   func test_keepingEveryTagIsNotCalledRemovingThem() {
-    XCTAssertEqual(PresetChip.text(.stripMetadata(policy: .keepAll)), "author kept")
+    XCTAssertEqual(PresetChip.text(.stripMetadata(policy: .keepAll)), "author and location kept")
     XCTAssertEqual(PresetChip.text(.stripMetadata(policy: .stripLocation)), "no location")
-    XCTAssertEqual(PresetChip.text(.stripMetadata(policy: .stripAll)), "no author")
+    XCTAssertEqual(PresetChip.text(.stripMetadata(policy: .stripAll)), "no author or location")
   }
 }
 

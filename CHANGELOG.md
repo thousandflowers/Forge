@@ -138,7 +138,7 @@ the commits; this is what somebody using it would notice.
   5 times this week, always into Foto, always by hand.* Make it a preset
   saves it once, taking only PNGs, as was done, and says every place it is
   now offered (*in Convert, in Folders and in the menu over the file*).
-  Watch abitudine for it, where all the originals came from the same
+  *Watch Downloads for it*, where all the originals came from the same
   folder, watches that folder with that preset, made the same way if it
   was not yet; the copies go where they went, or into the folder itself.
   A folder that cannot be watched is said on the tile, and nothing is made. The × sets one aside for good. Steps already saved as a
@@ -256,8 +256,12 @@ the commits; this is what somebody using it would notice.
   Settings it still asked for `_scan` and heard only `_scan`. It now writes
   and hears every word with the sign that was chosen, as the welcome does.
 - **One name for one thing.** History, not Recent, in the menu bar; Replace
-  the original, Choose folder…, Save as preset and watched folders
-  everywhere; a file left alone "would not be any smaller", not lighter.
+  the original, Choose folder…, Save as preset and Folders
+  everywhere; Convert, not Quick convert; one phrase for each choice about
+  author and location (*Keep them*, *Remove the location*, *Remove them*),
+  the same in Settings and in the step, and on its chip (*author and
+  location kept*, *no location*, *no author or location*) here and in
+  `forge presets`; a file left alone "would not be any smaller", not lighter.
 - **Esc and Return where they were missing.** Esc closes a finished Cut,
   Return covers in the privacy review, and the drop zone's × shows without
   the pointer over it.
