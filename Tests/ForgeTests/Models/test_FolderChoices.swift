@@ -182,6 +182,18 @@ final class FolderPaneInTheAppTests: BaseTestCase {
     XCTAssertEqual(model.folders.count, 1)
   }
 
+  func test_anAnswerThatWouldTakeInAnotherFolder_saysWhy_andChangesNothing() throws {
+    let model = model(), place = try folder("in"), inside = try folder("in/Trip")
+    let outer = try XCTUnwrap(model.watchForNames(place))
+    XCTAssertNotNil(model.watchForNames(inside))
+    let wider = outer.with(outer.choice.choosing(.anything).ticking(true))
+    let why = try XCTUnwrap(model.whyNot(outer, becoming: wider), "everything in Trip would be converted twice")
+    XCTAssertTrue(why.contains("Trip"))
+    XCTAssertNil(model.whyNot(outer, becoming: outer.with(outer.choice.choosing(.renamed))), "not watching more is fine")
+    model.replaceFolder(outer, with: wider)
+    XCTAssertEqual(model.folders.first { $0.id == outer.id }?.subfolders, outer.subfolders, "left as it was")
+  }
+
   func test_anAnswerChanged_isWrittenDown() async throws {
     let model = model(), place = try folder("in")
     let added = try XCTUnwrap(model.watchForNames(place))

@@ -378,11 +378,25 @@ final class AppModel: ObservableObject {
   /// Another watched folder in what this one would take in: two watchers on
   /// the same files, and everything converted twice. Said, where it is so.
   private func takesInAnother(_ folder: MonitoredFolder) -> Bool {
-    let says = saysSomething
-    guard let inside = folders.first(where: { $0.id != folder.id && folder.hears(in: $0.url, says: says) }) else { return false }
-    lastError = "“\(inside.displayName)” is watched too, and is inside “\(folder.displayName)”: "
-      + "with those subfolders watched, everything in it would be converted twice."
+    guard let why = clash(of: folder) else { return false }
+    lastError = why
     return true
+  }
+
+  /// Why a folder may not be changed so, where it may not: watching other
+  /// subfolders, it would take in another watched folder. The pane says it
+  /// beside the question, before it is tried.
+  func whyNot(_ folder: MonitoredFolder, becoming changed: MonitoredFolder) -> String? {
+    changed.subfolders == folder.subfolders ? nil : clash(of: changed)
+  }
+
+  /// Why a folder cannot be watched as it is: another watched folder is
+  /// inside it, and would be converted twice. Nil where nothing is in the way.
+  func clash(of folder: MonitoredFolder) -> String? {
+    let says = saysSomething
+    guard let inside = folders.first(where: { $0.id != folder.id && folder.hears(in: $0.url, says: says) }) else { return nil }
+    return "“\(inside.displayName)” is watched too, and is inside “\(folder.displayName)”: "
+      + "with those subfolders watched, everything in it would be converted twice."
   }
 
   /// A watcher is told which names say something when it begins. A preset's
@@ -416,7 +430,10 @@ final class AppModel: ObservableObject {
     edit(&changed)
     guard changed != folders[index] else { return }
     let watchesOthers = changed.subfolders != folders[index].subfolders
-    guard !watchesOthers || !takesInAnother(changed) else { return }
+    if let why = whyNot(folders[index], becoming: changed) {
+      lastError = why
+      return
+    }
     folders[index] = changed
     persistFolders()
     // The watcher was told which subfolders when it began: begun again.

@@ -179,6 +179,8 @@ private struct FolderPane: View {
   let folder: MonitoredFolder
   @State private var sample = "photo.jpg"
   @State private var isAsking = false
+  /// Why the last answer to When could not be taken.
+  @State private var refusal: String?
 
   private static let labelWidth: CGFloat = 64
   private static let tile: CGFloat = 42
@@ -255,9 +257,16 @@ private struct FolderPane: View {
       }
     }
     hint(choice.hint)
+    if let refusal { hint(refusal, isTrouble: true) }
   }
 
-  private func set(_ choice: MonitoredFolder.Choice) { model.replaceFolder(folder, with: folder.with(choice)) }
+  /// Taken, or said why not beside the question, and left as it was.
+  private func set(_ choice: MonitoredFolder.Choice) {
+    let changed = folder.with(choice)
+    refusal = model.whyNot(folder, becoming: changed)
+    guard refusal == nil else { return }
+    model.replaceFolder(folder, with: changed)
+  }
 
   // MARK: - Makes
 
