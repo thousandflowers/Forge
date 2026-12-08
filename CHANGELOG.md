@@ -131,6 +131,9 @@ the commits; this is what somebody using it would notice.
   Command*); a preset started from a habit says *Takes PNG*, once. An
   undone result card and the editor's empty description read at 4.5:1 or
   more; the ⋯ on a preset takes a click anywhere in its 24 points.
+  History has more room: taller rows set further apart, more space between
+  the time, the picture and the sentence, and more above each day's title
+  and above *You do these often*.
 
 - **History reads like a diary.** One sentence a moment, the latest first,
   under Today, Yesterday and the date: *scatto1.png became JPEG, 800 px

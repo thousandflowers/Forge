@@ -23,12 +23,12 @@ struct HistoryView: View {
       } else {
         ScrollViewReader { proxy in
           ScrollView {
-            LazyVStack(alignment: .leading, spacing: 2) {
+            LazyVStack(alignment: .leading, spacing: 8) {
               HabitTiles(acted: $acted)
               ForEach(model.historyDays) { day in
                 Text(day.title)
                   .font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
-                  .padding(.leading, HistoryMoment.edge).padding(.top, 14).padding(.bottom, 4)
+                  .padding(.leading, HistoryMoment.edge).padding(.top, HistoryDay.titleTop).padding(.bottom, HistoryDay.titleBottom)
                 ForEach(day.runs) { run in
                   HistoryMoment(run: run, isOpen: open.contains(run.id), isUndoing: run.entries.contains { model.undoing.contains($0.id) }) { toggle(run.id) }.id(run.id)
                 }
@@ -82,6 +82,9 @@ struct HistoryView: View {
 
 /// What was converted on one day, the latest first.
 struct HistoryDay: Identifiable {
+  /// Room over a title of History, and under it, before what it heads.
+  static let titleTop: CGFloat = 32, titleBottom: CGFloat = 8
+
   let id: Date
   let entries: [ProcessingHistory]
   let title: String

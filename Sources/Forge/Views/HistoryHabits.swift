@@ -35,7 +35,7 @@ struct HabitTiles: View {
   var body: some View {
     let shown = acted.shown(offered: model.habits(), most: Self.most)
     if !shown.isEmpty {
-      VStack(alignment: .leading, spacing: 10) {
+      VStack(alignment: .leading, spacing: HistoryDay.titleBottom) {
         Text("You do these often").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
         HStack(alignment: .top, spacing: 12) {
           ForEach(shown) { HabitTile(habit: $0, acted: $acted) }
@@ -45,7 +45,7 @@ struct HabitTiles: View {
       }
       // On the edge the day's title and the times are on.
       .padding(.horizontal, HistoryMoment.edge)
-      .padding(.bottom, 8)
+      .padding(.top, HistoryDay.titleTop).padding(.bottom, HistoryDay.titleBottom)
     }
   }
 }

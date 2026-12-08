@@ -26,10 +26,12 @@ struct HistoryMoment: View {
   private static let square: CGFloat = 26
   /// From the edge of History to the times, the day's title and the tiles.
   static let edge: CGFloat = 14
+  /// Above and below each row: room to breathe, inside its hover ground.
+  static let air: CGFloat = 20
 
   var body: some View {
     let said = sentence ?? run.sentence(before: nil, after: nil)
-    HStack(alignment: .top, spacing: 14) {
+    HStack(alignment: .top, spacing: 18) {
       Text(HistoryDay.time(of: run.newest.timestamp))
         .font(.system(size: 12).monospacedDigit()).foregroundStyle(.secondary)
         .frame(width: 66, alignment: .leading).padding(.top, 5)
@@ -52,7 +54,7 @@ struct HistoryMoment: View {
       Spacer(minLength: 12)
       actions.opacity(isHovered ? 1 : 0).allowsHitTesting(isHovered)
     }
-    .padding(Self.edge)
+    .padding(.horizontal, Self.edge).padding(.vertical, Self.air)
     .background(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(isHovered ? Surface.fill : .clear))
     .contentShape(Rectangle())
     .onTapGesture { if run.isTogether { toggle() } }
