@@ -181,9 +181,19 @@ final class HistoryRunsTests: XCTestCase {
     // A watched folder's preset asked 1080 × 1080; the name said 800 px, and the name won.
     let square: [Forge.Operation] = [.convertFormat(to: .jpeg), .resize(width: 1080, height: 1080, fitMode: .proportional), .quality(level: 85)]
     let porto = entry("porto_800px.png", at: 1, actions: square, words: [WordNote(word: "800px", verdict: .done)])
-    XCTAssertEqual(run(porto).sentence(before: nil, after: nil).rest, " became JPEG, Q85, 800 px wide")
+    XCTAssertEqual(run(porto).sentence(before: nil, after: nil).rest, " became JPEG, 800 px wide")
     let unread = entry("porto_800px.png", at: 1, actions: square)
-    XCTAssertEqual(run(unread).sentence(before: nil, after: nil).rest, " became JPEG, 1080 × 1080 px, Q85", "a name nobody read said nothing")
+    XCTAssertEqual(run(unread).sentence(before: nil, after: nil).rest, " became JPEG, 1080 × 1080 px", "a name nobody read said nothing")
+  }
+
+  /// The quality number is the preset editor's alone: History says what it
+  /// became, and a run that only set quality was converted.
+  func test_qualityIsNotSaidInHistory() {
+    WordMark.current = "_"
+    let heic = entry("ritratto.heic", at: 1, actions: [.convertFormat(to: .jpeg), .quality(level: 90)])
+    XCTAssertEqual(run(heic).sentence(before: nil, after: nil).rest, " became JPEG")
+    let same = entry("ritratto.jpeg", at: 1, actions: [.quality(level: 70)])
+    XCTAssertEqual(run(same).sentence(before: nil, after: nil).rest, " was converted")
   }
 
   func test_aGroupDoneDifferently_saysWhatTheyShare() {

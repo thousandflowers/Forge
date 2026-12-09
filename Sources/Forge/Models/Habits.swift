@@ -93,9 +93,8 @@ enum Habits {
     let newest = entries.max { $0.timestamp < $1.timestamp } ?? entries[0]
     // The format they came in, where they all came in one: otherwise the
     // chain alone, which is true of every one of them.
-    let title = format == nil
-      ? ProcessingHistory.describedChain(actions)
-      : ProcessingHistory.describedName(for: newest.fileURL, actions: actions)
+    let chain = ProcessingHistory.describedChain(actions)
+    let title = format == nil && !chain.isEmpty ? chain : ProcessingHistory.describedName(for: newest.fileURL, actions: actions)
     return Habit(
       actions: actions, times: runs.count, title: title, into: into, from: from, format: format,
       extensions: format == nil ? nil : Set(entries.map { $0.fileURL.pathExtension.lowercased() }).sorted(),

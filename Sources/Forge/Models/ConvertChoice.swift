@@ -101,6 +101,7 @@ struct ConvertChoice: Equatable {
 
 extension Operation {
   var isFormat: Bool { if case .convertFormat = self { return true } else { return false } }
+  var isQuality: Bool { if case .quality = self { return true } else { return false } }
 }
 
 extension RulePreset {

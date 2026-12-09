@@ -555,7 +555,7 @@ struct BatchProcessingView: View {
     lines.append("\(Counting.counted(targets.count, "file", "files")), \(totalSize.sizeText)")
 
     if let preset {
-      let chain = preset.actions.map(PresetChip.text).joined(separator: " · ")
+      let chain = PresetChip.said(preset.actions).joined(separator: " · ")
       if !chain.isEmpty { lines.append(chain) }
     }
 

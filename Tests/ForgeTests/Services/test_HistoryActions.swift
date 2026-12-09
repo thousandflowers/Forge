@@ -56,12 +56,12 @@ final class HistoryActionTests: BaseTestCase {
       .resize(width: 400, height: 300, fitMode: .proportional),
       .quality(level: 70),
     ]))
-    XCTAssertEqual(model.presets.first?.name, "PNG → JPEG, 400 × 300, Q70")
+    XCTAssertEqual(model.presets.first?.name, "PNG → JPEG, 400 × 300 px", "quality is said in the editor alone")
   }
 
   func test_describedName_readsWellWithoutAFormatOrWithSeveral() {
     let photo = URL(fileURLWithPath: "/tmp/photo.JPG")
-    XCTAssertEqual(ProcessingHistory.describedName(for: photo, actions: [.quality(level: 70)]), "JPEG, Q70")
+    XCTAssertEqual(ProcessingHistory.describedName(for: photo, actions: [.quality(level: 70)]), "JPEG")
     XCTAssertEqual(
       ProcessingHistory.describedName(for: photo, actions: [.convertFormat(to: .png), .convertFormat(to: .tiff)]),
       "JPEG → PNG + TIFF"
@@ -73,8 +73,9 @@ final class HistoryActionTests: BaseTestCase {
     )
     XCTAssertEqual(
       ProcessingHistory.describedName(for: URL(fileURLWithPath: "/tmp/photo"), actions: [.quality(level: 70)]),
-      "Q70"
+      "Untitled"
     )
+    XCTAssertEqual(PresetChip.said([.convertFormat(to: .webP), .resize(width: 800, height: nil, fitMode: .proportional), .quality(level: 85)]), ["WebP", "800 px wide"])
   }
 
   /// History written before the chain was recorded describes a conversion it

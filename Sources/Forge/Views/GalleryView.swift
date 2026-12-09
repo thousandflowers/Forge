@@ -298,7 +298,7 @@ struct GalleryView: View {
       entry.preset.category.rawValue,
       entry.preset.cardWord ?? "",
     ]
-    return LibraryGrid.matches(written + (entry.tags ?? []) + entry.preset.actions.map(PresetChip.text), query)
+    return LibraryGrid.matches(written + (entry.tags ?? []) + PresetChip.said(entry.preset.actions), query)
   }
 
   // MARK: - One card
@@ -320,7 +320,7 @@ struct GalleryView: View {
         } else if entry.author != Self.ownAuthor {
           Text("by \(entry.author)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }
-        TagRow(texts: entry.preset.actions.map(PresetChip.text))
+        TagRow(texts: PresetChip.said(entry.preset.actions))
         Spacer(minLength: 4)
         Button(offer.isInstalled ? "Installed" : offer.installTitle) { install(entry, offer) }
           .buttonStyle(.bordered)

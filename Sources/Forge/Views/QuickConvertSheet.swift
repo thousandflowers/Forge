@@ -159,8 +159,8 @@ struct QuickConvertSheet: View {
         mixed
       }
       if choice.draft.parameters.contains(where: { $0.source == .prompt }) { questions }
-      if !choice.steps.isEmpty {
-        Text("Also: \(choice.steps.map(PresetChip.text).joined(separator: " · ")). Change it in More options…")
+      if !PresetChip.said(choice.steps).isEmpty {
+        Text("Also: \(PresetChip.said(choice.steps).joined(separator: " · ")). Change it in More options…")
           .font(.callout)
           .foregroundStyle(.secondary)
       }
@@ -404,7 +404,7 @@ struct QuickConvertSheet: View {
         Spacer(minLength: 12)
 
         if let last = sameAsLast {
-          let chain = last.preset.actions.map(PresetChip.text).joined(separator: " · ")
+          let chain = PresetChip.said(last.preset.actions).joined(separator: " · ")
           Button {
             dismiss()
             onSameAsLast(shown)
@@ -451,7 +451,7 @@ struct QuickConvertSheet: View {
     }
 
     var parts = [noun]
-    let chain = preset.actions.map(PresetChip.text).joined(separator: " · ")
+    let chain = PresetChip.said(preset.actions).joined(separator: " · ")
     if !chain.isEmpty { parts.append(chain) }
 
     switch choice.destinationMode {
@@ -531,7 +531,7 @@ private struct PresetPickRow: View {
 
   private var detail: String {
     if let note { return note }
-    return preset.description.isEmpty ? preset.actions.map(PresetChip.text).joined(separator: " · ") : preset.description
+    return preset.description.isEmpty ? PresetChip.said(preset.actions).joined(separator: " · ") : preset.description
   }
 
   var body: some View {

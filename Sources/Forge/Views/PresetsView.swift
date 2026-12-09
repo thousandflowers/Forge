@@ -12,7 +12,7 @@ struct PresetsView: View {
 
   private var found: [RulePreset] {
     model.presets.filter { preset in
-      LibraryGrid.matches([preset.name, preset.description, preset.triggerWord ?? ""] + preset.actions.map(PresetChip.text), search)
+      LibraryGrid.matches([preset.name, preset.description, preset.triggerWord ?? ""] + PresetChip.said(preset.actions), search)
     }
   }
 
@@ -192,7 +192,7 @@ struct PresetCard<Actions: View>: View {
           .accessibilityLabel(Text("In Convert, \(preset.name)"))
         // Two at most, as on the Store's card, and room between them and
         // the switch: they read as what it does, not as part of the switch.
-        TagRow(texts: preset.actions.map(PresetChip.text), most: Self.mostTags)
+        TagRow(texts: PresetChip.said(preset.actions), most: Self.mostTags)
           .opacity(isEnabled ? 1 : Self.dimmed)
           .padding(.leading, Self.afterSwitch)
         Spacer(minLength: 0)
@@ -227,6 +227,10 @@ extension RulePreset {
 
 /// What a step is, in a word or two.
 enum PresetChip {
+  /// The steps as said everywhere but the preset editor: the quality number
+  /// is set and read there alone.
+  static func said(_ actions: [Operation]) -> [String] { actions.filter { !$0.isQuality }.map(text) }
+
   static func text(_ action: Operation) -> String {
     switch action {
     case .convertFormat(let to):

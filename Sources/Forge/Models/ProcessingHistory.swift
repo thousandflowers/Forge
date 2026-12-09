@@ -108,20 +108,19 @@ extension ProcessingHistory {
     let from = UTType(filenameExtension: source.pathExtension)
       .map { OutputFormat(type: $0).label } ?? FormatCatalog.name(ofExtension: source.pathExtension)
     let formats = actions.compactMap { if case .convertFormat(let to) = $0 { return OutputFormat(type: to).label } else { return nil } }
-    let others = actions
-      .filter { !$0.isFormat }
-      .map(PresetChip.text)
+    let others = PresetChip.said(actions.filter { !$0.isFormat })
 
     let into = formats.isEmpty ? "" : "→ " + formats.joined(separator: " + ")
     let head = [from, into].filter { !$0.isEmpty }.joined(separator: " ")
-    return ([head] + others).filter { !$0.isEmpty }.joined(separator: ", ")
+    let name = ([head] + others).filter { !$0.isEmpty }.joined(separator: ", ")
+    return name.isEmpty ? "Untitled" : name
   }
 
   /// What a chain does, without what came in: `JPEG, 800 wide`.
   static func describedChain(_ actions: [Operation]) -> String {
     let formats = actions.compactMap { if case .convertFormat(let to) = $0 { return OutputFormat(type: to).label } else { return nil } }
     let into = formats.isEmpty ? [] : [formats.joined(separator: " + ")]
-    return (into + actions.filter { !$0.isFormat }.map(PresetChip.text)).joined(separator: ", ")
+    return (into + PresetChip.said(actions.filter { !$0.isFormat })).joined(separator: ", ")
   }
 
   /// The preset to keep: a one-off conversion, graduated.

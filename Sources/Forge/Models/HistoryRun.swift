@@ -149,6 +149,7 @@ extension HistoryRun {
       return " \(isOne ? "was" : "were") converted\(with)"
     }
     let words = ProcessingHistory.describedChain(chain)
+    if words.isEmpty { return " \(isOne ? "was" : "were") converted" }
     return chain.contains(where: \.isFormat) ? " became \(words)" : " \(isOne ? "was" : "were") converted: \(words)"
   }
 

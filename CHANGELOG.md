@@ -131,6 +131,8 @@ the commits; this is what somebody using it would notice.
   Command*); a preset started from a habit says *Takes PNG*, once. An
   undone result card and the editor's empty description read at 4.5:1 or
   more; the ⋯ on a preset takes a click anywhere in its 24 points.
+  The quality number is set and read in the preset editor alone: History,
+  preset cards, Folders and habits say *JPEG* or *800 px wide*, not *Q85*.
   History has more room: taller rows set further apart, more space between
   the time, the picture and the sentence, and more above each day's title
   and above *You do these often*.

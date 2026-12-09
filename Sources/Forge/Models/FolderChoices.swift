@@ -203,7 +203,8 @@ extension MonitoredFolder {
     }
     let base = preset?.actions ?? []
     let steps = name == sample ? base : NameTokens.applying(to: base, from: typed)
-    let what = steps.isEmpty ? "converted" : steps.map(PresetChip.text).joined(separator: " · ")
+    let said = PresetChip.said(steps)
+    let what = said.isEmpty ? "converted" : said.joined(separator: " · ")
     // The preset alone would not make that: the word in the name changed it.
     let because = preset != nil && steps != base ? ", because the name asks" : ""
     return (name, "\(what)\(because), \(whereItGoes)")

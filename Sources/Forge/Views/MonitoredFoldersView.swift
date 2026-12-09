@@ -287,7 +287,7 @@ private struct FolderPane: View {
     if model.lacksPreset(folder) {
       hint("Its preset was deleted: choose what it makes.", isTrouble: true)
     } else if let preset {
-      hint(preset.description.isEmpty ? preset.actions.map(PresetChip.text).joined(separator: " · ") : preset.description)
+      hint(preset.description.isEmpty ? PresetChip.said(preset.actions).joined(separator: " · ") : preset.description)
     } else {
       hint("No preset: the words you type decide, like \(WordMark.word(MonitoredFolder.When.word)).")
     }
