@@ -140,6 +140,29 @@ final class SbavatureCLITests: BaseTestCase {
     XCTAssertNoThrow(try recipe(["--resize", "50%"]))
   }
 
+  // MARK: - 42: where the backup went, by the clock on the wall
+
+  /// `--overwrite` did not say where the original was kept, and the backup's
+  /// name was written in UTC: a-20261209-023352 at 03:33 in Venice.
+  func test_anOverwriteSaysWhereTheBackupIsAndNamesItInLocalTime() async throws {
+    let source = try Fixture.image(at: path("a.png"), width: 40, height: 30)
+    let hour = DateFormatter()
+    hour.timeZone = .current
+    hour.dateFormat = "yyyyMMdd-HH"
+    let before = hour.string(from: Date())
+    var settings = AppSettings()
+    settings.createBackupBeforeOverwrite = true
+    let report = await Batch.run([try ProcessableFile(url: source)], preset: try recipe(["--to", "jpeg"]), mode: .overwrite,
+                                 destination: nil, limit: 1, coordinator: coordinator(settings: settings)) { _ in }
+    let backup = try XCTUnwrap(report.backups.first)
+    XCTAssertEqual(backup.file, "a.png")
+    XCTAssertTrue(exists(backup.to))
+    XCTAssertEqual(backup.to.deletingLastPathComponent().standardizedFileURL, store.backupsDirectory.standardizedFileURL)
+    let stamps = [before, hour.string(from: Date())]
+    XCTAssertTrue(stamps.contains { backup.to.lastPathComponent.hasPrefix("a-\($0)") }, backup.to.lastPathComponent)
+    XCTAssertEqual(Reporter.backedUp(backup), "a.png was kept in Backups: \(backup.to.path)")
+  }
+
   /// The help as one line: it is wrapped to the width of a terminal.
   private var help: String {
     ForgeCommand.Convert.helpMessage(columns: 10_000).split(whereSeparator: \.isWhitespace).joined(separator: " ")

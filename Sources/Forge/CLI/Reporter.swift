@@ -34,6 +34,11 @@ final class Reporter: @unchecked Sendable {
     }
   }
 
+  /// Where a replaced original was kept: `--overwrite` used not to say.
+  static func backedUp(_ backup: (file: String, to: URL)) -> String {
+    "\(backup.file) was kept in Backups: \(backup.to.path)"
+  }
+
   static func summary(_ report: Batch.Report) -> String {
     var parts = ["\(report.converted) converted"]
     if report.failed > 0 { parts.append("\(report.failed) failed") }

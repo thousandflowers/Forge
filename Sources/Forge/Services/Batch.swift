@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Runs a set of conversions with a bound on how many happen at once.
 ///
@@ -22,6 +23,8 @@ enum Batch {
     var failed = 0
     var cancelled = 0
     var skipped = 0
+    /// Where each original that was replaced is kept, by the name it had.
+    var backups: [(file: String, to: URL)] = []
   }
 
   /// Convert `files`, reporting each step through `onEvent`.
@@ -72,6 +75,8 @@ enum Batch {
     var report = Report()
     let ceiling = max(1, limit)
 
+    let kept = OSAllocatedUnfairLock<[(file: String, to: URL)]>(initialState: [])
+
     await withTaskGroup(of: Event?.self) { group in
       for (index, job) in jobs.enumerated() {
         let file = job.file, preset = job.preset, destination = job.destination
@@ -102,6 +107,7 @@ enum Batch {
             ) { fraction in
               onEvent(.progress(id: file.id, fraction: fraction))
             }
+            if let backup = entry.backupURL { kept.withLock { $0.append((file.fileName, backup)) } }
             return .finished(
               id: file.id,
               status: entry.status,
@@ -135,6 +141,7 @@ enum Batch {
       }
     }
 
+    report.backups = kept.withLock { $0 }
     return report
   }
 }

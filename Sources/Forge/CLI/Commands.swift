@@ -175,6 +175,7 @@ struct Convert: AsyncParsableCommand {
       // To stderr, with the problems: stdout is the converted paths and
       // nothing else, so that `> converted.txt` is a list of files.
       if !quiet {
+        report.backups.map(Reporter.backedUp).forEach(Self.complain)
         Self.complain(Reporter.summary(report))
       }
       return report.failed

@@ -1122,7 +1122,9 @@ actor ProcessingCoordinator {
   private static let backupStamp: DateFormatter = {
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.timeZone = TimeZone(secondsFromGMT: 0)
+    // The clock on the wall, which is the one somebody looks for a backup
+    // by: in UTC, one made at 03:33 in Venice was called 02:33.
+    formatter.timeZone = .current
     formatter.dateFormat = "yyyyMMdd-HHmmss"
     return formatter
   }()
