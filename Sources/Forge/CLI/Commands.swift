@@ -196,6 +196,7 @@ struct Convert: AsyncParsableCommand {
       // nothing else, so that `> converted.txt` is a list of files.
       if !quiet {
         report.backups.map(Reporter.backedUp).forEach(Self.complain)
+        report.notes.map(Reporter.noted).forEach(Self.complain)
         Self.complain(Reporter.summary(report))
       }
       return report.failed

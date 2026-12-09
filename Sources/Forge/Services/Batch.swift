@@ -27,6 +27,9 @@ enum Batch {
     var written = 0
     /// Where each original that was replaced is kept, by the name it had.
     var backups: [(file: String, to: URL)] = []
+    /// What was done otherwise than asked, where it still worked, by file:
+    /// a trim past the clip's end keeps what there is and says so.
+    var notes: [(file: String, note: String)] = []
   }
 
   /// Convert `files`, reporting each step through `onEvent`.
@@ -78,6 +81,7 @@ enum Batch {
     let ceiling = max(1, limit)
 
     let kept = OSAllocatedUnfairLock<[(file: String, to: URL)]>(initialState: [])
+    let noted = OSAllocatedUnfairLock<[(file: String, note: String)]>(initialState: [])
 
     await withTaskGroup(of: Event?.self) { group in
       for (index, job) in jobs.enumerated() {
@@ -110,6 +114,7 @@ enum Batch {
               onEvent(.progress(id: file.id, fraction: fraction))
             }
             if let backup = entry.backupURL { kept.withLock { $0.append((file.fileName, backup)) } }
+            if let note = entry.note { noted.withLock { $0.append((file.fileName, note)) } }
             return .finished(
               id: file.id,
               status: entry.status,
@@ -146,6 +151,7 @@ enum Batch {
     }
 
     report.backups = kept.withLock { $0 }
+    report.notes = noted.withLock { $0 }
     return report
   }
 }

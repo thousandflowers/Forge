@@ -51,6 +51,8 @@ final class Reporter: @unchecked Sendable {
   static func failed(_ name: String, _ reason: String) -> String { "\(name) failed: \(reason)" }
   static func skipped(_ name: String, _ reason: String) -> String { "\(name) skipped: \(reason)" }
   static func note(_ text: String) -> String { "note: \(text)" }
+  /// A file that worked, but otherwise than asked: `note: clip.mov: Kept 0:05–0:06…`.
+  static func noted(_ said: (file: String, note: String)) -> String { note("\(said.file): \(said.note)") }
 
   /// Where a replaced original was kept: `--overwrite` used not to say.
   static func backedUp(_ backup: (file: String, to: URL)) -> String {

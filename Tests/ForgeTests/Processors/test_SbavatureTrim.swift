@@ -32,6 +32,17 @@ final class SbavatureTrimTests: BaseTestCase {
     }
   }
 
+  func test_aBatchCarriesTheNote_soTheCommandLineCanSayIt() async throws {
+    let source = try await Fixture.video(at: path("clip.mp4"), seconds: 2)
+    let preset = RulePreset(name: "Trim", description: "", category: .video, actions: [.tool(.trim(Span(from: 1, to: 5)))])
+    let report = await Batch.run(
+      [try ProcessableFile(url: source)], preset: preset, mode: .copyTo, destination: try folder("out-batch"),
+      limit: 1, coordinator: coordinator()
+    ) { _ in }
+    XCTAssertEqual(report.notes.map(\.note), ["Kept 0:01–0:02, the clip ends at 0:02."])
+    XCTAssertEqual(Reporter.noted(report.notes[0]), "note: clip.mp4: Kept 0:01–0:02, the clip ends at 0:02.")
+  }
+
   func test_aPartWithinTheClip_saysNothing() async throws {
     let source = try await Fixture.video(at: path("clip.mp4"), seconds: 2)
     let entry = try await trim(Span(from: 0.5, to: 1.5), of: source)
