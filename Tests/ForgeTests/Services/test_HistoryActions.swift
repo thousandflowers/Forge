@@ -56,7 +56,7 @@ final class HistoryActionTests: BaseTestCase {
       .resize(width: 400, height: 300, fitMode: .proportional),
       .quality(level: 70),
     ]))
-    XCTAssertEqual(model.presets.first?.name, "PNG → JPEG, 400 × 300 px", "quality is said in the editor alone")
+    XCTAssertEqual(model.presets.first?.name, "PNG → JPEG, up to 400 × 300 px", "quality is said in the editor alone")
   }
 
   func test_describedName_readsWellWithoutAFormatOrWithSeveral() {

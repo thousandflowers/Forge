@@ -139,6 +139,9 @@ struct BatchProcessingView: View {
           onConvert: { files in
             narrow(to: files)
             convert()
+          },
+          weigh: { [coordinator = model.coordinator] file, preset, folder in
+            try await coordinator.preview(file, with: preset, into: folder)
           }
         )
       },
@@ -297,7 +300,7 @@ struct BatchProcessingView: View {
       Menu {
         StartChoices(batch: vm)
       } label: {
-        Label(vm.startsAt.map { "Starts at \($0.formatted(date: .omitted, time: .shortened))" } ?? "Start now", systemImage: "clock")
+        Label(StartChoices.label(for: vm.startsAt), systemImage: "clock")
       }
       .menuStyle(.borderlessButton)
       .fixedSize()
@@ -442,7 +445,7 @@ struct BatchProcessingView: View {
   /// puts them back in charge of the chain.
   /// - Parameter ids: the rows it is about; nil is all of them.
   private func openOptions(for ids: Set<UUID>? = nil) {
-    scope = ids
+    scope = ids ?? vm.pendingScope
     vm.adhoc = nil
     vm.choice = vm.choice.cleared()
     showingOptions = true

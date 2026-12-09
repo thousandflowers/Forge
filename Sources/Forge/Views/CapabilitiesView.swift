@@ -220,7 +220,9 @@ private struct CapabilityCard: View {
 
   private func row(_ footing: Footing) -> some View {
     HStack(spacing: 8) {
-      StatusTag(text: footing.status, color: footing.color)
+      // Two lines, so what a tool's card says can be read: one cut "180
+      // voices in 49 languages install…". The whole of it is in the help.
+      StatusTag(text: footing.status, color: footing.color, lines: 2)
         .help(footing.help ?? footing.status)
       Spacer(minLength: 4)
       if let action = footing.action {

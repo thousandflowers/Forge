@@ -280,6 +280,28 @@ extension RulePreset {
 
   private static let mostWords = 2
 
+  /// One of its chains with what the folders the file is in and the file's
+  /// own name say put in, the name over the folders.
+  /// - Parameter widths: how many widths the name asks for. More than one is
+  ///   a chain for each, with the width already in it.
+  func withWords(_ chain: [Operation], for file: ProcessableFile, widths: Int = 1) -> [Operation] {
+    var folders = inherited
+    if widths > 1 { folders.width = nil }
+    let read = NameTokens.applying(folders, to: chain, of: file.fileType)
+    return NameTokens.applying(to: read, from: file.fileName, tools: readsTools, width: widths < 2).settlingFormat(of: file.fileType)
+  }
+
+  /// What was done to that file, for History and for running it again: where
+  /// it runs as one chain and words changed it, the chain as the words left
+  /// it. Otherwise the preset's own chain, `if`s and copies and all.
+  func done(to file: ProcessableFile) -> [Operation] {
+    let resolution = actions.resolved(for: file)
+    guard resolution.merge == nil, resolution.chains.count == 1, let only = resolution.chains.first, only.branch == nil,
+          NameTokens.widths(file.fileName).count < 2 else { return actions }
+    let done = withWords(only.actions, for: file)
+    return done == only.actions.settlingFormat(of: file.fileType) ? actions : done
+  }
+
   /// What the folders it is in and its own name add, the name over the folders.
   private func named(_ file: ProcessableFile) -> [Operation] {
     NameTokens.applying(to: NameTokens.applying(inherited, to: [], of: file.fileType), from: file.fileName, tools: readsTools)

@@ -20,6 +20,8 @@ struct QuickConvertSheet: View {
   @State private var only: ConvertKind?
   /// How tall the fields are, so the sheet is as tall as they are.
   @State private var fieldsHeight: CGFloat = 320
+  /// What each format on show would weigh, for one picture.
+  @State private var weights: [UTType: Int64] = [:]
 
   /// The files the sheet was opened for.
   let sources: [ProcessableFile]
@@ -31,6 +33,9 @@ struct QuickConvertSheet: View {
   var onSameAsLast: ([ProcessableFile]) -> Void = { _ in }
   let onMore: ([ProcessableFile]) -> Void
   let onConvert: ([ProcessableFile]) -> Void
+  /// Makes a format of a file out of sight, to say what it would weigh. Nil:
+  /// nothing is weighed.
+  var weigh: AskCenter.Preview?
 
   /// Above this the fields scroll, so the sheet stays inside its window and
   /// the footer is never pushed off the screen.
@@ -139,7 +144,9 @@ struct QuickConvertSheet: View {
     let size = shown.reduce(Int64(0)) { $0 + $1.fileSize }.sizeText
     if shown.count == 1 {
       let file = shown[0]
-      return ([file.fileName, size] + [file.dimensions.map { "\($0.width) × \($0.height)" }].compactMap { $0 }).joined(separator: " · ")
+      // A film has both: how large and how long.
+      let length = file.dimensions == nil ? nil : file.duration.map { Tool.clock($0.rounded()) }
+      return ([file.fileName, size, file.measure, length].compactMap { $0 }).joined(separator: " · ")
     }
     guard kind != nil else { return "\(Counting.kinds(of: shown)) · \(size) in all" }
     return "\(size) in all · \(shown.map(\.fileName).joined(separator: ", "))"
@@ -266,6 +273,25 @@ struct QuickConvertSheet: View {
         }
       }
     }
+    .task(id: Weighing(file: FormatWeights.file(among: shown)?.id, formats: (showsAllFormats ? all : leading + chosen).compactMap(\.type), steps: choice.steps)) {
+      await weighFormats((showsAllFormats ? all : leading + chosen).compactMap(\.type))
+    }
+  }
+
+  /// What is weighed: the picture, the formats on show and what else is done.
+  private struct Weighing: Equatable {
+    let file: UUID?
+    let formats: [UTType]
+    let steps: [Operation]
+  }
+
+  /// Each format on show made of the one picture, as the menu over a file
+  /// does. A batch is not weighed: it would take as long as converting it.
+  private func weighFormats(_ formats: [UTType]) async {
+    weights = [:]
+    guard let weigh, let file = FormatWeights.file(among: shown) else { return }
+    let found = await FormatWeights.measure(formats, with: choice.steps, of: file, by: weigh)
+    if !Task.isCancelled { weights = found }
   }
 
   /// How many are shown before all of them are asked for.
@@ -302,12 +328,25 @@ struct QuickConvertSheet: View {
   private func formatChips(_ formats: [OutputFormat]) -> some View {
     FlowLayout(spacing: 6) {
       ForEach(formats) { format in
-        Button(format.label) {
+        Button {
           if let type = format.type { choice = choice.choosing(type) }
+        } label: {
+          HStack(spacing: 6) {
+            Text(format.label)
+            if let bytes = format.type.flatMap({ weights[$0] }) { weight(bytes, isChosen: isChosen(format)) }
+          }
         }
         .buttonStyle(ChipStyle(isChosen: isChosen(format)))
       }
     }
+  }
+
+  /// What it would weigh, as the menu says it: "3.8 MB, bigger" in orange.
+  private func weight(_ bytes: Int64, isChosen: Bool) -> some View {
+    let isBigger = shown.first.map { Foresight.isBigger(bytes, than: $0.fileSize) } ?? false
+    return Text(SizeWords.said(bytes.sizeText, isBigger: isBigger))
+      .font(.caption.monospacedDigit())
+      .foregroundStyle(isChosen ? Color.white.opacity(0.85) : isBigger ? Color.heavier : Color.secondary)
   }
 
   private func isChosen(_ format: OutputFormat) -> Bool {

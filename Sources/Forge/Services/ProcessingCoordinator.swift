@@ -103,7 +103,9 @@ actor ProcessingCoordinator {
           outputURL: result.outputURL,
           additionalOutputs: result.additionalOutputs.isEmpty ? nil : result.additionalOutputs,
           destinationFolder: destinationURL,
-          actions: preset.actions,
+          // What was done, folders' words and all: what the preset says
+          // alone is not what came out of `Trip_500px`.
+          actions: preset.done(to: file),
           presetName: preset.name,
           backupURL: result.backupURL,
           isSomethingElse: preset.tools(for: file).contains(where: \.makesSomethingElse) || ProcessingHistory.isSomethingElse(result.outputURL, than: file.fileType) ? true : nil,
@@ -135,7 +137,7 @@ actor ProcessingCoordinator {
           outputURL: nil,
           additionalOutputs: nil,
           destinationFolder: destinationURL,
-          actions: preset.actions,
+          actions: preset.done(to: file),
           presetName: preset.name,
           folder: preset.folderRun,
           origin: preset.origin
@@ -268,10 +270,7 @@ actor ProcessingCoordinator {
     for chain in wanted {
       // The folders first and the name over them: the nearer word wins.
       // `_800px_1600px` on the file itself is one of each, whatever a folder says.
-      var inherited = preset.inherited
-      if widths.count > 1 { inherited.width = nil }
-      let folders = NameTokens.applying(inherited, to: chain.actions, of: file.fileType)
-      var actions = NameTokens.applying(to: folders, from: file.fileName, tools: preset.readsTools, width: widths.count < 2).settlingFormat(of: file.fileType)
+      var actions = preset.withWords(chain.actions, for: file, widths: widths.count)
       if actions.tools.contains(.pictures) { actions = try PDFPictures.settled(actions, for: file) }
       if actions.tools.contains(.lighter) {
         preset.onlyIfLighter = true

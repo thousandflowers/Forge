@@ -235,8 +235,12 @@ enum PresetChip {
     switch action {
     case .convertFormat(let to):
       return FormatCatalog.name(for: to) ?? "FMT"
-    case .resize(let width, let height, _):
+    case .resize(let width, let height, let mode):
       switch (width, height) {
+      // A box it fits inside: no side longer, the shape its own. Said as a
+      // size, 1280 × 1280 read as a square it never is.
+      case let (width?, height?) where mode == .proportional:
+        return width == height ? "up to \(width) px" : "up to \(width) × \(height) px"
       case let (width?, height?): return "\(width) × \(height) px"
       case let (width?, nil): return "\(width) px wide"
       case let (nil, height?): return "\(height) px tall"

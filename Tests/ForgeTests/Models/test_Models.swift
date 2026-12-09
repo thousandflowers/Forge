@@ -735,7 +735,7 @@ final class SavingReportTests: BaseTestCase {
     try Data(repeating: 0, count: 300).write(to: output)
 
     let saving = try XCTUnwrap(BatchViewModel.saving(from: [output], sources: [source]))
-    XCTAssertTrue(saving.contains("larger"), saving)
+    XCTAssertTrue(saving.contains("bigger"), saving)
   }
 
   func test_nothingConvertedMeansNothingToReport() throws {

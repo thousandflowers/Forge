@@ -181,7 +181,8 @@ struct ForgeCommands: Commands {
         .disabled(model.presetEditor != nil)
       Button("Add Files…") { addFiles() }
         .keyboardShortcut("o")
-      Menu("Start Next Conversion") { StartChoices(batch: batch) }
+      // Named as the control under the list is, which it mirrors.
+      Menu(StartChoices.label(for: batch.startsAt)) { StartChoices(batch: batch) }
       Divider()
       // Not ⌘T, which is Show Fonts, and not "Cut", which is Edit ▸ Cut.
       Button("Trim Video…") { trim() }

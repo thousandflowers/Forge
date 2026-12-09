@@ -296,9 +296,7 @@ enum AskOptions {
     case .privacy:
       return [Choice(label: question.title, value: .flag(true))]
     case .tool:
-      return Tool.handy(for: kind)
-        .filter { tool in files.allSatisfy { tool.suits($0.fileType) } }
-        .map { Choice(label: $0.title, value: .tool($0)) }
+      return Tool.offered(Tool.handy(for: kind), for: files).map { Choice(label: $0.title, value: .tool($0)) }
     case .language:
       guard kind == .video || kind == .audio else { return [] }
       return spoken.map { tag in Choice(label: Locale.current.localizedString(forLanguageCode: tag) ?? tag, value: .language(tag)) }

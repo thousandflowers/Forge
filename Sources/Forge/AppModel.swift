@@ -147,9 +147,9 @@ final class AppModel: ObservableObject {
         }
         for preset in presets { try await persistence.savePreset(preset) }
       } else {
-        let reworded = loadedPresets.map(Self.reworded)
+        let reworded = loadedPresets.map(Self.reworded).map(Self.narrowed)
         presets = Self.ordered(reworded)
-        for (was, now) in zip(loadedPresets, reworded) where was.description != now.description {
+        for (was, now) in zip(loadedPresets, reworded) where was.description != now.description || was.inputFormats != now.inputFormats {
           try await persistence.savePreset(now)
         }
       }
@@ -1646,6 +1646,26 @@ final class AppModel: ObservableObject {
     return plain
   }
 
+  /// A preset Forge began with, kept from before its first formats were
+  /// said, takes what a new copy takes: "PNG → JPEG" was offered for a HEIC.
+  /// Only where it does what it did then and takes everything; one somebody
+  /// changed is left as they made it.
+  static func narrowed(_ preset: RulePreset) -> RulePreset {
+    guard preset.inputFormats == nil,
+          let seed = defaultPresets.first(where: { $0.name == preset.name && $0.actions == preset.actions }),
+          let formats = seed.inputFormats else { return preset }
+    var taking = preset
+    taking.inputFormats = formats
+    return taking
+  }
+
+  /// The same preset, taking only these formats: the one its name is for.
+  private static func taking(_ formats: [String], _ preset: RulePreset) -> RulePreset {
+    var only = preset
+    only.inputFormats = formats
+    return only
+  }
+
   static var defaultPresets: [RulePreset] {
     [
       RulePreset(name: "Web JPEG", description: "A smaller JPEG for websites.",
@@ -1653,8 +1673,8 @@ final class AppModel: ObservableObject {
       RulePreset(name: "Instagram square", description: "A 1080 × 1080 JPEG, cropped from the middle.",
                  targetFormat: .jpeg, resize: ResizeSpec(width: 1080, height: 1080, fitMode: .cropCenter),
                  quality: 85, category: .image),
-      RulePreset(name: "PNG → JPEG", description: "Turns PNG pictures into smaller JPEGs.",
-                 targetFormat: .jpeg, quality: 75, category: .image),
+      taking(["png"], RulePreset(name: "PNG → JPEG", description: "Turns PNG pictures into smaller JPEGs.",
+                                 targetFormat: .jpeg, quality: 75, category: .image)),
       RulePreset(name: "Video 720p (MP4)", description: "An MP4 at 1280 × 720 that plays everywhere.",
                  targetFormat: .mpeg4Movie, resize: ResizeSpec(width: 1280, height: 720, fitMode: .proportional),
                  category: .video),
@@ -1662,8 +1682,8 @@ final class AppModel: ObservableObject {
       // the old preset produced AAC in a file named `.mp3`.
       RulePreset(name: "Audio → M4A", description: "Turns sound into an M4A that plays on any Apple device.",
                  targetFormat: UTType("com.apple.m4a-audio") ?? .mpeg4Audio, category: .audio),
-      RulePreset(name: "PDF → JPEG", description: "Every page of a PDF as a JPEG picture.",
-                 targetFormat: .jpeg, category: .document),
+      taking(["pdf"], RulePreset(name: "PDF → JPEG", description: "Every page of a PDF as a JPEG picture.",
+                                 targetFormat: .jpeg, category: .document)),
     ]
   }
 }
