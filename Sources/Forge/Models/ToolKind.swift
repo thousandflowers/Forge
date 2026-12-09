@@ -37,7 +37,7 @@ extension Tool {
       case .adjust: return "Adjust"
       case .border: return "Border"
       case .mark: return "Watermark"
-      case .digest: return "Fingerprint"
+      case .digest: return "Fingerprint or Base64"
       case .without: return "Leave out"
       case .roughGPS: return "Rough position"
       case .wave: return "Draw the sound"
@@ -145,9 +145,10 @@ extension Tool {
       case .lighter: return "A smaller file that looks the same"
       case .sync: return "Later or earlier, to match the picture"
       case .adjust: return "Brightness, contrast, saturation or blur"
-      case .border: return "A frame round it, in white or black"
+      case .border: return "A frame around it, in white or black"
       case .mark: return "Words in the corner"
-      case .digest: return "SHA-256 or Base64, as text"
+      // Base64 is the whole file written as text, not a fingerprint of it.
+      case .digest: return "Its SHA-256 fingerprint, or the whole file as Base64 text"
       case .without: return "The GPS position, the serial numbers, the camera’s name, the date or the author"
       case .roughGPS: return "The GPS position to within so many kilometers"
       case .wave: return "A video of its waveform, to post where only videos go"
@@ -343,13 +344,86 @@ extension Tool {
 
   /// What people reach for, by what is in their hand.
   static func handy(for kind: ConvertKind) -> [Tool] {
-    let words: [ConvertKind: [String]] = [
-      .image: ["nobg", "crop1x1", "rotate90"],
-      .video: ["mute", "speed2x", "normalize", "rotate90", "crop1x1", "crop9x16"],
-      .audio: ["normalize", "speed1.5x", "split2"],
-      .document: ["splitpages", "rotate90", "crop1x1"],
-    ]
-    return (words[kind] ?? []).compactMap(Tool.init(word:))
+    DoThisTo.words(for: kind).compactMap(Tool.init(word:))
+  }
+
+  /// What a tool is about, for a gallery of them in groups.
+  enum Family: String, CaseIterable {
+    case shape, look, size, time, sound, pages, tells
+
+    var title: String {
+      switch self {
+      case .shape: return "Shape"
+      case .look: return "Look"
+      case .size: return "Size"
+      case .time: return "Time"
+      case .sound: return "Sound"
+      case .pages: return "Pages"
+      case .tells: return "What it tells"
+      }
+    }
+  }
+
+  var family: Family {
+    if case .divide(.pages) = self { return .pages }
+    switch kind {
+    case .crop, .turn, .round, .tile, .border: return .shape
+    case .removeBackground, .gray, .blurBackground, .enhance, .adjust, .scan, .srgb, .mark: return .look
+    case .upscale, .scale, .density, .lighter, .lines, .dpi, .rate: return .size
+    case .trim, .divide, .speed, .loop, .reverse, .slowMotion, .still, .frames, .fade, .noSilence: return .time
+    case .mute, .normalize, .sync, .voice, .mono, .pitch, .wave: return .sound
+    case .pages, .dropPages, .lock, .unlock, .numbers, .sheet, .pictures, .tables, .layers: return .pages
+    case .digest, .without, .roughGPS, .tidy: return .tells
+    }
+  }
+
+  /// Its name under a round control: the tool's own, or its kind's where
+  /// that is too long to read there.
+  var short: String { title.count > 20 ? kind.title : title }
+
+  /// What a kind of file has until somebody chooses: two rows of round
+  /// controls, the most reached for first.
+  static let usual: [ConvertKind: [String]] = [
+    .image: ["nobg", "gray", "crop1x1", "rotate90", "upscale2x", "round40", "blurbg", "enhance"],
+    .video: ["mute", "speed2x", "normalize", "rotate90", "crop1x1", "crop9x16", "trim0-30", "slowmo2x"],
+    .audio: ["normalize", "trim0-30", "speed1.5x", "split2", "voice", "mono", "fade2s", "nosilence"],
+    .document: ["splitpages", "rotate90", "crop1x1", "compress", "askpassword", "numbers", "images", "pages1-2"],
+  ]
+
+  /// How far into a sound or a film it reaches, in seconds: where a trim
+  /// ends, the moment a still is taken, a fade in and out. Nil for what has
+  /// nothing to do with time.
+  var reach: Double? {
+    switch self {
+    case .trim(let span, _): return span.to ?? span.from
+    case .still(let at): return at
+    case .divide(.every(let seconds)): return seconds
+    case .frames(let seconds): return seconds
+    case .fade(let seconds): return 2 * seconds
+    default: return nil
+    }
+  }
+
+  /// Whether it does anything to that file, as far as is known of it: no
+  /// "Keep 0:00 to 0:30" for a clip of three seconds.
+  func fits(_ file: ProcessableFile) -> Bool {
+    guard let reach, let duration = file.duration else { return true }
+    return reach < duration
+  }
+
+  /// What to offer of these, for these files: what suits them all, and one of
+  /// each kind, the first in the order given. Speed 1.5× and Speed 2× side by
+  /// side was one choice offered twice.
+  static func offered(_ tools: [Tool], for files: [ProcessableFile]) -> [Tool] {
+    var seen: Set<String> = []
+    return tools.filter { tool in files.allSatisfy { tool.suits($0.fileType) && tool.fits($0) } && seen.insert(tool.offeredOnce).inserted }
+  }
+
+  /// What counts as offering the same thing twice: two speeds are one change
+  /// in two amounts, two crop shapes are two results.
+  private var offeredOnce: String {
+    if case .crop(.shape(let across, let down)) = self { return "\(kind) \(across):\(down)" }
+    return "\(kind)"
   }
 
   /// What it makes is about the file, and not the file.

@@ -139,6 +139,9 @@ struct BatchProcessingView: View {
           onConvert: { files in
             narrow(to: files)
             convert()
+          },
+          weigh: { [coordinator = model.coordinator] file, preset, folder in
+            try await coordinator.preview(file, with: preset, into: folder)
           }
         )
       },
@@ -239,7 +242,7 @@ struct BatchProcessingView: View {
     if ids.isEmpty {
       Button("Add files…") { addFiles() }
     } else {
-      Button("Convert \(Counting.counted(ids.count, "file", "files"))…") { openOptions(for: ids) }
+      Button("Convert \(Counting.noun(for: vm.files.filter { ids.contains($0.id) }))…") { openOptions(for: ids) }
         .disabled(vm.isProcessing)
       Button("Remove from list") { remove(ids) }
       if ids.count == 1, let file = vm.files.first(where: { ids.contains($0.id) }) {
@@ -297,7 +300,7 @@ struct BatchProcessingView: View {
       Menu {
         StartChoices(batch: vm)
       } label: {
-        Label(vm.startsAt.map { "Starts at \($0.formatted(date: .omitted, time: .shortened))" } ?? "Start now", systemImage: "clock")
+        Label(StartChoices.label(for: vm.startsAt), systemImage: "clock")
       }
       .menuStyle(.borderlessButton)
       .fixedSize()
@@ -442,7 +445,7 @@ struct BatchProcessingView: View {
   /// puts them back in charge of the chain.
   /// - Parameter ids: the rows it is about; nil is all of them.
   private func openOptions(for ids: Set<UUID>? = nil) {
-    scope = ids
+    scope = ids ?? vm.pendingScope
     vm.adhoc = nil
     vm.choice = vm.choice.cleared()
     showingOptions = true
@@ -515,12 +518,16 @@ struct BatchProcessingView: View {
   }
 
   private func start() {
-    guard let preset else { return }
+    // Several kinds, each made into what its kind most often becomes.
+    let each = vm.adhoc == nil && vm.choice.isUsual
+    guard let preset = each ? ConvertKind.eachUsual : preset else { return }
     let only = scope
-    LastConversions.record(
-      LastConversion(preset: preset, mode: vm.choice.destinationMode, destination: vm.choice.destinationURL),
-      for: kinds
-    )
+    if !each {
+      LastConversions.record(
+        LastConversion(preset: preset, mode: vm.choice.destinationMode, destination: vm.choice.destinationURL),
+        for: kinds
+      )
+    }
     scope = nil
     Task {
       await vm.convert(
@@ -528,7 +535,8 @@ struct BatchProcessingView: View {
         preset: preset,
         mode: vm.choice.destinationMode,
         destination: vm.choice.destinationURL,
-        only: only
+        only: only,
+        each: each ? ConvertKind.usualPreset : nil
       )
     }
   }
@@ -536,7 +544,7 @@ struct BatchProcessingView: View {
   private var replaceTitle: String {
     let isOne = targets.count == 1
     return vm.choice.destinationMode == .overwrite
-      ? (isOne ? "Replace file" : "Replace files")
+      ? (isOne ? "Replace the original" : "Replace the originals")
       : (isOne ? "Move file" : "Move files")
   }
 
@@ -555,7 +563,7 @@ struct BatchProcessingView: View {
     lines.append("\(Counting.counted(targets.count, "file", "files")), \(totalSize.sizeText)")
 
     if let preset {
-      let chain = preset.actions.map(PresetChip.text).joined(separator: " · ")
+      let chain = PresetChip.said(preset.actions).joined(separator: " · ")
       if !chain.isEmpty { lines.append(chain) }
     }
 

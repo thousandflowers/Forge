@@ -234,7 +234,7 @@ final class BatchEngineTests: BaseTestCase {
       .contentsOfDirectory(at: destination, includingPropertiesForKeys: nil)
       .map(\.lastPathComponent)
       .sorted()
-    XCTAssertEqual(written, ["shot-1.jpeg", "shot-2.jpeg"], "the stopped one was never written")
+    XCTAssertEqual(written, ["shot-1.jpg", "shot-2.jpg"], "the stopped one was never written")
   }
 
   // MARK: - Which hardware a file is for

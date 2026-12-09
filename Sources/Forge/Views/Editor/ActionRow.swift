@@ -99,8 +99,8 @@ struct ActionRow: View {
 
     case .stripMetadata(let policy):
       // Keeping is a choice too: it overrules a general preference to remove.
-      TokenMenu("Metadata", selection: Binding(get: { policy }, set: { action.operation = .stripMetadata(policy: $0) }),
-                options: PrivacyPolicy.allCases, title: \.blockTitle)
+      TokenMenu("Author and location", selection: Binding(get: { policy }, set: { action.operation = .stripMetadata(policy: $0) }),
+                options: PrivacyPolicy.allCases, title: \.title)
 
     case .limitSize(let bytes):
       HStack(spacing: 6) {

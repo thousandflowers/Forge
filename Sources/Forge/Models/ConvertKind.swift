@@ -344,7 +344,7 @@ extension ConvertKind {
   /// without a list has few enough formats to show them all.
   private var common: [String] {
     switch self {
-    case .image: return ["JPEG", "PNG", "HEIC", "WEBP", "TIFF", "PDF", "GIF", "AVIF"]
+    case .image: return ["JPEG", "PNG", "HEIC", "WebP", "TIFF", "PDF", "GIF", "AVIF"]
     case .video: return ["MP4", "MOV", "GIF", "MP3", "M4A", "SRT", "TXT", "JPEG"]
     case .audio: return ["M4A", "MP3", "WAV", "FLAC", "TXT", "SRT"]
     case .document: return ["PDF", "DOCX", "EPUB", "RTF", "HTML", "TXT", "JPEG", "PNG", "M4A"]
@@ -370,6 +370,46 @@ extension ConvertKind {
   func leading(of offered: [OutputFormat]) -> [OutputFormat] {
     let first = common.compactMap { label in offered.first { $0.label == label } }
     return first.isEmpty ? offered : first
+  }
+
+  /// What a file most often becomes: the first of its kind's common formats
+  /// it can be made into. Nil where it is that already, so it stays as it is,
+  /// or where nothing is offered for it.
+  static func usual(for file: ProcessableFile) -> UTType? {
+    guard let kind = file.convertKind else { return nil }
+    let first = kind.leading(of: kind.outputGroups(for: [file]).flatMap(\.formats)).lazy.compactMap(\.type).first
+    return first.flatMap { file.fileType.conforms(to: $0) ? nil : $0 }
+  }
+
+  /// What each kind in `files` becomes, said in one line:
+  /// `2 images → JPEG · 1 audio file → M4A · 1 stays as it is`. Nil where none
+  /// of them would change.
+  static func usualSummary(of files: [ProcessableFile]) -> String? {
+    let made = files.compactMap { file in file.convertKind.flatMap { kind in usual(for: file).map { (kind, $0) } } }
+    guard !made.isEmpty else { return nil }
+    var said: [String] = []
+    for kind in allCases {
+      let formats = made.filter { $0.0 == kind }.map(\.1)
+      for format in formats.reduce(into: [UTType]()) { if !$0.contains($1) { $0.append($1) } } {
+        let count = formats.filter { $0 == format }.count
+        said.append("\(count) \(count == 1 ? kind.title : kind.plural) → \(FormatCatalog.name(for: format) ?? format.identifier)")
+      }
+    }
+    let staying = files.count - made.count
+    if staying > 0 { said.append("\(staying) stay\(staying == 1 ? "s" : "") as \(staying == 1 ? "it is" : "they are")") }
+    return said.joined(separator: " · ")
+  }
+
+  /// The row that offers it, and the name a batch run that way goes by.
+  static let eachUsual = RulePreset(name: "Each its usual way", description: "", category: .custom)
+
+  /// The conversion to `usual(for:)`, for a batch of several kinds run each
+  /// its own way.
+  static func usualPreset(for file: ProcessableFile) -> RulePreset? {
+    usual(for: file).map { format in
+      RulePreset(name: eachUsual.name, description: "", category: file.convertKind?.presetCategory ?? .custom,
+                 actions: [.convertFormat(to: format)])
+    }
   }
 }
 

@@ -27,7 +27,9 @@ struct EditorState: Equatable {
   var nameTemplate: String
   var showsFormats: Bool
   var showsTemplate: Bool
-  /// The extensions a custom preset takes. Empty means anything Forge opens.
+  /// The extensions the preset takes: chosen for a custom one, carried for
+  /// another from where it started (a habit's PNG). Empty means every file
+  /// of its kind, or anything Forge opens for a custom one.
   var inputFormats: Set<String>
   var nameTrigger: String
   var gate: Condition?

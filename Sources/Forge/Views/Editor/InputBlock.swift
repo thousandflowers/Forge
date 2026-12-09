@@ -54,7 +54,12 @@ struct InputBlock: View {
   private var kindRow: some View {
     HStack(spacing: 6) {
       Text("Takes")
-      TokenMenu("Kind", selection: $category, options: PresetCategory.allCases, title: \.title)
+      // A limit it carries (from a habit, say) is what the token says, PNG
+      // rather than Images; a kind chosen from the menu takes all of it.
+      TokenMenu("Kind", selection: Binding(get: { category }, set: { kind in
+        if kind != .custom, category.keeps(inputFormats) != nil { inputFormats = [] }
+        category = kind
+      }), options: PresetCategory.allCases, title: \.title, shown: shown)
 
       if category == .custom {
         Button {
@@ -69,13 +74,19 @@ struct InputBlock: View {
           .font(.callout)
           .foregroundStyle(.secondary)
           .monospacedDigit()
-      } else {
+      } else if category.keeps(inputFormats) == nil {
         Text("Every \(category.noun) file dropped on Forge, or into a folder it watches.")
           .font(.callout)
           .foregroundStyle(.secondary)
           .fixedSize(horizontal: false, vertical: true)
       }
     }
+  }
+
+  /// The kind, or the formats it is held to: "PNG", "JPEG, PNG".
+  private func shown(_ kind: PresetCategory) -> String {
+    guard kind != .custom, let only = kind.keeps(inputFormats) else { return kind.title }
+    return only.map(FormatCatalog.name(ofExtension:)).joined(separator: ", ")
   }
 
   /// What starts a saved preset, and the test its files have to pass.

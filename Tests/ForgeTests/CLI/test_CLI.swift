@@ -242,7 +242,7 @@ final class CommandParsingTests: BaseTestCase {
       with: .make(format: .jpeg, category: .image),
       destinationMode: .copyTo, destinationURL: try folder("out2")
     ) { _ in }
-    XCTAssertEqual(changed.outputURL?.lastPathComponent, "photo.jpeg", "a new format takes the format's own name")
+    XCTAssertEqual(changed.outputURL?.lastPathComponent, "photo.jpg", "a new format takes the format's own name")
   }
 
   /// `--to jpg` wrote `.jpeg`, and `--to tif` `.tiff`.
@@ -262,15 +262,15 @@ final class CommandParsingTests: BaseTestCase {
   func test_markdownIsCalledMd() throws {
     let markdown = try XCTUnwrap(UTType(filenameExtension: "md"))
     XCTAssertEqual(FormatCatalog.fileExtension(for: markdown), "md")
-    XCTAssertEqual(FormatCatalog.fileExtension(for: .jpeg), "jpeg")
+    XCTAssertEqual(FormatCatalog.fileExtension(for: .jpeg), "jpg")
     if let toml = UTType("public.toml") { XCTAssertEqual(FormatCatalog.fileExtension(for: toml), "toml") }
   }
 
-  /// "Keep all metadata" was listed as "no metadata".
+  /// Keeping everything was once listed as keeping nothing.
   func test_thePresetListSaysWhatEachLevelKeeps() {
-    XCTAssertEqual(ForgeCommand.Presets.describe(.stripMetadata(policy: .keepAll)), "keeps all metadata")
+    XCTAssertEqual(ForgeCommand.Presets.describe(.stripMetadata(policy: .keepAll)), "author and location kept")
     XCTAssertEqual(ForgeCommand.Presets.describe(.stripMetadata(policy: .stripLocation)), "no location")
-    XCTAssertEqual(ForgeCommand.Presets.describe(.stripMetadata(policy: .stripAll)), "no identifying metadata")
+    XCTAssertEqual(ForgeCommand.Presets.describe(.stripMetadata(policy: .stripAll)), "no author or location")
   }
 }
 

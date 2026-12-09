@@ -11,7 +11,7 @@ final class AppModel: ObservableObject {
     didSet { hearNames(since: oldValue) }
   }
   @Published var folders: [MonitoredFolder] = []
-  @Published var history: [ProcessingHistory] = []
+  @Published var history: [ProcessingHistory] = [] { didSet { daysCache = nil; habitsCache = nil } }
   @Published var settings: AppSettings
 
   /// The questions files ask by their names, one at a time.
@@ -96,6 +96,13 @@ final class AppModel: ObservableObject {
   /// - Parameter results: where the cards come up. Tests keep them off the
   ///   screen of whoever is running them.
   init(persistence: PersistenceManager = .shared, results: ResultCenter? = nil, help: HelpCenter? = nil, cloud: Cloud = .real) {
+    defer {
+      // The menu over a file changes its round controls in place: kept here.
+      DoThisTo.keep = { [weak self] chosen in
+        self?.settings.doThisTo = chosen
+        self?.saveSettings()
+      }
+    }
     self.cloud = cloud
     self.results = results ?? ResultCenter()
     self.help = help ?? HelpCenter()
@@ -114,6 +121,10 @@ final class AppModel: ObservableObject {
     self.help.presets = { [weak self] in self?.presets ?? [] }
     self.help.choose = { [weak self] entry, file in self?.choose(entry, for: [file].compactMap { $0 }) ?? .copied }
     self.results.open = { [weak self] entry in self?.showHistory(at: entry) }
+    self.results.isBeingUndone = { [weak self] in self?.undoing.contains($0) == true }
+    self.results.style = loaded.resultStyle
+    self.results.nearFileFallback = loaded.nearFileFallback
+    self.results.whenNotchIsFree = { [weak self] then in self?.signs.whenNotchIsFree(then) ?? then() }
     self.results.$next.assign(to: &$nextUndo)
   }
 
@@ -143,9 +154,9 @@ final class AppModel: ObservableObject {
         }
         for preset in presets { try await persistence.savePreset(preset) }
       } else {
-        let reworded = loadedPresets.map(Self.reworded)
+        let reworded = loadedPresets.map(Self.reworded).map(Self.narrowed)
         presets = Self.ordered(reworded)
-        for (was, now) in zip(loadedPresets, reworded) where was.description != now.description {
+        for (was, now) in zip(loadedPresets, reworded) where was.description != now.description || was.inputFormats != now.inputFormats {
           try await persistence.savePreset(now)
         }
       }
@@ -236,7 +247,7 @@ final class AppModel: ObservableObject {
     persistFolders()
     lastError = orphaned.count == 1
       ? "“\(orphaned[0].displayName)” was watching with “\(preset.name)”, so it has been switched off."
-      : "\(orphaned.count) watched folders were using “\(preset.name)”, so they have been switched off."
+      : "\(orphaned.count) of your Folders were using “\(preset.name)”, so they have been switched off."
   }
 
   func duplicatePreset(_ preset: RulePreset) {
@@ -283,20 +294,6 @@ final class AppModel: ObservableObject {
     url: URL, presetID: UUID, mode: DestinationMode, destination: URL?,
     subfolders: MonitoredFolder.Subfolders, converts: MonitoredFolder.Converts = .everything
   ) {
-    // Two watchers on one folder convert everything twice, and the second copy
-    // arrives named "photo 2.jpeg" with nothing to say where it came from.
-    let path = url.standardizedFileURL.path
-    if folders.contains(where: { $0.url.standardizedFileURL.path == path }) {
-      lastError = "“\(url.lastPathComponent)” is already being watched."
-      return
-    }
-    let says = saysSomething
-    if let covering = folders.first(where: { $0.hears(in: url, says: says) }) {
-      lastError = "“\(url.lastPathComponent)” is already inside “\(covering.displayName)”, "
-        + "which watches its subfolders - everything in it would be converted twice."
-      return
-    }
-
     var folder = MonitoredFolder(
       url: url,
       ruleId: presetID,
@@ -306,11 +303,36 @@ final class AppModel: ObservableObject {
       subfolders: subfolders
     )
     folder.converts = converts
-    // And the other way round: one that is watched already, inside this one.
-    guard !takesInAnother(folder) else { return }
+    if let why = whyNotWatch(folder) {
+      lastError = why
+      return
+    }
     folders.append(folder)
     persistFolders()
     startWatcher(folder)
+  }
+
+  /// Why a folder cannot be added to those watched, before anything is made
+  /// for it. Nil where nothing is in the way.
+  func whyNotWatch(_ folder: MonitoredFolder) -> String? { inTheWay(of: folder)?.why }
+
+  /// The watched folder in the way of watching this one, and why, in short
+  /// sentences: nil where nothing is.
+  func inTheWay(of folder: MonitoredFolder) -> (folder: MonitoredFolder, why: String)? {
+    let url = folder.url
+    // Two watchers on one folder convert everything twice, and the second copy
+    // arrives named "photo 2.jpeg" with nothing to say where it came from.
+    let path = url.standardizedFileURL.path
+    if let same = folders.first(where: { $0.url.standardizedFileURL.path == path }) {
+      return (same, "“\(url.lastPathComponent)” is already watched.")
+    }
+    let says = saysSomething
+    if let covering = folders.first(where: { $0.hears(in: url, says: says) }) {
+      return (covering, "“\(url.lastPathComponent)” is inside “\(covering.displayName)”, which watches its subfolders. "
+        + "Everything in it would be converted twice.")
+    }
+    // And the other way round: one that is watched already, inside this one.
+    return clashing(with: folder).map { ($0, clash(between: folder, and: $0)) }
   }
 
   func toggleFolder(_ folder: MonitoredFolder, active: Bool) {
@@ -326,11 +348,36 @@ final class AppModel: ObservableObject {
     for place in [FileManager.SearchPathDirectory.desktopDirectory, .downloadsDirectory] {
       guard let url = FileManager.default.urls(for: place, in: .userDomainMask).first,
             !folders.contains(where: { $0.url.standardizedFileURL.path == url.standardizedFileURL.path }) else { continue }
-      addFolder(
-        url: url, presetID: Self.noPreset, mode: Automatic.mode(for: settings),
-        destination: settings.createBackupBeforeOverwrite ? nil : url, subfolders: .none, converts: .renamedOrPlaced
-      )
+      watchForNames(url)
     }
+  }
+
+  /// One folder watched for what names say, as Desktop and Downloads are: its
+  /// settings are changed from there in the pane.
+  /// - Returns: the folder, the one already watched there, or nil where it
+  ///   could not be.
+  @discardableResult
+  func watchForNames(_ url: URL) -> MonitoredFolder? {
+    let path = url.standardizedFileURL.path
+    let same = { (folder: MonitoredFolder) in folder.url.standardizedFileURL.path == path }
+    if let watched = folders.first(where: same) { return watched }
+    addFolder(
+      url: url, presetID: Self.noPreset, mode: Automatic.mode(for: settings),
+      destination: settings.createBackupBeforeOverwrite ? nil : url, subfolders: MonitoredFolder.When.nameAsks.off, converts: .renamedOrPlaced
+    )
+    return folders.first(where: same)
+  }
+
+  /// A folder answering otherwise, from the pane. A watcher is told what to
+  /// make and where when it begins: it begins again for those.
+  func replaceFolder(_ folder: MonitoredFolder, with changed: MonitoredFolder) {
+    let before = folders.first { $0.id == folder.id }
+    change(folder) { $0 = changed }
+    guard let before, let now = folders.first(where: { $0.id == folder.id }), now.isActive,
+          now.ruleId != before.ruleId || now.destinationMode != before.destinationMode || now.destinationURL != before.destinationURL
+    else { return }
+    stopWatcher(now)
+    startWatcher(now)
   }
 
   var watchesForNames: Bool {
@@ -349,14 +396,28 @@ final class AppModel: ObservableObject {
     return { Arrival.says(folderNamed: $0, presets: presets) }
   }
 
-  /// Another watched folder in what this one would take in: two watchers on
-  /// the same files, and everything converted twice. Said, where it is so.
-  private func takesInAnother(_ folder: MonitoredFolder) -> Bool {
+
+  /// Why a folder may not be changed so, where it may not: watching other
+  /// subfolders, it would take in another watched folder. The pane says it
+  /// beside the question, before it is tried.
+  func whyNot(_ folder: MonitoredFolder, becoming changed: MonitoredFolder) -> String? {
+    changed.subfolders == folder.subfolders ? nil : clash(of: changed)
+  }
+
+  /// Why a folder cannot be watched as it is: another watched folder is
+  /// inside it, and would be converted twice. Nil where nothing is in the way.
+  func clash(of folder: MonitoredFolder) -> String? {
+    clashing(with: folder).map { clash(between: folder, and: $0) }
+  }
+
+  private func clashing(with folder: MonitoredFolder) -> MonitoredFolder? {
     let says = saysSomething
-    guard let inside = folders.first(where: { $0.id != folder.id && folder.hears(in: $0.url, says: says) }) else { return false }
-    lastError = "“\(inside.displayName)” is watched too, and is inside “\(folder.displayName)”: "
-      + "with those subfolders watched, everything in it would be converted twice."
-    return true
+    return folders.first { $0.id != folder.id && folder.hears(in: $0.url, says: says) }
+  }
+
+  private func clash(between folder: MonitoredFolder, and inside: MonitoredFolder) -> String {
+    "“\(inside.displayName)” is watched too, inside “\(folder.displayName)”. "
+      + "With those subfolders watched, everything in it would be converted twice."
   }
 
   /// A watcher is told which names say something when it begins. A preset's
@@ -370,27 +431,20 @@ final class AppModel: ObservableObject {
     }
   }
 
-  /// Which subfolders are watched with it, changed while it is watched: for
-  /// any folder, the Desktop and Downloads among them.
-  func setSubfolders(_ folder: MonitoredFolder, _ mode: MonitoredFolder.Subfolders) {
-    change(folder) { $0.subfolders = mode }
-  }
-
-  /// When its files are converted. Asked of the folder as each file arrives,
-  /// so the next one goes by it: nothing has to begin again.
-  func setConverts(_ folder: MonitoredFolder, _ converts: MonitoredFolder.Converts) {
-    change(folder) { $0.converts = converts }
-  }
-
-  /// Either of the two, which can each bring the other with it: only what is
-  /// put into a named subfolder has the named ones watched.
+  /// Written as changed, unless it would take in another folder. Which
+  /// subfolders and when can each bring the other with them: only what is
+  /// put into a named subfolder has the named ones watched. A watcher told
+  /// other subfolders begins again; when is asked as each file arrives.
   private func change(_ folder: MonitoredFolder, _ edit: (inout MonitoredFolder) -> Void) {
     guard let index = folders.firstIndex(where: { $0.id == folder.id }) else { return }
     var changed = folders[index]
     edit(&changed)
     guard changed != folders[index] else { return }
     let watchesOthers = changed.subfolders != folders[index].subfolders
-    guard !watchesOthers || !takesInAnother(changed) else { return }
+    if let why = whyNot(folders[index], becoming: changed) {
+      lastError = why
+      return
+    }
     folders[index] = changed
     persistFolders()
     // The watcher was told which subfolders when it began: begun again.
@@ -450,7 +504,7 @@ final class AppModel: ObservableObject {
 
   private func persistFolders() {
     let snapshot = folders.filter { $0.id != Self.lessonID }
-    persist({ try await $0.saveMonitoredFolders(snapshot) }, doing: "saving your monitored folders")
+    persist({ try await $0.saveMonitoredFolders(snapshot) }, doing: "saving Folders")
   }
 
   /// Run a conversion started from the menu bar, where there is no progress to
@@ -475,7 +529,7 @@ final class AppModel: ObservableObject {
       let limit = await self.coordinator.maxConcurrentNative
       let report = await Batch.run(
         files,
-        preset: preset,
+        preset: preset.from(.convert),
         mode: .copyTo,
         destination: folder,
         limit: limit,
@@ -545,13 +599,25 @@ final class AppModel: ObservableObject {
     droppedFolders.append(DroppedFolder(root: run.root, preset: run.presetId.flatMap { id in presets.first { $0.id == id } }))
   }
 
-  func rerun(_ entry: ProcessingHistory) {
-    guard let preset = entry.rerunPreset else {
+  func rerun(_ entry: ProcessingHistory) { rerun([entry]) }
+
+  /// A row of History run again as it was run: a dropped folder as the
+  /// folder, its subfolders kept and new files in; files as the same files.
+  /// History's pill and its menu both ask this.
+  func runAgain(_ entries: [ProcessingHistory]) {
+    guard let newest = entries.first else { return }
+    if newest.folder != nil { rerunFolder(newest) } else { rerun(entries) }
+  }
+
+  /// Files converted together, together again: the newest one's chain, on
+  /// all of their originals.
+  func rerun(_ entries: [ProcessingHistory]) {
+    guard let entry = entries.first, let preset = entry.rerunPreset else {
       lastError = "That run was recorded before Forge kept the steps, so it cannot be repeated."
       return
     }
 
-    let sources = Self.split([entry.fileURL])
+    let sources = Self.split(entries.map(\.fileURL))
     if let missing = Self.describeMissing(sources.missing) { lastError = missing }
     guard !sources.here.isEmpty else { return }
 
@@ -609,7 +675,7 @@ final class AppModel: ObservableObject {
 
   /// Where what an undo takes away goes. The Trash, but for tests: theirs is
   /// somebody's.
-  var discard: (URL) throws -> Void = Undo.trash
+  var discard: Undo.Discard = Undo.trash
   /// The row that ⌘Z would put back next, for History and the menu bar to say.
   @Published private(set) var nextUndo: UUID?
 
@@ -638,7 +704,7 @@ final class AppModel: ObservableObject {
     guard let output = entry.outputURL else { return nil }
     return ResultCard(
       title: output.lastPathComponent, file: output, before: before, after: Self.size(of: output),
-      isSomethingElse: entry.isSomethingElse == true, entry: entry.id,
+      isSomethingElse: entry.isSomethingElse == true, entry: entry.id, source: entry.fileURL,
       // Asked first: what is no longer there to put back is passed over by
       // the key, and not complained about.
       isPossible: { Undo.isPossible(for: entry) },
@@ -655,33 +721,120 @@ final class AppModel: ObservableObject {
 
   /// Put a past conversion back the way it was before it.
   @discardableResult
-  func undo(_ entry: ProcessingHistory, discard: (URL) throws -> Void = Undo.trash) -> Bool {
+  func undo(_ entry: ProcessingHistory, discard: Undo.Discard = Undo.trash) -> Bool {
     undo(entry, discard: discard) { [weak self] error in self?.report(error, doing: "undoing “\(entry.fileURL.lastPathComponent)”") }
   }
 
   /// - Parameter failed: told what went wrong, where something did.
-  private func undo(_ entry: ProcessingHistory, discard: (URL) throws -> Void, failed: (Error) -> Void) -> Bool {
+  private func undo(_ entry: ProcessingHistory, discard: Undo.Discard, failed: (Error) -> Void) -> Bool {
+    // Its row's Undo is putting it back: a second one would trash what that
+    // one just put back.
+    guard !undoing.contains(entry.id) else { return false }
     // Before it lands: to a watched folder an original put back is a file
     // arriving, whose name still asks for what was just undone. Only while it
     // lands: kept for good, the same name typed again was never heard (#87).
     rememberWhileItLands(entry.fileURL)
+    let outcome: Undo.Outcome
     do {
-      if let restored = try Undo.run(entry, discard: discard) { rememberWhileItLands(restored) }
+      outcome = try Undo.run(entry, discard: discard)
+      outcome.restored.map(rememberWhileItLands)
     } catch {
       failed(error)
       return false
     }
     results.wasUndone(entry: entry.id)
     Task { [weak self] in
-      do { try await self?.persistence.markUndone(entry.id) } catch { self?.report(error, doing: "updating history") }
+      do { try await self?.persistence.markUndone(entry.id, record: outcome.record) } catch { self?.report(error, doing: "updating history") }
       await self?.refreshHistory()
     }
     return true
   }
 
+  /// The rows of a row's Undo still being put back, for it to say so.
+  @Published private(set) var undoing: Set<UUID> = []
+
+  /// Undo on a row of History: every file of it put back away from the main
+  /// thread, each remembered just before it lands; History written once when
+  /// all are back. What cannot be put back is said, and the rest go.
+  @discardableResult
+  func undo(_ entries: [ProcessingHistory]) -> Task<Void, Never> {
+    let entries = entries.filter { !undoing.contains($0.id) }
+    undoing.formUnion(entries.map(\.id))
+    let discard = self.discard
+    return Task { [weak self] in
+      var undone: [UUID] = [], records: [UUID: Undone] = [:]
+      for entry in entries {
+        self?.rememberWhileItLands(entry.fileURL)
+        let outcome = await Task.detached(priority: .userInitiated) { Result { try Undo.run(entry, discard: discard) } }.value
+        guard let self else { return }
+        switch outcome {
+        case .success(let done):
+          done.restored.map(self.rememberWhileItLands)
+          self.results.wasUndone(entry: entry.id)
+          undone.append(entry.id)
+          records[entry.id] = done.record
+        case .failure(let error):
+          self.report(error, doing: "undoing “\(entry.fileURL.lastPathComponent)”")
+        }
+      }
+      guard let self else { return }
+      do { try await self.persistence.markUndone(undone, records: records) } catch { self.report(error, doing: "updating history") }
+      await self.refreshHistory()
+      self.undoing.subtract(entries.map(\.id))
+    }
+  }
+
+  /// Redo on an undone row: what its Undo took away, back where it was, away
+  /// from the main thread. Not while the row is still being put back, and
+  /// only for rows whose Undo said where everything went.
+  /// - Returns: the rows done again.
+  @discardableResult
+  func redo(_ entries: [ProcessingHistory]) -> Task<[UUID], Never> {
+    let entries = entries.filter { !undoing.contains($0.id) && $0.undoneTo != nil }
+    undoing.formUnion(entries.map(\.id))
+    let discard = self.discard
+    return Task { [weak self] in
+      var redone: [UUID] = []
+      for entry in entries {
+        // Back in a watched folder, what Forge made is not a file arriving.
+        entry.undoneTo?.trashed.forEach { self?.rememberWhileItLands($0.from) }
+        let outcome = await Task.detached(priority: .userInitiated) { Result { try Redo.run(entry, discard: discard) } }.value
+        guard let self else { return redone }
+        switch outcome {
+        case .success: redone.append(entry.id)
+        case .failure(let error): self.report(error, doing: "redoing “\(entry.fileURL.lastPathComponent)”")
+        }
+      }
+      guard let self else { return redone }
+      if !redone.isEmpty {
+        do { try await self.persistence.markRedone(redone) } catch { self.report(error, doing: "updating history") }
+      }
+      await self.refreshHistory()
+      self.undoing.subtract(entries.map(\.id))
+      return redone
+    }
+  }
+
+  /// History by day and by row: worked out once for each history, and again
+  /// when the day changes, for its titles.
+  var historyDays: [HistoryDay] {
+    let today = Calendar.current.startOfDay(for: Date())
+    if let cache = daysCache, cache.today == today { return cache.days }
+    let days = HistoryDay.days(of: history)
+    daysCache = (today, days)
+    return days
+  }
+  private var daysCache: (today: Date, days: [HistoryDay])?
+  /// What `habits()` last worked out, and from what.
+  var habitsCache: (key: HabitsKey, habits: [Habit])?
+
   func refreshHistory() async {
     do {
-      history = try await persistence.loadHistory().sorted { $0.timestamp > $1.timestamp }
+      let loaded = try await persistence.loadHistory()
+      let sorted = await Task.detached(priority: .userInitiated) { loaded.sorted { $0.timestamp > $1.timestamp } }.value
+      // Set only when something is new: every day and row is worked out
+      // and drawn again after it.
+      if sorted != history { history = sorted }
     } catch {
       report(error, doing: "loading history")
     }
@@ -704,6 +857,8 @@ final class AppModel: ObservableObject {
     let snapshot = settings
     Task { await coordinator.update(settings: snapshot) }
     DockIcon.show(hidden: settings.hidesDockIcon)
+    results.style = settings.resultStyle
+    results.nearFileFallback = settings.nearFileFallback
     startAutomatic()
     startDragMenu()
   }
@@ -719,12 +874,13 @@ final class AppModel: ObservableObject {
     dragMenu.notch = settings.notchZone ? notchZone : nil
     dragMenu.answersKeys = isDragMenuOn
     dragMenu.keys = settings.dragMenuKeys
+    dragMenu.trigger = settings.dragMenuTrigger
     dragMenu.ignored = Set(settings.dragMenuIgnored)
     dragMenu.convert = { [weak self] file, preset in try await self?.convertInHand(file, with: preset) ?? [] }
     dragMenu.cut = { [weak self] file in self?.cut(file) }
     dragMenu.join = { [weak self] files, kind in
       guard let self else { throw CancellationError() }
-      let made = try await self.coordinator.join(files, as: kind)
+      let made = try await self.coordinator.join(files, as: kind, origin: .menu)
       self.remember(made)
       Task { await self.refreshHistory() }
       return made
@@ -762,12 +918,13 @@ final class AppModel: ObservableObject {
 
   private static let mostWindows = 8
 
-  /// Beside the original, which stays.
+  /// Beside the original, which stays. From a menu over the file: the one
+  /// that comes up in somebody's hand, or the Finder's, which opens a cut.
   private func convertInHand(_ file: ProcessableFile, with preset: RulePreset) async throws -> [URL] {
     defer { Task { await refreshHistory() } }
     let progress = AskSession.progress
     let entry = try await coordinator.processFile(
-      file, with: preset, destinationMode: .copyTo, destinationURL: file.url.deletingLastPathComponent()
+      file, with: preset.from(.menu), destinationMode: .copyTo, destinationURL: file.url.deletingLastPathComponent()
     ) { progress?($0) }
     entry.outputs.forEach(remember)
     return entry.outputs
@@ -780,8 +937,6 @@ final class AppModel: ObservableObject {
   /// there it is somebody's typing.
   private func followUndoKey(front: String? = NSWorkspace.shared.frontmostApplication?.bundleIdentifier) {
     undoKey.follow(cardUp: results.hasCardToUndo, front: front)
-    // The card says ⌘Z only while ⌘Z is Forge's.
-    if results.isKeyHeld != undoKey.isHeld { results.isKeyHeld = undoKey.isHeld }
   }
 
   private func startUndoKey() {
@@ -868,7 +1023,9 @@ final class AppModel: ObservableObject {
     }
     let before = Self.size(of: url)
     do {
-      let entry = try await turns.take(of: settings.maxConcurrentNative) { [weak self] in try await self?.becomes(url, job) }
+      let entry = try await turns.take(of: settings.maxConcurrentNative) { [weak self] in
+        try await self?.becomes(url, job, origin: .automatic(.renames))
+      }
       await refreshHistory()
       guard let entry, let card = card(for: entry, before: before) else { return }
       results.show(card)
@@ -905,7 +1062,7 @@ final class AppModel: ObservableObject {
   }
 
   /// Where it is, as whoever renamed it there expects.
-  private func becomes(_ url: URL, _ job: Retype, puttingBack: (URL) -> Void = { _ in }) async throws -> ProcessingHistory? {
+  private func becomes(_ url: URL, _ job: Retype, origin: HistoryOrigin, puttingBack: (URL) -> Void = { _ in }) async throws -> ProcessingHistory? {
     // Its turn may have been a while coming, and it may be called something else.
     guard FileManager.default.fileExists(atPath: url.path) else { return nil }
     let file = try job.putBack(url)
@@ -914,7 +1071,7 @@ final class AppModel: ObservableObject {
     let snapshot = settings
     await coordinator.update(settings: snapshot)
     let entry = try await coordinator.processFile(
-      try ProcessableFile(url: file), with: job.preset,
+      try ProcessableFile(url: file), with: job.preset.from(origin),
       destinationMode: Automatic.mode(for: snapshot), destinationURL: file.deletingLastPathComponent()
     ) { _ in }
     entry.outputs.forEach(remember)
@@ -969,7 +1126,7 @@ final class AppModel: ObservableObject {
     defer { inHand.remove(path) }
     guard !wroteThis(url), !isSpokenFor(url), let file = try? ProcessableFile(url: url),
           let preset = await Automatic.preset(for: file, in: place, settings: settings) else { return }
-    await convertWhereItIs(file, with: preset)
+    await convertWhereItIs(file, with: preset.from(.automatic(place.errand)))
   }
 
   /// Where it is, with a card that puts it back.
@@ -1124,6 +1281,8 @@ final class AppModel: ObservableObject {
     guard let file = try? ProcessableFile(url: url),
           let preset = Vocabulary.preset(doing: entry, to: file.fileType, presets: presets) else { return }
     remember(url)
+    // ponytail: no origin. A word clicked in the list is none of the four
+    // History has a square for; add one when it is wanted there.
     await convertWhereItIs(file, with: preset)
   }
 
@@ -1299,13 +1458,15 @@ final class AppModel: ObservableObject {
     guard !wroteThis(url), let folder = folders.first(where: { $0.id == folder.id }), folder.isActive,
           Arrival.takesWhole(url, presets: presets, onlyWhenRenamed: folder.onlyWhenRenamed, renamed: renamed, namesAsk: folder.namesAsk) else { return }
     let preset = presets.first { $0.id == folder.ruleId }
-    // Into the folder's destination, or beside it where the folder has none.
-    let into = preset == nil || folder.destinationMode == .overwrite ? nil : folder.destinationURL
+    // Into the folder's destination, or beside it where the folder has none
+    // or it is the folder itself: next to the folder dropped, wherever it was.
+    let isBeside = folder.destinationMode == .copyTo && folder.shownDestination == nil
+    let into = preset == nil || folder.destinationMode == .overwrite || isBeside ? nil : folder.destinationURL
     do {
       let plan = try FolderPlan.make(url, preset: preset, presets: presets, into: into, wordsFrom: folder.url)
       guard plan.toConvert > 0 else { return }
       producedFolders.insert(plan.output.standardizedFileURL.path)
-      _ = await convert(plan, presetId: preset?.id, shouldContinue: { true }, onFinished: {})
+      _ = await convert(plan, presetId: preset?.id, origin: .folder(folder.url), shouldContinue: { true }, onFinished: {})
       memories[folder.id]?.know(plan.output)
     } catch {
       await failedOutOfSight(url, error)
@@ -1328,7 +1489,7 @@ final class AppModel: ObservableObject {
   private func retypeNow(_ url: URL, _ job: Retype, in folder: MonitoredFolder) async throws {
     guard let folder = folders.first(where: { $0.id == folder.id }), folder.isActive else { return }
     let memory = memories[folder.id]
-    try await becomes(url, job) { memory?.know($0) }?.outputs.forEach { memory?.know($0) }
+    try await becomes(url, job, origin: .folder(folder.url)) { memory?.know($0) }?.outputs.forEach { memory?.know($0) }
   }
 
   private func convertArrival(_ file: ProcessableFile, with preset: RulePreset, in folder: MonitoredFolder) async throws -> [URL] {
@@ -1338,11 +1499,13 @@ final class AppModel: ObservableObject {
     await coordinator.update(settings: snapshot)
     // A folder watched for names was never asked how: it does what is safe now.
     let isForNames = folder.ruleId == Self.noPreset
+    // Next to it is next to the file, in whichever subfolder it came to.
+    let isBeside = isForNames || (folder.destinationMode == .copyTo && folder.shownDestination == nil)
     let entry = try await coordinator.processFile(
       file,
-      with: preset,
+      with: preset.from(.folder(folder.url)),
       destinationMode: isForNames ? Automatic.mode(for: snapshot) : folder.destinationMode,
-      destinationURL: isForNames ? file.url.deletingLastPathComponent() : folder.destinationURL
+      destinationURL: isBeside ? file.url.deletingLastPathComponent() : folder.destinationURL
     ) { [progress = AskSession.progress] in progress?($0) }
     // Every file it wrote, not only the first: the second one lands in the
     // same watched folder and would be converted again.
@@ -1442,10 +1605,12 @@ final class AppModel: ObservableObject {
 
   /// A folder converted whole, its outputs kept out of the watched folders'
   /// way and its files in History.
-  func convert(_ plan: FolderPlan, presetId: UUID?, shouldContinue: @escaping @Sendable () -> Bool,
+  func convert(_ plan: FolderPlan, presetId: UUID?, origin: HistoryOrigin, shouldContinue: @escaping @Sendable () -> Bool,
                onFinished: @escaping @Sendable () -> Void) async -> FolderPlan.Outcome {
     let made = OSAllocatedUnfairLock(initialState: [URL]())
-    let outcome = await plan.run(coordinator: coordinator, limit: settings.maxConcurrentNative, presetId: presetId, shouldContinue: shouldContinue) { event in
+    let outcome = await plan.run(
+      coordinator: coordinator, limit: settings.maxConcurrentNative, presetId: presetId, origin: origin, shouldContinue: shouldContinue
+    ) { event in
       guard case .finished(_, _, _, let outputs, _) = event else { return }
       made.withLock { $0 += outputs }
       onFinished()
@@ -1488,6 +1653,26 @@ final class AppModel: ObservableObject {
     return plain
   }
 
+  /// A preset Forge began with, kept from before its first formats were
+  /// said, takes what a new copy takes: "PNG → JPEG" was offered for a HEIC.
+  /// Only where it does what it did then and takes everything; one somebody
+  /// changed is left as they made it.
+  static func narrowed(_ preset: RulePreset) -> RulePreset {
+    guard preset.inputFormats == nil,
+          let seed = defaultPresets.first(where: { $0.name == preset.name && $0.actions == preset.actions }),
+          let formats = seed.inputFormats else { return preset }
+    var taking = preset
+    taking.inputFormats = formats
+    return taking
+  }
+
+  /// The same preset, taking only these formats: the one its name is for.
+  private static func taking(_ formats: [String], _ preset: RulePreset) -> RulePreset {
+    var only = preset
+    only.inputFormats = formats
+    return only
+  }
+
   static var defaultPresets: [RulePreset] {
     [
       RulePreset(name: "Web JPEG", description: "A smaller JPEG for websites.",
@@ -1495,8 +1680,8 @@ final class AppModel: ObservableObject {
       RulePreset(name: "Instagram square", description: "A 1080 × 1080 JPEG, cropped from the middle.",
                  targetFormat: .jpeg, resize: ResizeSpec(width: 1080, height: 1080, fitMode: .cropCenter),
                  quality: 85, category: .image),
-      RulePreset(name: "PNG → JPEG", description: "Turns PNG pictures into smaller JPEGs.",
-                 targetFormat: .jpeg, quality: 75, category: .image),
+      taking(["png"], RulePreset(name: "PNG → JPEG", description: "Turns PNG pictures into smaller JPEGs.",
+                                 targetFormat: .jpeg, quality: 75, category: .image)),
       RulePreset(name: "Video 720p (MP4)", description: "An MP4 at 1280 × 720 that plays everywhere.",
                  targetFormat: .mpeg4Movie, resize: ResizeSpec(width: 1280, height: 720, fitMode: .proportional),
                  category: .video),
@@ -1504,8 +1689,8 @@ final class AppModel: ObservableObject {
       // the old preset produced AAC in a file named `.mp3`.
       RulePreset(name: "Audio → M4A", description: "Turns sound into an M4A that plays on any Apple device.",
                  targetFormat: UTType("com.apple.m4a-audio") ?? .mpeg4Audio, category: .audio),
-      RulePreset(name: "PDF → JPEG", description: "Every page of a PDF as a JPEG picture.",
-                 targetFormat: .jpeg, category: .document),
+      taking(["pdf"], RulePreset(name: "PDF → JPEG", description: "Every page of a PDF as a JPEG picture.",
+                                 targetFormat: .jpeg, category: .document)),
     ]
   }
 }

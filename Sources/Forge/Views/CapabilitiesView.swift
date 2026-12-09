@@ -220,7 +220,9 @@ private struct CapabilityCard: View {
 
   private func row(_ footing: Footing) -> some View {
     HStack(spacing: 8) {
-      StatusTag(text: footing.status, color: footing.color)
+      // Two lines, so what a tool's card says can be read: one cut "180
+      // voices in 49 languages install…". The whole of it is in the help.
+      StatusTag(text: footing.status, color: footing.color, lines: 2)
         .help(footing.help ?? footing.status)
       Spacer(minLength: 4)
       if let action = footing.action {
@@ -282,7 +284,7 @@ private struct CapabilityCard: View {
       ? "\(tool.name) is here, and Forge uses it for \(tool.adds)."
       : "\(tool.name) is here. Forge does not call it yet."
     let removal = Toolbox.shared.has(tool.name)
-      ? Footing.Action(title: "Remove…", help: "Delete the copy Forge downloaded", name: "Remove \(tool.name)", run: { remove(tool) })
+      ? Footing.Action(title: "Remove…", help: "Remove the copy Forge downloaded", name: "Remove \(tool.name)", run: { remove(tool) })
       : nil
     return Footing(status: wired ? "Ready" : "Not used yet", color: wired ? .lighter : .secondary, help: sentence, action: removal)
   }

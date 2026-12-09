@@ -11,7 +11,7 @@ struct OutputFormat: Identifiable, Hashable {
     guard let type else { return "Keep original" }
     // Not `preferredFilenameExtension`: `public.toml` prefers `cfg`, and a
     // menu offering CFG is a menu nobody finds TOML in.
-    return FormatCatalog.fileExtension(for: type)?.uppercased() ?? type.identifier
+    return FormatCatalog.name(for: type) ?? type.identifier
   }
 
   static let keep = OutputFormat(type: nil)

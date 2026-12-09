@@ -84,6 +84,16 @@ final class WorkSigns: ObservableObject {
     }
   }
 
+  private var waiting: AnyCancellable?
+
+  /// Runs `then` once the notch has stopped saying that something is being
+  /// converted, or at once where it does not say so.
+  func whenNotchIsFree(_ then: @escaping @MainActor () -> Void) {
+    guard case .working = state, place.showsNotch(hasNotch: hasNotch()) else { return then() }
+    waiting = $state.first { if case .working = $0 { return false } else { return true } }
+      .sink { _ in MainActor.assumeIsolated { then() } }
+  }
+
   /// What is going on goes on unseen, and would never be heard to end.
   private func forget() {
     settling?.cancel()
@@ -130,7 +140,7 @@ final class WorkSigns: ObservableObject {
   /// The whole of it, with nothing converted: to see what was chosen.
   func rehearse() {
     let id = UUID()
-    hear(.began(id, URL(fileURLWithPath: "/photo_gray.jpg")))
+    hear(.began(id, URL(fileURLWithPath: "/photo\(WordMark.typed("_gray")).jpg")))
     Task { [weak self] in
       for step in 1...20 {
         try? await Task.sleep(nanoseconds: 90_000_000)

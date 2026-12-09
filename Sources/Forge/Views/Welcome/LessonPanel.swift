@@ -190,9 +190,9 @@ struct LessonView: View {
     switch lesson.step {
     case .hello: return "Three files to play with."
     case .kind: return "Now make it .pdf. If the Finder asks, choose Use .pdf."
-    case .word: return "Add _reverse to the recording, and listen."
+    case .word: return "Add \(WordMark.typed("_reverse")) to the recording, and listen."
     case .drag: return "Hold \(keys) while you drag the picture, and let go on a format."
-    case .scan: return "Select the photo, press Return, and add _scan."
+    case .scan: return "Select the photo, press Return, and add \(WordMark.typed("_scan"))."
     case .keep: return "It works the same in any folder you watch."
     case .end: return lesson.made == nil ? "A few more names to try." : "The PDF is yours: drag it anywhere."
     }
@@ -282,11 +282,13 @@ struct LessonView: View {
   }
 }
 
-/// The name being given, letter by letter, as it is to be typed.
+/// The name being given, letter by letter, as it is to be typed: while the
+/// pointer is over it. At rest it shows the whole name, still.
 private struct TypedName: View {
   let from: URL
   let to: URL
   let isStill: Bool
+  @State private var isHovered = false
 
   var body: some View {
     let old = from.lastPathComponent, new = to.lastPathComponent
@@ -294,9 +296,10 @@ private struct TypedName: View {
     let tail = String(old.reversed()).commonPrefix(with: String(new.dropFirst(start).reversed())).count
     let typed = Array(new.dropFirst(start).dropLast(tail))
     let head = String(new.prefix(start)), end = String(new.suffix(tail))
-    TimelineView(.periodic(from: .now, by: 0.12)) { time in
+    let moves = isHovered && !isStill
+    TimelineView(.animation(minimumInterval: 0.12, paused: !moves)) { time in
       let beat = Int(time.date.timeIntervalSinceReferenceDate / 0.12) % (typed.count + 22)
-      let shown = isStill ? typed.count : min(max(0, beat - 4), typed.count)
+      let shown = moves ? min(max(0, beat - 4), typed.count) : typed.count
       HStack(spacing: 8) {
         Image(nsImage: NSWorkspace.shared.icon(forFile: from.path)).resizable().frame(width: 22, height: 22)
         // As wide as it will be: in the middle, it moved with every letter.
@@ -312,6 +315,7 @@ private struct TypedName: View {
     .frame(height: 38)
     // As where a name is typed in the Finder.
     .background(Color(nsColor: .textBackgroundColor).opacity(0.7), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    .onHover { isHovered = $0 }
     .accessibilityElement()
     .accessibilityLabel(Text("\(old) becomes \(new)"))
   }

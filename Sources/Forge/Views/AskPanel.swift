@@ -79,6 +79,15 @@ final class AskPanel {
     takeKeys()
   }
 
+  /// Dropped on: the app the file came from takes the keys back as its drag
+  /// ends, after the drop. Taken again once it has, Esc reaches the menu.
+  func takeKeysOnceDropped() {
+    takeKeys()
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.dragEnding) { [weak self] in self?.takeKeys() }
+  }
+
+  private static let dragEnding: TimeInterval = 0.3
+
   func takeKeys() {
     panel.makeKeyAndOrderFront(nil)
     // Not in the field: the numbers are there to be pressed, and in a field
@@ -232,6 +241,12 @@ struct AskView: View {
   /// Between a question's title and its choices, as on the Convert sheet's cards.
   private static let titleGap: CGFloat = 10
   private static let portrait: CGFloat = 46
+  /// A wide picture no wider than this many times the header is tall.
+  private static let widest: CGFloat = 1.5
+  /// What the name leaves for the button beside it.
+  private static let leaveRoom: CGFloat = 26
+  /// The header's sentence and picture, from one choice to another.
+  private static let fade = Animation.easeInOut(duration: 0.2)
   fileprivate static let inset: CGFloat = 10
   /// Two of a row of four are as wide as one of a row of two, so they line up.
   private static let shapes = [4, 2]
@@ -241,6 +256,16 @@ struct AskView: View {
   /// A choice with nothing said under it.
   fileprivate static let plain: CGFloat = 34
   private static let weighed: CGFloat = 44
+  /// Round controls to a row, and between their rows.
+  private static let controlsAcross = 4
+  private static let controlsGap: CGFloat = 6
+  /// A row of controls, top to top: what a drag is measured in.
+  private static let controlsRow: CGFloat = 46 + 6 + 28 + 6
+  private static let galleryHeight: CGFloat = 300
+  /// As long as a phone asks before its controls can be moved.
+  private static let holding = 0.5
+  /// How far a control moves before it is being carried, not pressed.
+  private static let carrying: CGFloat = 6
   /// What a choice is measured in: the chips' size, as wide as when chosen.
   fileprivate static let labelFont = NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: .callout).pointSize, weight: .semibold)
   /// How long a finished one stays up.
@@ -259,6 +284,7 @@ struct AskView: View {
   @Environment(\.accessibilityReduceMotion) private var isStill
   @State private var typed: [AskRequest.Question: String] = [:]
   @State private var hovered: DropTiles.Tile?
+  @State private var hoversUsual = false
   @State private var isOverMore = false
   @State private var isFolded = false
   @State private var isSlow = false
@@ -268,6 +294,19 @@ struct AskView: View {
   /// The pointer on it: made, it stays while it is looked at, as a card in the
   /// corner does, and goes a while after the pointer has left.
   @State private var isUnder = false
+  /// The round controls being changed in place: a minus on each, and each
+  /// can be dragged to another's place.
+  @State private var isEditing = false
+  /// The gallery of what can be added, in the controls' place.
+  @State private var isAdding = false
+  @State private var sought = ""
+  /// The control held, and how far it has been carried.
+  @State private var lifted: String?
+  @State private var carried: CGSize = .zero
+  /// A press that was a hold or a carry: letting go of it is not a click.
+  @State private var swallowsPress = false
+  /// Counts the changes, so that what is drawn is what was just chosen.
+  @State private var changes = 0
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -388,13 +427,17 @@ struct AskView: View {
 
   private var header: some View {
     HStack(spacing: 11) {
-      PreviewImage(url: outputs.first ?? session.files[0].url, maxPixels: 120)
-        .frame(width: Self.portrait, height: Self.portrait)
-        .clipShape(RoundedRectangle(cornerRadius: Self.inset, style: .continuous))
-        .modifier(DraggedOut(file: outputs.first))
+      ForesightPicture(
+        url: outputs.first ?? session.files[0].url, size: Self.frame(for: session.files.count == 1 ? session.files[0].dimensions : nil),
+        look: foreseen?.look ?? .same, radius: Self.inset
+      )
+      // Cross-faded with the line under the name, or the picture jumped.
+      .animation(Motion.unlessStill(Self.fade, isStill), value: foreseen?.look)
+      .modifier(DraggedOut(file: outputs.first))
       VStack(alignment: .leading, spacing: 2) {
-        Text(name).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-        detail.font(.title3.weight(.semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.8)
+        Text(name).font(.system(size: 14, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+          .padding(.trailing, isAsking && !tiles.isLive ? Self.leaveRoom : 0)
+        line.font(.subheadline.monospacedDigit()).lineLimit(1)
       }
       Spacer(minLength: 8)
       if !outputs.isEmpty {
@@ -402,9 +445,52 @@ struct AskView: View {
         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(outputs); close() }.controlSize(.small)
       }
       // Nothing to press while the button is down.
-      if !tiles.isLive { leave }
+      if !tiles.isLive, !isAsking { leave }
     }
     .frame(height: Self.portrait)
+    // Beside the name, so that what a choice would make has the line under it whole.
+    .overlay(alignment: .topTrailing) { if !tiles.isLive, isAsking { leave } }
+  }
+
+  /// Over a choice: what it would make of the one file it is about.
+  private var foreseen: Foresight? {
+    guard isAsking, session.files.count == 1, let aimed else { return nil }
+    return session.foresight(aimed.answer, for: aimed.question)
+  }
+
+  /// Under the name: what it is; over a choice, what that would make of it;
+  /// made, what it did. Only going from one choice to another fades.
+  @ViewBuilder
+  private var line: some View {
+    if isAsking {
+      ZStack(alignment: .leading) {
+        Group {
+          if let foreseen { ForesightLine(seen: foreseen) } else { Text(atRest).foregroundColor(.secondary) }
+        }
+        .id(foreseen)
+        .transition(.opacity)
+      }
+      .animation(Motion.unlessStill(Self.fade, isStill), value: foreseen)
+    } else {
+      detail
+    }
+  }
+
+  private var atRest: String {
+    let files = session.files
+    if files.count == 1 { return Foresight.atRest(files[0].fileType, size: files[0].fileSize, shape: files[0].dimensions) }
+    let kinds = Set(files.map { OutputFormat(type: $0.fileType).label })
+    let total = files.reduce(Int64(0)) { $0 + $1.fileSize }.sizeText
+    return ((kinds.count == 1 ? Array(kinds) : []) + [total]).joined(separator: " · ")
+  }
+
+  /// The picture as tall as the header, as wide as its shape, up to a limit:
+  /// the whole of it, so that what a crop cuts away can be seen.
+  static func frame(for shape: Dimensions?) -> CGSize {
+    guard let shape, shape.width > 0, shape.height > 0 else { return CGSize(width: portrait, height: portrait) }
+    let aspect = CGFloat(shape.width) / CGFloat(shape.height)
+    let width = min(portrait * aspect, portrait * widest)
+    return CGSize(width: width, height: width / aspect)
   }
 
   private var name: String {
@@ -435,7 +521,7 @@ struct AskView: View {
     if session.makesSomethingElse { return Text(after.sizeText) }
     let percent = ResultCard.percent(from: whole, to: after).map { "  \($0)" } ?? ""
     return Text(before.map { "\($0.sizeText) → " } ?? "").foregroundColor(.secondary)
-      + Text(after.sizeText).foregroundColor(isHeavier ? .heavier : .primary)
+      + Text(SizeWords.said(after.sizeText, isBigger: isHeavier)).foregroundColor(isHeavier ? .heavier : .primary)
       + Text(percent).foregroundColor(.lighter)
   }
 
@@ -445,7 +531,11 @@ struct AskView: View {
   private var asking: some View {
     let questions = session.questions
     if questions.isEmpty {
-      Text(session.isMixed ? "These are different kinds of file. Take one kind at a time." : "There is nothing to choose for this kind of file.").font(.callout).foregroundStyle(.secondary)
+      if let usual = session.usualSummary {
+        eachUsual(usual)
+      } else {
+        Text(session.isMixed ? "These are different kinds of file. Take one kind at a time." : "There is nothing to choose for this kind of file.").font(.callout).foregroundStyle(.secondary)
+      }
     }
     let folds = session.folds
     ForEach(folds ? questions.filter { !$0.isSecondary } : questions, id: \.self) { section($0) }
@@ -473,9 +563,85 @@ struct AskView: View {
       .dropTile(.init(question: question, answer: .flag(true)))
     } else {
       VStack(alignment: .leading, spacing: Self.titleGap) {
-        question.heading
-        grid(question, numbered: question == numbered)
+        HStack {
+          question.heading
+          Spacer()
+          if question == .tool, isEditing {
+            Button("Done") { withAnimation(isStill ? nil : Self.quick) { isEditing = false; isAdding = false; sought = "" } }
+              .buttonStyle(.link).font(.callout.weight(.semibold))
+              .keyboardShortcut(.cancelAction)
+          }
+        }
+        if question == .tool, isAdding, let kind {
+          gallery(for: kind)
+        } else {
+          grid(question, numbered: question == numbered).id(changes)
+          if question == .tool, isEditing { addATool }
+        }
       }
+    }
+  }
+
+  /// The one kind of file in hand, whose controls these are.
+  private var kind: ConvertKind? {
+    let kinds = Set(session.files.compactMap { ConvertKind(fileType: $0.fileType) })
+    return kinds.count == 1 ? kinds.first : nil
+  }
+
+  private var addATool: some View {
+    Button { withAnimation(isStill ? nil : Self.quick) { isAdding = true } } label: {
+      Label("Add a tool", systemImage: "plus")
+        .font(.callout.weight(.medium))
+        .padding(.horizontal, 14).frame(height: 30)
+        .background(Capsule().fill(Color.primary.opacity(0.13)))
+        .contentShape(Capsule())
+    }
+    .buttonStyle(.plain)
+    .frame(maxWidth: .infinity)
+  }
+
+  private func change(_ words: [String], for kind: ConvertKind) {
+    DoThisTo.set(words, for: kind)
+    session.objectWillChange.send()
+    changes += 1
+  }
+
+  /// Everything that can be a control for this kind of file, in groups, with
+  /// a tick on what already is one: pressed, it comes or goes.
+  private func gallery(for kind: ConvertKind) -> some View {
+    let mine = DoThisTo.words(for: kind)
+    let all = Tool.gallery(for: session.files).filter { sought.isEmpty || $0.title.localizedCaseInsensitiveContains(sought) || $0.kind.title.localizedCaseInsensitiveContains(sought) }
+    let cell = Self.cell(of: Self.controlsAcross, in: width)
+    return VStack(alignment: .leading, spacing: Self.titleGap) {
+      TextField("Search tools", text: $sought).textFieldStyle(.roundedBorder)
+      ScrollView {
+        VStack(alignment: .leading, spacing: Self.titleGap) {
+          ForEach(Tool.Family.allCases.filter { family in all.contains { $0.family == family } }, id: \.self) { family in
+            Text(family.title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+            let tools = all.filter { $0.family == family }
+            let rows = stride(from: 0, to: tools.count, by: Self.controlsAcross).map { Array(tools[$0..<min($0 + Self.controlsAcross, tools.count)]) }
+            ForEach(rows, id: \.first?.word) { row in
+              HStack(alignment: .top, spacing: Self.gap) {
+                ForEach(row, id: \.word) { tool in
+                  let isMine = mine.contains(tool.word)
+                  Button { change(DoThisTo.toggling(tool.word, in: mine), for: kind) } label: {
+                    ControlFace(
+                      label: tool.short, symbol: tool.kind.symbol, isLit: false, isAimed: false, isFaint: false,
+                      isHovered: false, isStill: isStill, isOnBlack: false, width: cell, badge: isMine ? .tick : nil
+                    )
+                  }
+                  .buttonStyle(.plain)
+                  .help(tool.kind.summary)
+                  .accessibilityLabel(Text(tool.title))
+                  .accessibilityAddTraits(isMine ? [.isButton, .isSelected] : .isButton)
+                }
+              }
+            }
+          }
+          if all.isEmpty { Text("No tool is called that.").font(.callout).foregroundStyle(.secondary) }
+        }
+      }
+      .frame(maxHeight: Self.galleryHeight)
     }
   }
 
@@ -515,7 +681,7 @@ struct AskView: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .help("Tools, file size and metadata")
+    .help("File size, author and location")
     .onHover { isOverMore = $0 }
     .background(GeometryReader { Color.clear.preference(key: MoreFrame.self, value: $0.frame(in: .global)) })
     .padding([.horizontal, .bottom], -Self.padding)
@@ -565,11 +731,16 @@ struct AskView: View {
     let columns = Self.columns(for: offers.map(\.choice.label), shapes: shapes, in: width)
     let cell = Self.cell(of: columns, in: width)
     let height: CGFloat = session.weighs && question != .join || offers.contains { $0.choice.isDefault } ? Self.weighed : Self.plain
-    let rows = stride(from: 0, to: offers.count, by: columns).map { Array(offers[$0..<min($0 + columns, offers.count)]) }
-    return VStack(alignment: .leading, spacing: Self.gap) {
+    // What is done to it is reached for, not read: round controls, four to
+    // a row, the way a phone's Control Centre has them. The notch is low and
+    // keeps its row of words.
+    let isRound = question == .tool && notch == nil
+    let across = isRound ? Self.controlsAcross : columns
+    let rows = stride(from: 0, to: offers.count, by: across).map { Array(offers[$0..<min($0 + across, offers.count)]) }
+    return VStack(alignment: .leading, spacing: isRound ? Self.controlsGap : Self.gap) {
       ForEach(rows, id: \.first?.id) { row in
-        HStack(spacing: Self.gap) {
-          ForEach(row) { offer in button(offer, width: cell, height: height) }
+        HStack(alignment: .top, spacing: Self.gap) {
+          ForEach(row) { offer in button(offer, width: isRound ? Self.cell(of: across, in: width) : cell, height: height, isRound: isRound) }
           if fillsRow, let byHand, row.count < columns {
             button(
               Offer(question: .cut, choice: byHand, number: nil),
@@ -595,14 +766,15 @@ struct AskView: View {
     }
   }
 
-  private func button(_ offer: Offer, width: CGFloat, height: CGFloat) -> some View {
+  private func button(_ offer: Offer, width: CGFloat, height: CGFloat, isRound: Bool = false) -> some View {
     let choice = offer.choice, question = offer.question
     let tile = DropTiles.Tile(question: question, answer: choice.value)
     let isAimed = tiles.over == tile
     let isChosen = session.answers[question] == choice.value
     let isLit = isAimed || isChosen
     let weight = session.measured[choice.value]
-    let says = weight?.words(from: session.files.first) ?? (choice.isDefault ? (short: "default", full: "default") : nil)
+    let seen = session.foresight(choice.value, for: question)
+    let says = seen?.tile ?? (weight.map { $0.bytes == nil } == true ? "Not for this file" : choice.isDefault ? "default" : nil)
     let isHeavier = session.isHeavier(weight?.bytes)
     let isWeighed = height > Self.plain && (question != .cut || says != nil)
     let face = ChoiceFace(
@@ -610,17 +782,80 @@ struct AskView: View {
       isHeavier: isHeavier, isWeighed: isWeighed, isFaint: !isLit && (tiles.over != nil || weight.map { $0.bytes == nil } ?? false), isHovered: hovered == tile && !tiles.isLive, isCommand: question == .cut,
       isStill: isStill, isOnBlack: notch != nil, width: width, height: height
     )
-    return Button { pick(choice.value, for: question) } label: { face.animation(isStill ? nil : Self.quick, value: tiles.over) }
+    // Its word, where it is one of the controls that can be moved and taken away.
+    let word: String? = { if isRound, case .tool(let tool) = choice.value { return tool.word } else { return nil } }()
+    let short: String = { if case .tool(let tool) = choice.value { return tool.short } else { return choice.label } }()
+    let isLifted = word != nil && lifted == word
+    let control = ControlFace(
+      label: short, symbol: Self.symbol(of: choice.value), isLit: isLit && !isEditing, isAimed: isAimed || isLifted,
+      isFaint: face.isFaint && !isEditing, isHovered: face.isHovered && !isEditing, isStill: isStill, isOnBlack: notch != nil, width: width,
+      badge: isEditing && word != nil ? .minus : nil
+    )
+    return Button {
+      // The button under a hold or a carry hears the mouse come up too.
+      if swallowsPress { swallowsPress = false } else if isRound, isEditing { remove(word) } else { pick(choice.value, for: question) }
+    } label: {
+      Group { if isRound { control } else { face } }.animation(isStill ? nil : Self.quick, value: tiles.over)
+    }
     .buttonStyle(.plain)
-    .zIndex(isAimed ? 1 : 0)
+    .offset(isLifted ? carried : .zero)
+    .zIndex(isAimed || isLifted ? 1 : 0)
+    // Held, as on a phone, or from the menu a right click brings: the
+    // controls can then be taken away, moved, and added to.
+    .simultaneousGesture(LongPressGesture(minimumDuration: Self.holding).onEnded { _ in
+      guard isRound, word != nil, !isEditing else { return }
+      swallowsPress = true
+      edit()
+    })
+    .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { drag in
+      guard isEditing, let word, lifted == word || hypot(drag.translation.width, drag.translation.height) > Self.carrying else { return }
+      swallowsPress = true
+      lifted = word
+      carried = drag.translation
+    }.onEnded { drag in
+      if let word, lifted == word { drop(word, after: drag.translation) }
+      // After the button has heard the same mouse come up, or has not.
+      DispatchQueue.main.async { swallowsPress = false }
+    })
+    .contextMenu { if isRound, word != nil, !isEditing { Button("Edit the controls…") { edit() } } }
     .onHover { hovered = $0 ? tile : hovered == tile ? nil : hovered }
     .modifier(NumberKey(number: armed ? offer.number : nil))
     .dropTile(tile)
     // What it is called, for the next time: typed onto the name it needs no menu.
     .help(Vocabulary.word(for: choice.value, to: question).map { "In a name: \(WordMark.word($0))" } ?? "")
     .accessibilityLabel(Text(choice.label))
-    .accessibilityValue(Text([says?.full, armed ? offer.number.map { "key \($0)" } : nil].compactMap { $0 }.joined(separator: ", ")))
+    .accessibilityValue(Text([seen?.tileSpoken ?? says, armed ? offer.number.map { "key \($0)" } : nil].compactMap { $0 }.joined(separator: ", ")))
     .accessibilityAddTraits(isLit ? [.isButton, .isSelected] : .isButton)
+  }
+
+  private func edit() { withAnimation(isStill ? nil : Self.quick) { isEditing = true } }
+
+  /// Taken away from this kind of file's controls; the gallery has it still.
+  private func remove(_ word: String?) {
+    guard let word, let kind else { return }
+    change(DoThisTo.removing(word, from: DoThisTo.words(for: kind)), for: kind)
+  }
+
+  /// Let go over another control, it takes its place.
+  private func drop(_ word: String, after carried: CGSize) {
+    defer { lifted = nil; self.carried = .zero }
+    guard let kind else { return }
+    let shown = session.choices(for: .tool).compactMap { choice -> String? in
+      if case .tool(let tool) = choice.value { return tool.word } else { return nil }
+    }
+    guard let from = shown.firstIndex(of: word) else { return }
+    let across = Self.controlsAcross, step = Self.cell(of: across, in: width) + Self.gap
+    let column = min(max(from % across + Int((carried.width / step).rounded()), 0), across - 1)
+    let row = max(from / across + Int((carried.height / Self.controlsRow).rounded()), 0)
+    let to = min(row * across + column, shown.count - 1)
+    guard to != from else { return }
+    change(DoThisTo.moving(word, onto: shown[to], in: DoThisTo.words(for: kind)), for: kind)
+  }
+
+  /// The drawing in a round control: the tool's own, as its block has it.
+  static func symbol(of answer: AskRequest.Answer) -> String {
+    if case .tool(let tool) = answer { return tool.kind.symbol }
+    return "scissors"
   }
 
   private func pick(_ answer: AskRequest.Answer, for question: AskRequest.Question) {
@@ -635,6 +870,25 @@ struct AskView: View {
   }
 
   private func go() { session.start() }
+
+  /// Several kinds at once: each made into what its kind most often becomes,
+  /// with one press, the way the Convert window offers it.
+  private func eachUsual(_ usual: String) -> some View {
+    let face = ChoiceFace(
+      label: ConvertKind.eachUsual.name, says: usual, number: nil, isLit: false, isChosen: false, isAimed: false,
+      isHeavier: false, isWeighed: true, isFaint: false, isHovered: hoversUsual, isCommand: false,
+      isStill: isStill, isOnBlack: notch != nil, width: Self.cell(of: 1, in: width), height: Self.weighed
+    )
+    return Button {
+      session.chooseEachUsual()
+      go()
+    } label: { face }
+    .buttonStyle(.plain)
+    .onHover { hoversUsual = $0 }
+    .help(usual)
+    .accessibilityLabel(Text(ConvertKind.eachUsual.name))
+    .accessibilityValue(Text(usual))
+  }
 
   // MARK: - Done
 
@@ -676,7 +930,8 @@ private struct Dress: ViewModifier {
 /// What one choice looks like.
 private struct ChoiceFace: View {
   let label: String
-  let says: (short: String, full: String)?
+  /// The one thing about it that changes.
+  let says: String?
   let number: Int?
   let isLit: Bool
   /// Chosen, not only under the file: ticked, as a chip is.
@@ -724,12 +979,69 @@ private struct ChoiceFace: View {
   }
 
   private var weight: some View {
-    ViewThatFits(in: .horizontal) {
-      Text(says?.full ?? " ")
-      Text(says?.short ?? " ")
+    Text(says ?? " ").font(.caption.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
+      .foregroundColor(weightColor)
+  }
+}
+
+/// Something done to the file, as a round control with its name under it.
+private struct ControlFace: View {
+  let label: String
+  let symbol: String
+  let isLit: Bool
+  let isAimed: Bool
+  let isFaint: Bool
+  let isHovered: Bool
+  let isStill: Bool
+  let isOnBlack: Bool
+  let width: CGFloat
+  /// On its corner: a minus while the controls are changed, a tick in the
+  /// gallery on what is already one of them.
+  var badge: Badge?
+
+  enum Badge { case minus, tick }
+
+  private static let disc: CGFloat = 46
+  private static let name: CGFloat = 28
+
+  private var ground: Color {
+    if isLit { return .accentColor }
+    return Color.primary.opacity(isHovered ? 0.92 : isOnBlack ? 0.22 : 0.13)
+  }
+  /// Under the pointer the disc takes the ink's colour, and the drawing the ground's.
+  private var ink: Color { isLit ? .white : isHovered ? Color(nsColor: .windowBackgroundColor) : Color.primary.opacity(0.95) }
+
+  var body: some View {
+    VStack(spacing: 6) {
+      ZStack {
+        Circle().fill(ground)
+        Circle().strokeBorder(
+          LinearGradient(colors: [Color.primary.opacity(0.22), Color.primary.opacity(0.04)], startPoint: .top, endPoint: .bottom), lineWidth: 0.75
+        )
+        Image(systemName: symbol).font(.system(size: 18, weight: .medium)).foregroundStyle(ink)
+      }
+      .frame(width: Self.disc, height: Self.disc)
+      .overlay(alignment: badge == .tick ? .topTrailing : .topLeading) {
+        if let badge {
+          Image(systemName: badge == .minus ? "minus" : "checkmark")
+            .font(.system(size: 9, weight: .bold))
+            .foregroundStyle(badge == .minus ? Color.black.opacity(0.8) : Color.white)
+            .frame(width: 18, height: 18)
+            .background(Circle().fill(badge == .minus ? Color(white: 0.7) : Color.accentColor))
+            .offset(x: badge == .minus ? -4 : 4, y: -4)
+            .shadow(color: .black.opacity(0.25), radius: 1.5, y: 1)
+        }
+      }
+      .scaleEffect(isAimed && !isStill ? 1.1 : 1)
+      .shadow(color: Color.accentColor.opacity(isAimed ? 0.35 : 0), radius: 8, y: 3)
+      Text(label)
+        .font(.system(size: 11, weight: .medium)).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.85)
+        .foregroundColor(isLit ? .primary : .secondary)
+        .frame(width: width, height: Self.name, alignment: .top)
     }
-    .font(.caption.monospacedDigit()).lineLimit(1)
-    .foregroundColor(weightColor)
+    .frame(width: width)
+    .contentShape(Rectangle())
+    .opacity(isFaint ? isOnBlack ? 0.7 : 0.55 : 1)
   }
 }
 
@@ -875,5 +1187,78 @@ struct Unfold: Layout {
 
   private func whole(_ proposal: ProposedViewSize, _ subviews: Subviews) -> CGSize {
     subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)) ?? .zero
+  }
+}
+
+/// A weight as said where it can be orange: the orange is never all that
+/// says it is more than the original.
+enum SizeWords {
+  static func said(_ size: String, isBigger: Bool) -> String { isBigger ? "\(size), bigger" : size }
+}
+
+/// The sentence under the name, white where the choice changes it. What the
+/// tile beside it says too goes first where there is no room.
+private struct ForesightLine: View {
+  let seen: Foresight
+
+  var body: some View {
+    ViewThatFits(in: .horizontal) {
+      Self.text(seen.parts)
+      Self.text(seen.parts.filter { !$0.isSpare })
+      Self.text(seen.parts.filter { !$0.isSpare }).font(.caption.monospacedDigit())
+    }
+  }
+
+  private static func text(_ parts: [Foresight.Part]) -> Text {
+    parts.reduce(Text(verbatim: "")) { $0 + Text(verbatim: $1.text).foregroundColor(ink($1.ink)) }
+  }
+
+  private static func ink(_ ink: Foresight.Ink) -> Color {
+    switch ink {
+    case .plain: return .secondary
+    case .changed: return .primary
+    case .bigger: return .heavier
+    }
+  }
+}
+
+/// The file's picture; over a choice, what it would do to it: what a crop
+/// cuts away is dimmed, a smaller picture sits inside the size it was.
+private struct ForesightPicture: View {
+  let url: URL
+  let size: CGSize
+  let look: Foresight.Look
+  let radius: CGFloat
+  /// ponytail: a tenth of the size would be a dot; the sentence says how small.
+  private static let smallest: CGFloat = 0.3
+
+  var body: some View {
+    ZStack { layer.id(look).transition(.opacity) }
+      .frame(width: size.width, height: size.height)
+      .accessibilityHidden(true)
+  }
+
+  private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: radius, style: .continuous) }
+  private var picture: some View { PreviewImage(url: url, maxPixels: 160) }
+
+  @ViewBuilder
+  private var layer: some View {
+    switch look {
+    case .same:
+      picture.frame(width: size.width, height: size.height).clipShape(shape)
+    case .cut(let kept):
+      let box = CGRect(x: kept.minX * size.width, y: kept.minY * size.height, width: kept.width * size.width, height: kept.height * size.height)
+      picture.frame(width: size.width, height: size.height)
+        .overlay(Path { $0.addRect(CGRect(origin: .zero, size: size)); $0.addRect(box) }.fill(Color.black.opacity(0.55), style: FillStyle(eoFill: true)))
+        .overlay(Rectangle().strokeBorder(Color.white, lineWidth: 1).frame(width: box.width, height: box.height).position(x: box.midX, y: box.midY))
+        .clipShape(shape)
+    case .shrunk(let scale):
+      let scale = max(scale, Self.smallest)
+      ZStack {
+        shape.strokeBorder(Color.secondary, style: StrokeStyle(lineWidth: 1, dash: [3, 2.5]))
+        picture.frame(width: size.width * scale, height: size.height * scale)
+          .clipShape(RoundedRectangle(cornerRadius: radius * scale, style: .continuous))
+      }
+    }
   }
 }

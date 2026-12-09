@@ -32,7 +32,7 @@ struct ConvertFileTable<RowMenu: View>: View {
       }
       .width(min: 64, ideal: 80)
       TableColumn("Dimensions") { file in
-        Text(file.dimensions.map { "\($0.width) × \($0.height)" } ?? "—").foregroundStyle(.secondary).monospacedDigit()
+        Text(file.measure ?? "—").foregroundStyle(.secondary).monospacedDigit()
       }
       .width(min: 80, ideal: 100)
       TableColumn("Status") { file in statusCell(file) }

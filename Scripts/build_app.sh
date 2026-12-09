@@ -39,6 +39,18 @@ mkdir -p "$CONTENTS/MacOS" "$CONTENTS/Resources"
 
 cp "$BIN_DIR/Forge" "$CONTENTS/MacOS/Forge"
 
+# Sparkle, which brings a newer Forge to this one, is a framework the app has
+# to carry. Taken from the package as it was downloaded, both architectures
+# and its helpers with it, and the links inside it kept as links.
+SPARKLE=".build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework"
+[ -d "$SPARKLE" ] || { echo "No $SPARKLE: the app would not start without it." >&2; exit 1; }
+mkdir -p "$CONTENTS/Frameworks"
+cp -R "$SPARKLE" "$CONTENTS/Frameworks/"
+# SwiftPM tells the binary to look for it beside itself, where the build left
+# it. In the app it is in Frameworks. Said from where the binary really is,
+# so the `forge` command, which is a link to it, finds the framework too.
+install_name_tool -add_rpath "@loader_path/../Frameworks" "$CONTENTS/MacOS/Forge"
+
 # No `forge` symlink beside the executable: the default macOS filesystem is
 # case-insensitive, so `forge` and `Forge` are the same name and the link would
 # point at itself. The tool is installed outside the bundle instead.
@@ -65,6 +77,11 @@ cat > "$CONTENTS/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
+  <!-- Where a newer Forge is looked for, and the public half of the key its
+       disk image has to be signed with. Scripts/make_appcast.sh writes the
+       feed and the release workflow attaches it. -->
+  <key>SUFeedURL</key><string>https://github.com/thousandflowers/Forge/releases/latest/download/appcast.xml</string>
+  <key>SUPublicEDKey</key><string>IA9eZ9C+2e+WWzy2TftXjhygp8z31LDwUh/tBSlnKos=</string>
   <key>CFBundleDocumentTypes</key>
   <array>
     <dict>
@@ -162,7 +179,12 @@ fi
 
 echo "==> Verifying"
 lipo -archs "$CONTENTS/MacOS/Forge"
-codesign --verify --verbose=1 "$APP"
+codesign --verify --deep --strict --verbose=1 "$APP"
+# Started the way the `forge` command starts it, through a link from
+# somewhere else: a binary that cannot find Sparkle dies here, not on
+# somebody's Mac. With a home of its own, so it reads nothing of anybody's.
+ln -s "$PWD/$CONTENTS/MacOS/Forge" "$WORK/forge"
+CFFIXED_USER_HOME="$WORK" "$WORK/forge" --version
 echo "Built $APP"
 echo
 echo "To install the command-line tool:"

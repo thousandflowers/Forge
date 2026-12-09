@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 
 /// Each thing Forge does to a file, as a preset that is ready: installed, it is in
 /// the Convert window, in the menu over a file, in folders, in Shortcuts and in
@@ -34,12 +35,27 @@ extension Tool.Kind {
 }
 
 extension Tool {
-  /// Everything that can be done to all of these, what people reach for first.
-  static func all(for files: [ProcessableFile]) -> [Tool] {
+  /// Every tool these files can have as a round control: theirs, the usual
+  /// ones, and one of each other kind.
+  static func gallery(for files: [ProcessableFile]) -> [Tool] {
     let kinds = Set(files.compactMap { ConvertKind(fileType: $0.fileType) })
     guard kinds.count == 1, let kind = kinds.first else { return [] }
+    let words = DoThisTo.words(for: kind) + (usual[kind] ?? [])
     var seen: Set<String> = []
-    return (handy(for: kind) + Kind.allCases.map(\.blank))
+    return (words.compactMap(Tool.init(word:)) + Kind.allCases.map(\.blank))
       .filter { tool in files.allSatisfy { tool.suits($0.fileType) } && seen.insert(tool.word).inserted }
+  }
+
+  /// Everything that can be done to all of these, what people reach for first.
+  /// - Parameter format: what they are made into, whose changes are offered
+  ///   as well: an RTF made into a PDF can be divided page by page.
+  static func all(for files: [ProcessableFile], becoming format: UTType? = nil) -> [Tool] {
+    let kinds = Set(files.compactMap { ConvertKind(fileType: $0.fileType) })
+    guard kinds.count == 1, let kind = kinds.first else { return [] }
+    let candidates = handy(for: kind) + Kind.allCases.map(\.blank)
+    let own = offered(candidates, for: files)
+    guard let format else { return own }
+    let made = candidates.filter { tool in tool.suits(format) && !own.contains { $0.kind == tool.kind } }
+    return own + made.reduce(into: [Tool]()) { kept, tool in if !kept.contains(where: { $0.kind == tool.kind }) { kept.append(tool) } }
   }
 }

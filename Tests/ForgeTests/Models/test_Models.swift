@@ -22,7 +22,7 @@ final class OutputHandlingTests: BaseTestCase {
 
     let output = try XCTUnwrap(entry.outputURL)
     // The format changed, so the name must change with it.
-    XCTAssertEqual(output.pathExtension, "jpeg")
+    XCTAssertEqual(output.pathExtension, "jpg")
     XCTAssertTrue(exists(output))
 
     let written = try Data(contentsOf: output)
@@ -446,7 +446,7 @@ final class OutputNamingTests: BaseTestCase {
       ) { _ in }
     }
 
-    XCTAssertEqual(contents(of: destination), ["photo-1280.jpeg", "photo-320.jpeg", "photo-640.jpeg"])
+    XCTAssertEqual(contents(of: destination), ["photo-1280.jpg", "photo-320.jpg", "photo-640.jpg"])
   }
 
   func test_noResizeMeansNoSuffix() async throws {
@@ -460,7 +460,7 @@ final class OutputNamingTests: BaseTestCase {
       destinationURL: destination
     ) { _ in }
 
-    XCTAssertEqual(contents(of: destination), ["photo.jpeg"])
+    XCTAssertEqual(contents(of: destination), ["photo.jpg"])
   }
 
   /// Converting in place means the file stays where it is, under the name it
@@ -735,7 +735,7 @@ final class SavingReportTests: BaseTestCase {
     try Data(repeating: 0, count: 300).write(to: output)
 
     let saving = try XCTUnwrap(BatchViewModel.saving(from: [output], sources: [source]))
-    XCTAssertTrue(saving.contains("larger"), saving)
+    XCTAssertTrue(saving.contains("bigger"), saving)
   }
 
   func test_nothingConvertedMeansNothingToReport() throws {
@@ -1023,7 +1023,7 @@ final class AppModelTests: BaseTestCase {
     model.addFolder(url: watched, presetID: preset.id, mode: .copyTo, destination: out, subfolders: .none)
 
     XCTAssertEqual(model.folders.count, 1, "the same folder is being watched twice")
-    XCTAssertEqual(model.lastError?.contains("already being watched"), true, model.lastError ?? "")
+    XCTAssertEqual(model.lastError?.contains("is already watched"), true, model.lastError ?? "")
   }
 
   /// A folder inside one that already watches its subfolders is the same
@@ -1295,29 +1295,22 @@ final class SidebarCountTests: BaseTestCase {
   }
 }
 
-/// A watched folder reads as a sentence, the way Shortcuts lists automations.
-final class FolderSentenceTests: XCTestCase {
+/// A watched folder's place, as the pane's header says it.
+final class FolderPlaceTests: XCTestCase {
   private let home = FileManager.default.homeDirectoryForCurrentUser
 
-  func test_theSentenceNamesTheFolderFromHome() {
-    let folder = MonitoredFolder(url: home.appendingPathComponent("Downloads"), ruleId: UUID(), destinationMode: .copyTo)
-    XCTAssertEqual(folder.arrivalSentence, "When files arrive in ~/Downloads")
+  func test_theFolderIsNamedFromHome() {
+    XCTAssertEqual(MonitoredFolder.abbreviated(home.appendingPathComponent("Downloads")), "~/Downloads")
   }
 
   func test_aFolderOutsideHomeKeepsItsFullPath() {
-    let folder = MonitoredFolder(url: URL(fileURLWithPath: "/Volumes/Card/DCIM"), ruleId: UUID(), destinationMode: .copyTo)
-    XCTAssertEqual(folder.arrivalSentence, "When files arrive in /Volumes/Card/DCIM")
+    XCTAssertEqual(MonitoredFolder.abbreviated(URL(fileURLWithPath: "/Volumes/Card/DCIM")), "/Volumes/Card/DCIM")
   }
 
-  func test_theDetailSaysWhereTheyGoAndAboutSubfolders() {
-    var folder = MonitoredFolder(
-      url: home.appendingPathComponent("Downloads"), ruleId: UUID(), destinationMode: .copyTo,
-      destinationURL: home.appendingPathComponent("Desktop")
-    )
-    XCTAssertEqual(folder.detail(presetName: "Web JPEG"), "Web JPEG · copies into ~/Desktop · subfolders ignored")
-    folder.destinationMode = .overwrite
-    folder.subfolders = .all
-    XCTAssertEqual(folder.detail(presetName: "Web JPEG"), "Web JPEG · replaces the originals · subfolders too")
+  /// Given another home to keep its settings in, the account's is still ~.
+  func test_theAccountsHome_isShortenedToo() {
+    let account = URL(fileURLWithPath: NSHomeDirectoryForUser(NSUserName()) ?? "/Users/nobody").appendingPathComponent("Pictures")
+    XCTAssertEqual(MonitoredFolder.abbreviated(account), "~/Pictures")
   }
 }
 
@@ -1368,7 +1361,7 @@ final class RedesignReviewTests: XCTestCase {
 
   func test_aFolderWithoutADestinationSaysSo() {
     let folder = MonitoredFolder(url: URL(fileURLWithPath: "/tmp/in"), ruleId: UUID(), destinationMode: .moveTo)
-    XCTAssertEqual(folder.detail(presetName: "Web JPEG"), "Web JPEG · moves, but no folder is chosen · subfolders ignored")
+    XCTAssertTrue(folder.lacksDestination)
   }
 }
 
@@ -1386,10 +1379,10 @@ final class ConvertSheetNothingTests: XCTestCase {
     XCTAssertNil(nothing.resolved(against: [webJPEG]))
   }
 
-  func test_keepingEveryTagIsNotCalledNoMetadata() {
-    XCTAssertEqual(PresetChip.text(.stripMetadata(policy: .keepAll)), "all metadata")
+  func test_keepingEveryTagIsNotCalledRemovingThem() {
+    XCTAssertEqual(PresetChip.text(.stripMetadata(policy: .keepAll)), "author and location kept")
     XCTAssertEqual(PresetChip.text(.stripMetadata(policy: .stripLocation)), "no location")
-    XCTAssertEqual(PresetChip.text(.stripMetadata(policy: .stripAll)), "no metadata")
+    XCTAssertEqual(PresetChip.text(.stripMetadata(policy: .stripAll)), "no author or location")
   }
 }
 

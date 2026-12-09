@@ -547,7 +547,7 @@ final class NewPDFWordTests: ToolTestCase {
   func test_dotsPerInch() async throws {
     let source = try Fixture.pdf(at: path("a.pdf"), pages: 1)
     let made = try await run(["dpi300"], on: source)[0]
-    XCTAssertEqual(made.pathExtension, "jpeg")
+    XCTAssertEqual(made.pathExtension, "jpg")
     XCTAssertEqual(try ProcessableFile(url: made).dimensions, Dimensions(width: 1250, height: 833))
   }
 
@@ -568,7 +568,7 @@ final class NewPDFWordTests: ToolTestCase {
     let made = try await run(["images"], on: source)
     XCTAssertEqual(made.count, 1, "the same one twice is one")
     XCTAssertEqual(try ProcessableFile(url: made[0]).dimensions, Dimensions(width: 120, height: 80))
-    XCTAssertEqual(made[0].pathExtension, "jpeg")
+    XCTAssertEqual(made[0].pathExtension, "jpg")
     let none = await reason { _ = try await self.run(["images"], on: try Fixture.pdf(at: self.path("b.pdf"), pages: 1)) }
     XCTAssertTrue(none.contains("no pictures"), none)
   }
@@ -734,7 +734,7 @@ final class TidyTests: ToolTestCase {
     let source = path("site_min.css")
     try "a { b : c }".write(to: source, atomically: true, encoding: .utf8)
     let made = try await run([], on: source)[0]
-    XCTAssertEqual(made.lastPathComponent, "site.css")
+    XCTAssertEqual(made.lastPathComponent, "site-min.css")
     XCTAssertEqual(try String(contentsOf: made, encoding: .utf8), "a{b:c}")
   }
 }

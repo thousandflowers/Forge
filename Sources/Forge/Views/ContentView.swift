@@ -8,9 +8,9 @@ struct ContentView: View {
 
   var body: some View {
     NavigationSplitView {
-      List(AppSection.allCases, selection: $model.section) { item in
-        SectionRow(section: item, batch: batch).tag(item)
-      }
+      Sidebar(section: $model.section, batch: batch)
+      // Said from inside the sidebar, or the button stays.
+      .modifier(EditorTakesTheBar(isOn: model.presetEditor != nil))
       .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 260)
       .navigationTitle("Forge")
     } detail: {
@@ -28,6 +28,7 @@ struct ContentView: View {
     // could still be walked and pressed by VoiceOver, and by anything else
     // that reads the window that way.
     .accessibilityHidden(model.presetEditor != nil)
+    .modifier(EditorTakesTheBar(isOn: model.presetEditor != nil))
     .task { await model.bootstrap() }
     .onAppear { model.showWindow = { openWindow(id: MenuBarView.windowID) } }
     .preferredColorScheme(model.settings.appearance.colorScheme)
@@ -80,14 +81,82 @@ struct ContentView: View {
   }
 }
 
-/// A place in the sidebar, and what is waiting there. What is only there is
-/// not counted: a number that never goes away is not read.
-private struct SectionRow: View {
-  let section: AppSection
+/// The places, drawn here rather than by a list: its rows were tight, and its
+/// highlight had corners of its own instead of the app's.
+private struct Sidebar: View {
+  @Binding var section: AppSection?
   @ObservedObject var batch: BatchViewModel
 
+  private static let rowHeight: CGFloat = 34
+  private static let gap: CGFloat = 4
+  /// From the edge of the sidebar to the highlight, and from it to the icon.
+  private static let edge: CGFloat = 10
+  private static let inside: CGFloat = 10
+  /// Every icon in a box this wide, so that every name starts in one line.
+  private static let iconWidth: CGFloat = 22
+
   var body: some View {
-    Label(section.title, systemImage: section.icon)
-      .badge(section == .process ? batch.waiting : 0)
+    // Five places never need scrolling, and a scroll view put a toolbar's
+    // height of empty room above them.
+    VStack(spacing: Self.gap) {
+      ForEach(AppSection.allCases, id: \.self) { place in row(place) }
+    }
+    .padding(.horizontal, Self.edge)
+    .padding(.vertical, Self.gap)
+    .frame(maxHeight: .infinity, alignment: .top)
+    .focusable()
+    // Up and down go from place to place, as in the list it was.
+    .onMoveCommand { direction in
+      let all = AppSection.allCases
+      guard let at = section.flatMap(all.firstIndex(of:)) else { return section = all.first }
+      switch direction {
+      case .up: section = all[max(at - 1, all.startIndex)]
+      case .down: section = all[min(at + 1, all.index(before: all.endIndex))]
+      default: break
+      }
+    }
+  }
+
+  private func row(_ place: AppSection) -> some View {
+    let isChosen = place == section
+    // What is only there is not counted: a number that never goes away is not read.
+    let waiting = place == .process ? batch.waiting : 0
+    return Button { section = place } label: {
+      HStack(spacing: 8) {
+        Image(systemName: place.icon).foregroundStyle(Color.accentColor).frame(width: Self.iconWidth)
+        Text(place.title).foregroundStyle(.primary)
+        Spacer(minLength: 4)
+        if waiting > 0 { Text("\(waiting)").monospacedDigit().foregroundStyle(.secondary) }
+      }
+      .padding(.horizontal, Self.inside)
+      .frame(height: Self.rowHeight)
+      .background(
+        RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
+          .fill(isChosen ? Color.primary.opacity(0.1) : .clear)
+      )
+      .contentShape(RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+    }
+    .buttonStyle(.plain)
+    .accessibilityAddTraits(isChosen ? .isSelected : [])
+  }
+}
+
+/// While the editor has the window, the bar over it keeps nothing of the
+/// screens under it: the sidebar button folded a sidebar the editor covers,
+/// so it moved the title and showed nothing, and the title was said again,
+/// away from the traffic lights, where the editor says it under them.
+private struct EditorTakesTheBar: ViewModifier {
+  let isOn: Bool
+
+  func body(content: Content) -> some View {
+    if #available(macOS 15, *) {
+      content
+        .toolbar(removing: isOn ? .sidebarToggle : nil)
+        .toolbar(removing: isOn ? .title : nil)
+    } else if #available(macOS 14, *) {
+      content.toolbar(removing: isOn ? .sidebarToggle : nil)
+    } else {
+      content
+    }
   }
 }

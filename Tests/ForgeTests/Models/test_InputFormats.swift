@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 import XCTest
 @testable import Forge
 
@@ -64,5 +65,21 @@ final class InputFormatsTests: XCTestCase {
     XCTAssertTrue(kinds.isSuperset(of: [.image, .video, .audio, .document, .data, .subtitle]))
     XCTAssertTrue(InputFormats.groups.allSatisfy { !$0.extensions.isEmpty })
     XCTAssertTrue(InputFormats.groups.first { $0.kind == .image }!.extensions.contains("png"))
+  }
+}
+
+/// A format is shown by the name people write it with: WebP, not WEBP.
+final class FormatNameTests: XCTestCase {
+  func test_aFormatIsShownAsItIsWritten() throws {
+    XCTAssertEqual(FormatCatalog.name(for: try XCTUnwrap(UTType(filenameExtension: "webp"))), "WebP")
+    XCTAssertEqual(FormatCatalog.name(for: .jpeg), "JPEG")
+    XCTAssertEqual(OutputFormat(type: UTType(filenameExtension: "webp")).label, "WebP")
+    XCTAssertEqual(PresetChip.text(.convertFormat(to: try XCTUnwrap(UTType(filenameExtension: "webp")))), "WebP")
+  }
+
+  func test_aSizeIsSaidInPixels() {
+    XCTAssertEqual(PresetChip.text(.resize(width: 800, height: nil, fitMode: .proportional)), "800 px wide")
+    XCTAssertEqual(PresetChip.text(.resize(width: nil, height: 600, fitMode: .proportional)), "600 px tall")
+    XCTAssertEqual(PresetChip.text(.resize(width: 1080, height: 1080, fitMode: .cropCenter)), "1080 × 1080 px")
   }
 }

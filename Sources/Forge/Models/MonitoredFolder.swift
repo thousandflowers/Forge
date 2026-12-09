@@ -30,30 +30,15 @@ struct MonitoredFolder: Identifiable, Codable, Hashable, Sendable {
     url.lastPathComponent
   }
 
-  /// The folder as a sentence, the way Shortcuts lists an automation.
-  var arrivalSentence: String {
-    let place = Self.abbreviated(url)
-    guard onlyWhenRenamed else { return "When files arrive in \(place)" }
-    return namesAsk ? "When files are renamed in \(place)" : "When files are put in a named subfolder of \(place)"
-  }
-
-  /// What happens to them, in the same words: which preset, where the copies
-  /// go, whether subfolders count.
-  func detail(presetName: String) -> String {
-    let destination: String
-    switch destinationMode {
-    case .overwrite: destination = "replaces the originals"
-    case .copyTo: destination = destinationURL.map { "copies into \(Self.abbreviated($0))" } ?? "copies, but no folder is chosen"
-    case .moveTo: destination = destinationURL.map { "moves into \(Self.abbreviated($0))" } ?? "moves, but no folder is chosen"
-    }
-    return [presetName, destination, subfolders.detail]
-      .joined(separator: " · ")
-  }
-
-  /// `~/Downloads` rather than `/Users/somebody/Downloads`.
+  /// `~/Downloads` rather than `/Users/somebody/Downloads`: from the home the
+  /// account has, and the one Forge was given, where it was given another.
   static func abbreviated(_ url: URL) -> String {
-    (url.standardizedFileURL.path as NSString).abbreviatingWithTildeInPath
+    let path = url.standardizedFileURL.path
+    guard let home = accountHome, path.hasPrefix(home + "/") else { return (path as NSString).abbreviatingWithTildeInPath }
+    return "~" + path.dropFirst(home.count)
   }
+
+  private static let accountHome: String? = getpwuid(getuid()).map { String(cString: $0.pointee.pw_dir) }
 }
 
 extension MonitoredFolder {
@@ -86,6 +71,8 @@ extension MonitoredFolder {
     // And something to ask it of: see `Subfolders.converts(from:)`.
     let asked = subfolders.converts(from: converts)
     if asked != converts { converts = asked }
+    // Saved when When had four answers: as the two it has now say it.
+    self = asTheyAskNow
   }
 }
 
@@ -102,40 +89,6 @@ extension MonitoredFolder {
     static let placed = Converts(rawValue: 1 << 1)
     static let everything: Converts = []
     static let renamedOrPlaced: Converts = [.renamed, .placed]
-
-    /// The ticks, in the order they are offered under Everything.
-    static let choices: [Converts] = [.renamed, .placed]
-
-    /// What a tick is called. Everything is the one for none of them.
-    var title: String {
-      switch self {
-      case .renamed: return "Renamed files"
-      case .placed: return "Files put in a named subfolder"
-      default: return "Everything"
-      }
-    }
-
-    var explanation: String {
-      let once = WordMark.word(PathWords.Lasting.once.rawValue), always = WordMark.word(PathWords.Lasting.always.rawValue)
-      switch self {
-      case .renamedOrPlaced:
-        return "A file is left alone until its name says what it wants: photo_max2MB, photo_privacy, or a preset’s own word. "
-          + "One put into a subfolder like Trip_800px is converted as it lands, unless the subfolder says \(once)."
-      case .renamed:
-        return "A file is left alone until its name says what it wants, in a subfolder like Trip_800px too, unless the subfolder says \(always)."
-      case .placed:
-        return "A file put into a subfolder like Trip_800px is converted as it lands, unless the subfolder says \(once). "
-          + "Anywhere else it is left alone, whatever it is called."
-      default: return "Whatever lands in the folder is converted."
-      }
-    }
-
-    /// A tick put on, or taken off: the last one off leaves Everything.
-    func toggled(_ choice: Converts) -> Converts { symmetricDifference(choice) }
-
-    /// Everything ticked takes the others off. Taken off, there has to be
-    /// something that asks: both do.
-    func settingEverything(_ on: Bool) -> Converts { on ? .everything : isEmpty ? .renamedOrPlaced : self }
 
     /// Which subfolders are watched once this is chosen. Only what is put
     /// into a named subfolder, with none watched, would convert nothing:
@@ -164,23 +117,6 @@ extension MonitoredFolder {
   enum Subfolders: String, Codable, CaseIterable, Sendable {
     case none, named, all
 
-    var title: String {
-      switch self {
-      case .none: return "None"
-      case .named: return "Named only"
-      case .all: return "All"
-      }
-    }
-
-    /// What that comes to, under the choice.
-    var explanation: String {
-      switch self {
-      case .none: return "Only what lands in the folder itself."
-      case .named: return "Also what lands in a subfolder whose name says what it wants, like Trip_800px."
-      case .all: return "Also what lands in any subfolder."
-      }
-    }
-
     /// Before a folder said whether its named subfolders ask: one that
     /// watched all of them for renames left a file put into `Trip_800px`
     /// alone, and goes on doing so. `forge watch --recursive` is the same.
@@ -190,15 +126,6 @@ extension MonitoredFolder {
     /// round: with none watched, a file put into one asks nothing by itself,
     /// and a name asks again.
     func converts(from now: Converts) -> Converts { self == .none && now == .placed ? .renamedOrPlaced : now }
-
-    /// As it is said in a folder's line.
-    var detail: String {
-      switch self {
-      case .none: return "subfolders ignored"
-      case .named: return "named subfolders too"
-      case .all: return "subfolders too"
-      }
-    }
 
     /// - Parameter below: the folders between the watched one and the file,
     ///   the nearest to the watched one first.

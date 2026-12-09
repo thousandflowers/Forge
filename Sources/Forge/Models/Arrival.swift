@@ -148,7 +148,9 @@ struct AskRequest: Equatable {
     case parameter(PresetParameter)
 
     /// Wanted now and then: kept under More, so that the rest is close at hand.
-    var isSecondary: Bool { [.tool, .cut, .size, .privacy].contains(self) }
+    /// What is done to it is not: its round controls are reached for as often
+    /// as a format is.
+    var isSecondary: Bool { [.cut, .size, .privacy].contains(self) }
 
     /// What is being chosen, whoever asks.
     var kind: PresetParameter.Kind? {
@@ -296,9 +298,7 @@ enum AskOptions {
     case .privacy:
       return [Choice(label: question.title, value: .flag(true))]
     case .tool:
-      return Tool.handy(for: kind)
-        .filter { tool in files.allSatisfy { tool.suits($0.fileType) } }
-        .map { Choice(label: $0.title, value: .tool($0)) }
+      return Tool.offered(Tool.handy(for: kind), for: files).map { Choice(label: $0.title, value: .tool($0)) }
     case .language:
       guard kind == .video || kind == .audio else { return [] }
       return spoken.map { tag in Choice(label: Locale.current.localizedString(forLanguageCode: tag) ?? tag, value: .language(tag)) }

@@ -214,7 +214,6 @@ final class PreviewRun: ObservableObject {
       let result = try await coordinator.preview(group.representative, with: group.preset, into: scratch)
 
       var summary = group.representative.fileSize.sizeText + " → " + result.outputSize.sizeText
-      if let quality = result.appliedQuality { summary += ", Q\(quality)" }
       if let size = result.outputDimensions { summary += ", \(size.width) × \(size.height)" }
 
       let written = 1 + result.additionalOutputs.count

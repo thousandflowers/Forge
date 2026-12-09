@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import UniformTypeIdentifiers
 
 /// Runs conversions, decides where their output lands, and keeps every write
@@ -103,12 +104,16 @@ actor ProcessingCoordinator {
           outputURL: result.outputURL,
           additionalOutputs: result.additionalOutputs.isEmpty ? nil : result.additionalOutputs,
           destinationFolder: destinationURL,
-          actions: preset.actions,
+          // What was done, folders' words and all: what the preset says
+          // alone is not what came out of `Trip_500px`.
+          actions: preset.done(to: file),
           presetName: preset.name,
           backupURL: result.backupURL,
           isSomethingElse: preset.tools(for: file).contains(where: \.makesSomethingElse) || ProcessingHistory.isSomethingElse(result.outputURL, than: file.fileType) ? true : nil,
           folder: preset.folderRun,
-          words: Self.words(of: file, for: preset)
+          words: Self.words(of: file, for: preset),
+          origin: preset.origin,
+          note: result.note
         )
         // The record is bookkeeping. A conversion whose output is written and
         // whose history could not be saved is a conversion that worked.
@@ -119,6 +124,7 @@ actor ProcessingCoordinator {
         }
         return history
       } catch {
+        let error = Unreadable.explained(error, for: file)
         let history = ProcessingHistory(
           fileURL: file.url,
           ruleId: preset.id,
@@ -134,9 +140,10 @@ actor ProcessingCoordinator {
           outputURL: nil,
           additionalOutputs: nil,
           destinationFolder: destinationURL,
-          actions: preset.actions,
+          actions: preset.done(to: file),
           presetName: preset.name,
-          folder: preset.folderRun
+          folder: preset.folderRun,
+          origin: preset.origin
         )
         try? await self.persistence.appendHistory(history)
         throw error
@@ -255,6 +262,10 @@ actor ProcessingCoordinator {
     // What is written into the file's own name beats the preset, because
     // somebody typed it onto that file for this conversion.
     var chains: [(branch: String?, actions: [Operation])] = []
+    // Pages are counted in what it becomes: an RTF made into a PDF is divided
+    // by the PDF's pages.
+    let counting = FileManager.default.temporaryDirectory.appendingPathComponent("forge-count-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: counting) }
     // `_800px_1600px`: one of each.
     let widths = NameTokens.widths(file.fileName)
     let wanted: [(branch: String?, actions: [Operation])] = widths.count < 2 ? resolution.chains : resolution.chains.flatMap { chain in
@@ -266,17 +277,18 @@ actor ProcessingCoordinator {
     for chain in wanted {
       // The folders first and the name over them: the nearer word wins.
       // `_800px_1600px` on the file itself is one of each, whatever a folder says.
-      var inherited = preset.inherited
-      if widths.count > 1 { inherited.width = nil }
-      let folders = NameTokens.applying(inherited, to: chain.actions, of: file.fileType)
-      var actions = NameTokens.applying(to: folders, from: file.fileName, tools: preset.readsTools, width: widths.count < 2).settlingFormat(of: file.fileType)
+      var actions = preset.withWords(chain.actions, for: file, widths: widths.count)
       if actions.tools.contains(.pictures) { actions = try PDFPictures.settled(actions, for: file) }
       if actions.tools.contains(.lighter) {
         preset.onlyIfLighter = true
         actions = try Lighter.settled(actions, for: file)
       }
       try Self.refuseToolsThatDoNotSuit(file, in: actions)
-      guard let parts = try await Division.chains(for: actions, of: file) else {
+      // ponytail: each page is made from the file again; one made copy for all
+      // of them if a long document divided this way is ever slow.
+      let byPages = actions.tools.contains { if case .divide(let division) = $0, case .pages = division { return true } else { return false } }
+      let counted = byPages ? try await madeFirst(file.url, of: file, for: actions, in: counting) : nil
+      guard let parts = try await Division.chains(for: actions, of: counted ?? file) else {
         chains.append((chain.branch, actions))
         continue
       }
@@ -381,13 +393,37 @@ actor ProcessingCoordinator {
       outputDimensions: nil,
       duration: combined.duration,
       additionalOutputs: [],
-      appliedQuality: combined.appliedQuality
+      appliedQuality: combined.appliedQuality,
+      note: combined.note
     )
+  }
+
+  /// The file made into the format asked for, where a change asked for is
+  /// one for that format and not for the file as it is. Nil where none is.
+  private func madeFirst(_ source: URL, of file: ProcessableFile, for operations: [Operation], in folder: URL) async throws -> ProcessableFile? {
+    guard let target = operations.lazy.compactMap({ if case .convertFormat(let to) = $0 { return to } else { return nil } }).first,
+          operations.tools.contains(where: { !$0.suits(file.fileType) && $0.suits(target) }) else { return nil }
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let made = folder.appendingPathComponent((file.fileName as NSString).deletingPathExtension)
+      .appendingPathExtension(Conversions.fileExtension(of: target))
+    let converting = operations.filter { if case .tool = $0 { return false } else { return true } }
+    for candidate in processors where candidate.canProcess(file) {
+      do {
+        _ = try await candidate.process(source, to: made, with: converting) { _ in }
+        return try ProcessableFile(url: made)
+      } catch let error as ProcessingError {
+        guard case .unsupportedConversion = error else { throw error }
+        try? FileManager.default.removeItem(at: made)
+      }
+    }
+    throw ProcessingError.unsupportedConversion(from: file.fileType, to: target)
   }
 
   /// A tool that does nothing to a file is said, not skipped.
   private static func refuseToolsThatDoNotSuit(_ file: ProcessableFile, in actions: [Operation]) throws {
-    guard let tool = actions.tools.first(where: { !$0.suits(file.fileType) }) else { return }
+    // A change for what it becomes is made once it is that.
+    let becomes = actions.compactMap { if case .convertFormat(let to) = $0 { return to } else { return nil } }
+    guard let tool = actions.tools.first(where: { tool in !tool.suits(file.fileType) && !becomes.contains(where: tool.suits) }) else { return }
     let what = ConvertKind(fileType: file.fileType)?.plural ?? "this kind of file"
     throw ProcessingError.conversionFailed(reason: "“\(tool.title)” does not work on \(file.fileType.conforms(to: .pdf) ? "PDFs" : what).")
   }
@@ -434,7 +470,8 @@ actor ProcessingCoordinator {
       // folder did not know they were Forge's.
       additionalOutputs: first.additionalOutputs
         + results.dropFirst().flatMap { [$0.outputURL] + $0.additionalOutputs },
-      appliedQuality: first.appliedQuality
+      appliedQuality: first.appliedQuality,
+      note: results.lazy.compactMap(\.note).first
     )
   }
 
@@ -504,10 +541,14 @@ actor ProcessingCoordinator {
   /// The end of a move: the original goes, unless one of the files just
   /// written took its place.
   ///
-  /// The one place an original is deleted, and it asks first: every file that
-  /// replaces it has to be there and whole. A full disk used to leave an empty
-  /// file in its place, and the original went all the same.
-  private func removeSource(of file: ProcessableFile, unlessAmong written: [URL]) throws {
+  /// The one place an original is taken away, and it asks first: every file
+  /// that replaces it has to be there and whole. A full disk used to leave an
+  /// empty file in its place, and the original went all the same. It goes to
+  /// the Trash: deleted outright, a move was the one thing Forge did that
+  /// could not be taken back.
+  /// - Parameter keptInBackups: true where Backups already holds it, as
+  ///   `--overwrite` keeps it: the Trash would hold a second copy.
+  private func removeSource(of file: ProcessableFile, unlessAmong written: [URL], keptInBackups: Bool = false) throws {
     let source = file.url.standardizedFileURL
     guard !written.contains(where: { $0.standardizedFileURL == source }),
           FileManager.default.fileExists(atPath: source.path) else { return }
@@ -521,7 +562,17 @@ actor ProcessingCoordinator {
         at: folder, for: file.fileName
       )
     }
-    try FileManager.default.removeItem(at: source)
+    if keptInBackups {
+      try FileManager.default.removeItem(at: source)
+      return
+    }
+    do {
+      _ = try persistence.trash(source)
+    } catch {
+      throw ProcessingError.conversionFailed(
+        reason: "\(file.fileName) could not be put in the Trash, so it was left where it was: \(error.localizedDescription)"
+      )
+    }
   }
 
   /// Every format the preset asks for, in the order it asks.
@@ -625,13 +676,27 @@ actor ProcessingCoordinator {
     if operations.tools.contains(.lock), UTType(filenameExtension: plan.workURL.pathExtension) != .pdf {
       throw ProcessingError.conversionFailed(reason: "Only a PDF can have a password put on it.")
     }
-    attempt = try await WholeFileTools.attempt(operations, on: source, of: file.fileType, to: plan.workURL, progress: progress)
-    for candidate in processors where attempt == nil && candidate.canProcess(file) {
+    // A change for what it becomes and not what it is - Divide page by page
+    // on an RTF made into a PDF: made into that first, out of sight, and the
+    // change is made to that.
+    var reading = file, asked = operations
+    if let made = try await madeFirst(source, of: file, for: operations, in: opened) {
+      source = made.url
+      reading = made
+      asked = operations.filter { if case .tool = $0 { return true } else { return false } }
+    }
+    let note = try await PartAsked.note(for: asked, on: source)
+    attempt = try await WholeFileTools.attempt(asked, on: source, of: reading.fileType, to: plan.workURL, progress: progress)
+    // Asked for nothing its pixels show, a picture keeps them as they are.
+    if attempt == nil, FormatCatalog.isReadableImage(reading.fileType) {
+      attempt = KeptPixels.attempt(asked: preset.actions, operations: asked, on: source, to: plan.workURL)
+    }
+    for candidate in processors where attempt == nil && candidate.canProcess(reading) {
       do {
         attempt = try await candidate.process(
           source,
           to: plan.workURL,
-          with: operations,
+          with: asked,
           progress: progress
         )
         break
@@ -707,7 +772,7 @@ actor ProcessingCoordinator {
 
     if plan.removesSource {
       do {
-        try removeSource(of: file, unlessAmong: [committed.primary] + committed.extras)
+        try removeSource(of: file, unlessAmong: [committed.primary] + committed.extras, keptInBackups: backup != nil)
       } catch {
         // What arrived is not whole, and is not left looking like a result.
         ([committed.primary] + committed.extras).forEach { try? FileManager.default.removeItem(at: $0) }
@@ -724,7 +789,8 @@ actor ProcessingCoordinator {
       duration: result.duration,
       additionalOutputs: committed.extras,
       appliedQuality: result.appliedQuality,
-      backupURL: backup
+      backupURL: backup,
+      note: note ?? result.note
     )
   }
 
@@ -800,6 +866,16 @@ actor ProcessingCoordinator {
       folder = home
     }
 
+    // Pages and frames are numbered from the first: `three-001.png` beside
+    // `three-002.png`. Left plain, the first sorted after the rest in the Finder.
+    if let digits = Self.pageDigits(of: extras, workBase: workBase) {
+      let ext = primary.pathExtension
+      let name = "\(finalBase)-" + String(repeating: "0", count: digits - 1) + "1"
+      let numbered = try reserveUniqueURL(primary.deletingLastPathComponent().appendingPathComponent(ext.isEmpty ? name : "\(name).\(ext)"))
+      _ = try fileManager.replaceItemAt(numbered, withItemAt: primary)
+      primary = numbered
+    }
+
     let moved = try extras.map { extra -> URL in
       let suffix = extra.deletingPathExtension().lastPathComponent.replacingOccurrences(of: workBase, with: "")
       let ext = extra.pathExtension
@@ -819,6 +895,16 @@ actor ProcessingCoordinator {
     }
 
     return (primary, moved)
+  }
+
+  /// How many digits the page numbers of `extras` have, where every one is a
+  /// page or frame after the first (`work-002.png`). Nil where there are none,
+  /// or where one is a companion of another name, such as an OBJ's `.mtl`.
+  static func pageDigits(of extras: [URL], workBase: String) -> Int? {
+    let suffixes = extras.map { $0.deletingPathExtension().lastPathComponent.replacingOccurrences(of: workBase, with: "") }
+    let arePages = suffixes.allSatisfy { $0.count >= 4 && $0.first == "-" && $0.dropFirst().allSatisfy(\.isASCII) && $0.dropFirst().allSatisfy(\.isNumber) }
+    guard arePages, let shortest = suffixes.map(\.count).min() else { return nil }
+    return shortest - 1
   }
 
   private func backUp(_ url: URL) throws -> URL {
@@ -852,10 +938,11 @@ actor ProcessingCoordinator {
     let outputExtension = asked
       ?? ((format.tags[.filenameExtension] ?? []).contains(own.lowercased()) ? own : nil)
       ?? FormatCatalog.fileExtension(for: format) ?? own
-    let suffix = Self.sizeSuffix(for: preset)
     let context = Self.nameContext(
-      for: file, preset: preset, operations: operations, extension: outputExtension, counter: counter
+      for: file, preset: preset, operations: operations, extension: outputExtension, counter: counter,
+      saysDone: destinationMode != .overwrite
     )
+    let suffix = Self.sizeSuffix(for: preset, file: file, name: context.name)
 
     switch destinationMode {
     case .overwrite:
@@ -1002,7 +1089,8 @@ actor ProcessingCoordinator {
     preset: RulePreset,
     operations: [Operation],
     extension ext: String,
-    counter: Int?
+    counter: Int?,
+    saysDone: Bool = false
   ) -> NameTemplate.Static {
     var answers: [String: String] = [:]
     for parameter in preset.parameters {
@@ -1021,7 +1109,9 @@ actor ProcessingCoordinator {
     var stem = preset.readsTools ? NameTokens.spent(file.fileName) : called.deletingPathExtension
     if preset.isAnswered { stem = NameTokens.answered(stem, ext: called.pathExtension) }
     return NameTemplate.Static(
-      name: NameTokens.withoutWidths(preset.untriggered(stem: stem)),
+      // A copy says what its name asked for; a file replaced in place keeps
+      // the name it had before it was renamed to ask.
+      name: NameTokens.withoutWidths(preset.untriggered(stem: stem)) + (saysDone && preset.readsTools ? NameTokens.done(file.fileName) : ""),
       parent: file.url.deletingLastPathComponent().lastPathComponent,
       // The file's own date where the filesystem knows one, since a template
       // asking for a date is asking about the photograph, not about now.
@@ -1098,21 +1188,38 @@ actor ProcessingCoordinator {
   /// A resize puts its size in the name. Converting one picture to three sizes
   /// used to give `photo.jpg`, `photo 2.jpg` and `photo 3.jpg`, which says
   /// nothing about which is which.
-  private static func sizeSuffix(for preset: RulePreset) -> String {
+  ///
+  /// The size is the one made, and is said once: `qa1_600px.png` came out
+  /// `qa1_600px-600`, and 1280 x 720 on a 6000 x 4000 picture, 1080 wide,
+  /// was called `big-1280`.
+  private static func sizeSuffix(for preset: RulePreset, file: ProcessableFile, name: String) -> String {
+    // What the name it is given says already.
+    let named = NameTokens.read(name + "." + file.url.pathExtension)
     // Two shares of one picture are two names as well.
-    if let said = preset.actions.tools.first(where: \.saysASize) { return "-" + said.word }
-    guard let resize = preset.resize else { return "" }
-    switch (resize.width, resize.height) {
-    case let (width?, _): return "-\(width)"
-    case let (nil, height?): return "-\(height)"
-    case (nil, nil): return ""
+    if let said = preset.actions.tools.first(where: \.saysASize) { return named.tools.contains(said) ? "" : "-" + said.word }
+    guard let resize = preset.resize, let asked = resize.width ?? resize.height else { return "" }
+    if let width = resize.width, NameTokens.widths(name + ".x") == [width] { return "" }
+    return "-\(widthMade(by: resize, of: file) ?? asked)"
+  }
+
+  /// The width a box makes: the picture keeps its shape inside it. Nil where
+  /// there is no box, or the picture's size is not known yet.
+  private static func widthMade(by resize: ResizeSpec, of file: ProcessableFile) -> Int? {
+    guard resize.fitMode == .proportional, let width = resize.width, let height = resize.height,
+          var size = file.dimensions.map({ CGSize(width: $0.width, height: $0.height) }), size.width > 0, size.height > 0 else { return nil }
+    // A photograph stored on its side is resized standing up.
+    if let source = CGImageSourceCreateWithURL(file.url as CFURL, nil), ImageProcessor.orientation(of: source).rawValue > 4 {
+      size = CGSize(width: size.height, height: size.width)
     }
+    return Int((size.width * min(CGFloat(width) / size.width, CGFloat(height) / size.height)).rounded())
   }
 
   private static let backupStamp: DateFormatter = {
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.timeZone = TimeZone(secondsFromGMT: 0)
+    // The clock on the wall, which is the one somebody looks for a backup
+    // by: in UTC, one made at 03:33 in Venice was called 02:33.
+    formatter.timeZone = .current
     formatter.dateFormat = "yyyyMMdd-HHmmss"
     return formatter
   }()

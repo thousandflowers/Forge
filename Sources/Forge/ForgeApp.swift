@@ -119,6 +119,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     PDFLock.ask = { await PasswordPrompt.ask($0) }
     service.convert = { [inbox] in inbox.receive($0) }
     NSApplication.shared.servicesProvider = service
+    // Made at launch, or nothing looks for a newer Forge until the menu is used.
+    _ = Updates.shared
   }
 
   /// Opened again while it runs, from the Finder, Spotlight or the Dock, with
@@ -175,13 +177,17 @@ struct ForgeCommands: Commands {
   @ObservedObject var responder: ResponderUndo
 
   var body: some Commands {
+    CommandGroup(after: .appInfo) {
+      if let updates = Updates.shared { CheckForUpdates(updates: updates) }
+    }
     CommandGroup(replacing: .newItem) {
       Button("New Preset…") { model.presetEditor = PresetEditorRequest(preset: nil) }
         .keyboardShortcut("n")
         .disabled(model.presetEditor != nil)
       Button("Add Files…") { addFiles() }
         .keyboardShortcut("o")
-      Menu("Start Next Conversion") { StartChoices(batch: batch) }
+      // Named as the control under the list is, which it mirrors.
+      Menu(StartChoices.label(for: batch.startsAt)) { StartChoices(batch: batch) }
       Divider()
       // Not ⌘T, which is Show Fonts, and not "Cut", which is Edit ▸ Cut.
       Button("Trim Video…") { trim() }
@@ -276,6 +282,17 @@ struct ForgeCommands: Commands {
     panel.canChooseFiles = true
     panel.prompt = "Add"
     return panel.runModal() == .OK ? panel.urls : nil
+  }
+}
+
+/// "Check for Updates…", in the menu and in Settings: grey while a check is
+/// already going.
+struct CheckForUpdates: View {
+  @ObservedObject var updates: Updates
+  var title = "Check for Updates…"
+
+  var body: some View {
+    Button(title) { updates.check() }.disabled(!updates.canCheck)
   }
 }
 

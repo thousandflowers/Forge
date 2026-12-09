@@ -120,6 +120,13 @@ enum PrivacyFilter {
   /// `{MakerCanon}`. The maker is in the name.
   private static let makersOwn = "{Maker"
 
+  /// Whatever the chain says to leave behind, minus the two things that are
+  /// never left behind, and the one thing each word of its own says to leave.
+  static func filter(_ properties: [CFString: Any], by operations: [Operation]) -> [CFString: Any] {
+    let kept = filter(filter(properties, to: policy(in: operations)), toWithin: roughness(in: operations))
+    return filter(kept, without: parts(in: operations))
+  }
+
   /// The properties to write, given the ones that were read.
   static func filter(
     _ properties: [CFString: Any],

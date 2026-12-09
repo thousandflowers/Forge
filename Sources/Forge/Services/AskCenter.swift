@@ -68,14 +68,6 @@ final class AskSession: ObservableObject {
   struct Weight: Equatable {
     let bytes: Int64?
     let shape: Dimensions?
-
-    /// The shape is said where it is another one.
-    func words(from source: ProcessableFile?) -> (short: String, full: String) {
-      guard let bytes else { return ("Not for this file", "Not for this file") }
-      let size = bytes.sizeText
-      guard let shape, shape != source?.dimensions else { return (size, size) }
-      return (size, "\(size) · \(shape.width) × \(shape.height)")
-    }
   }
 
   enum State {
@@ -163,6 +155,14 @@ final class AskSession: ObservableObject {
   /// Files of one kind are asked about; of several, nothing suits them all.
   var isMixed: Bool { Set(files.map { ConvertKind(fileType: $0.fileType) }).count > 1 }
 
+  /// Several kinds, each made into what its kind most often becomes, said in
+  /// a line. Nil for one kind, or where none of them would change.
+  var usualSummary: String? { isMixed ? ConvertKind.usualSummary(of: files) : nil }
+  /// Each its usual way was chosen: every file gets a chain of its own.
+  private(set) var isUsual = false
+
+  func chooseEachUsual() { isUsual = true }
+
   /// A lone question is answered by pressing the answer.
   var answersAtOnce: Bool { questions.count == 1 && questions[0] != .privacy }
 
@@ -215,11 +215,13 @@ final class AskSession: ObservableObject {
       return
     }
     for (index, file) in files.enumerated() {
+      // Each its usual way: a file already in its usual format stays as it is.
+      guard let chain = isUsual ? ConvertKind.usualPreset(for: file) : preset else { continue }
       do {
         let count = Double(files.count)
         outputs += try await Self.$progress.withValue({ [weak self] share in
           Task { @MainActor in self?.advance(to: (Double(index) + share) / count) }
-        }) { try await convert(file, preset) }
+        }) { try await convert(file, chain) }
       } catch is CancellationError {
         state = .failed("Stopped before it finished.")
         return
@@ -263,7 +265,14 @@ final class AskSession: ObservableObject {
   /// By enough to be told: a picture written again is always a little off.
   func isHeavier(_ bytes: Int64?) -> Bool {
     guard let bytes, let file = files.first else { return false }
-    return Double(bytes) > Double(file.fileSize) * 1.05
+    return Foresight.isBigger(bytes, than: file.fileSize)
+  }
+
+  /// What a choice would make of the first file, once trying it has said.
+  func foresight(_ answer: AskRequest.Answer, for question: AskRequest.Question) -> Foresight? {
+    guard let file = files.first, let made = measured[answer] else { return nil }
+    let chain = request.answered(with: answers.merging([question: answer]) { _, new in new }).actions
+    return Foresight.of(file.fileType, size: file.fileSize, shape: file.dimensions, chain: chain, made: made)
   }
 
   /// Measured once it is open: weighing a picture takes all the Mac has, and the
@@ -294,7 +303,9 @@ final class AskSession: ObservableObject {
       .filter { measured[$0.1] == nil && seen.insert($0.1).inserted }
     let given = answers
     measuring = (0..<Self.atOnce).map { _ in
-      Task { [weak self] in
+      // Behind whatever is on the screen: the menu is being pointed at, or
+      // dragged over, while this goes on.
+      Task(priority: .utility) { [weak self] in
         while !Task.isCancelled, let self, let next = self.nextToMeasure() {
           let weight = await self.weigh(next.answer, for: next.question, of: file, given: given, by: preview)
           guard !Task.isCancelled else { return }

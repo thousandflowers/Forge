@@ -186,7 +186,7 @@ final class Lesson: ObservableObject {
     case .kind: return name.hasPrefix(WelcomeSamples.recipe) && to != nil && to != "jpg"
     case .word: return from == "wav" && name.contains(WordMark.current)
     case .drag: return from == "png" && !name.contains(WordMark.current)
-    case .scan: return from == "jpg" && name.contains("_scan")
+    case .scan: return from == "jpg" && name.contains(WordMark.typed("_scan"))
     }
   }
 

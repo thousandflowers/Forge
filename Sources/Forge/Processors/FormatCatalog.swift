@@ -38,7 +38,7 @@ enum FormatCatalog {
   /// Where the name in the identifier is not the one anybody types. The rule
   /// below prefers the identifier's own word, which is right for TOML (the
   /// system prefers `cfg`) and wrong for Markdown, written as `.markdown`.
-  private static let whatPeopleCallIt: [String: String] = ["net.daringfireball.markdown": "md", "public.vcard": "vcf"]
+  private static let whatPeopleCallIt: [String: String] = ["net.daringfireball.markdown": "md", "public.vcard": "vcf", "public.jpeg": "jpg"]
 
   /// The format an extension names, where Forge knows of one.
   static func type(named format: String) -> UTType? {
@@ -65,6 +65,16 @@ enum FormatCatalog {
     }
     return type.preferredFilenameExtension
   }
+
+  /// The format as people write it: its extension in capitals, unless it is
+  /// written otherwise.
+  static func name(for type: UTType) -> String? { fileExtension(for: type).map(name(ofExtension:)) }
+
+  static func name(ofExtension pathExtension: String) -> String {
+    writtenOtherwise[pathExtension.lowercased()] ?? pathExtension.uppercased()
+  }
+
+  private static let writtenOtherwise = ["webp": "WebP", "jpg": "JPEG"]
 
   static func isRasterizableVector(_ type: UTType) -> Bool {
     rasterizableVectorTypes.contains { type == $0 || type.conforms(to: $0) }

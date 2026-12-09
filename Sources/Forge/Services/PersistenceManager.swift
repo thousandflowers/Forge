@@ -45,6 +45,22 @@ actor PersistenceManager {
   /// Copies of files taken before an in-place conversion replaces them.
   nonisolated var backupsDirectory: URL { root.appendingPathComponent("Backups") }
 
+  /// Where an original that a move takes away is put: nil for the Trash. A
+  /// store kept anywhere but Forge's own folder is a test's, and keeps a
+  /// trash of its own beside it, so that a test run never fills the real one.
+  nonisolated var trashFolder: URL? {
+    root.standardizedFileURL == Self.supportDirectory.standardizedFileURL ? nil : root.appendingPathComponent("Trash")
+  }
+
+  /// Put where it can be found and put back. - Returns: where it is now.
+  nonisolated func trash(_ url: URL) throws -> URL? {
+    guard let trashFolder else { return try Undo.trash(url) }
+    try FileManager.default.createDirectory(at: trashFolder, withIntermediateDirectories: true)
+    let kept = try ProcessingCoordinator.freeURL(trashFolder.appendingPathComponent(url.lastPathComponent))
+    try FileManager.default.moveItem(at: url, to: kept)
+    return kept
+  }
+
   // MARK: - Presets
 
   func savePreset(_ preset: RulePreset) async throws {
@@ -132,10 +148,25 @@ actor PersistenceManager {
     cachedStamp = historyStamp()
   }
 
-  func markUndone(_ id: UUID) async throws {
+  func markUndone(_ id: UUID, record: Undone? = nil) async throws {
+    try await markUndone([id], records: record.map { [id: $0] } ?? [:])
+  }
+
+  /// Written once for a row of many, each with where its files went.
+  func markUndone(_ ids: [UUID], records: [UUID: Undone] = [:]) async throws {
+    let now = Date()
+    try rewrite(Set(ids)) { $0.undoneAt = now; $0.undoneTo = records[$0.id] }
+  }
+
+  /// Done again: as it was before its Undo.
+  func markRedone(_ ids: [UUID]) async throws {
+    try rewrite(Set(ids)) { $0.undoneAt = nil; $0.undoneTo = nil }
+  }
+
+  private func rewrite(_ marked: Set<UUID>, _ change: (inout ProcessingHistory) -> Void) throws {
     var history = try loadHistory()
-    guard let index = history.firstIndex(where: { $0.id == id }) else { return }
-    history[index].undoneAt = Date()
+    guard history.contains(where: { marked.contains($0.id) }) else { return }
+    for index in history.indices where marked.contains(history[index].id) { change(&history[index]) }
     let data = try JSONEncoder().encode(history)
     try data.write(to: historyFile, options: .atomic)
     cachedHistory = history

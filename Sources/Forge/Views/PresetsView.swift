@@ -12,7 +12,7 @@ struct PresetsView: View {
 
   private var found: [RulePreset] {
     model.presets.filter { preset in
-      LibraryGrid.matches([preset.name, preset.description, preset.triggerWord ?? ""] + preset.actions.map(PresetChip.text), search)
+      LibraryGrid.matches([preset.name, preset.description, preset.triggerWord ?? ""] + PresetChip.said(preset.actions), search)
     }
   }
 
@@ -165,6 +165,8 @@ struct PresetCard<Actions: View>: View {
 
   /// What is turned off dims its words, never the switch that turns it back on.
   private static var dimmed: Double { 0.5 }
+  private static var mostTags: Int { 2 }
+  private static var afterSwitch: CGFloat { 10 }
 
   var body: some View {
     ItemCard(icon: preset.cardSymbol, tint: preset.category.tint, title: preset.name, detail: preset.description, isDimmed: !isEnabled) {
@@ -172,7 +174,7 @@ struct PresetCard<Actions: View>: View {
         if !deliverable {
           Image(systemName: "exclamationmark.triangle.fill")
             .foregroundStyle(Color.heavier)
-            .help("This Mac cannot write \(preset.targetFormat.flatMap(FormatCatalog.fileExtension(for:))?.uppercased() ?? "that format"). Edit or delete this preset.")
+            .help("This Mac cannot write \(preset.targetFormat.flatMap(FormatCatalog.name(for:)) ?? "that format"). Edit or delete this preset.")
             .accessibilityLabel(Text("Cannot be written on this Mac"))
         }
         if let word = preset.triggerWord {
@@ -188,8 +190,11 @@ struct PresetCard<Actions: View>: View {
           .fixedSize()
           .help(isEnabled ? "Offered when you convert" : "Kept, and offered nowhere")
           .accessibilityLabel(Text("In Convert, \(preset.name)"))
-        TagRow(texts: preset.actions.map(PresetChip.text))
+        // Two at most, as on the Store's card, and room between them and
+        // the switch: they read as what it does, not as part of the switch.
+        TagRow(texts: PresetChip.said(preset.actions), most: Self.mostTags)
           .opacity(isEnabled ? 1 : Self.dimmed)
+          .padding(.leading, Self.afterSwitch)
         Spacer(minLength: 0)
         MoreMenu(for: preset.name, items: actions)
       }
@@ -222,23 +227,27 @@ extension RulePreset {
 
 /// What a step is, in a word or two.
 enum PresetChip {
+  /// The steps as said everywhere but the preset editor: the quality number
+  /// is set and read there alone.
+  static func said(_ actions: [Operation]) -> [String] { actions.filter { !$0.isQuality }.map(text) }
+
   static func text(_ action: Operation) -> String {
     switch action {
     case .convertFormat(let to):
-      return (FormatCatalog.fileExtension(for: to) ?? "fmt").uppercased()
-    case .resize(let width, let height, _):
+      return FormatCatalog.name(for: to) ?? "FMT"
+    case .resize(let width, let height, let mode):
       switch (width, height) {
-      case let (width?, height?): return "\(width) × \(height)"
-      case let (width?, nil): return "\(width) wide"
-      case let (nil, height?): return "\(height) tall"
+      // A box it fits inside: no side longer, the shape its own. Said as a
+      // size, 1280 × 1280 read as a square it never is.
+      case let (width?, height?) where mode == .proportional:
+        return width == height ? "up to \(width) px" : "up to \(width) × \(height) px"
+      case let (width?, height?): return "\(width) × \(height) px"
+      case let (width?, nil): return "\(width) px wide"
+      case let (nil, height?): return "\(height) px tall"
       case (nil, nil): return "resize"
       }
     case .stripMetadata(let policy):
-      switch policy {
-      case .keepAll: return "all metadata"
-      case .stripLocation: return "no location"
-      case .stripAll: return "no metadata"
-      }
+      return policy.chip
     case .when(let condition, _, _):
       return "if \(condition.subject.title.lowercased())"
     case .split(let branches):

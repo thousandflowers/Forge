@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 /// The menu over a file that is being dragged, wherever it is dragged from.
@@ -24,8 +25,12 @@ final class DragMenu {
   }
 
   var keys = HoldKeys.usual
-  /// Whether holding the keys brings the menu up.
+  /// Whether the menu comes up over a file being dragged at all.
   var answersKeys = true
+  /// What brings it up: the keys held, or the file shaken; never both.
+  var trigger = AppSettings.DragMenuTrigger.shift
+  var now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+  private var shake = ShakeDetector()
   /// Told of every file being dragged, keys or no keys.
   var notch: NotchZone?
   /// Apps it keeps out of: ones that mean something else by the keys.
@@ -89,11 +94,36 @@ final class DragMenu {
   }
 
   /// What the pasteboard holds before anything is dragged is an old drag's.
-  /// And a menu left waiting goes when the click is somewhere else.
+  /// And every menu that is up goes when the click is somewhere else: one
+  /// still converting leaves the screen and finishes out of sight, since
+  /// stopping it is said with the ✕, not by clicking on something.
   func pressed(in window: NSWindow? = nil) {
-    for menu in open where !menu.session.isWorking && !(window.map { menu.panel?.owns($0) ?? false } ?? false) { close(menu.session) }
+    for menu in open where !(window.map { menu.panel?.owns($0) ?? false } ?? false) {
+      menu.session.isWorking ? putAway(menu.session) : close(menu.session)
+    }
     guard timer == nil else { return }
     seen = hand.changeCount()
+  }
+
+  /// Converting out of sight, until it is done.
+  private var finishing: [ObjectIdentifier: AnyCancellable] = [:]
+
+  /// Whether a menu that is up is on the screen.
+  func isShown(_ session: AskSession) -> Bool {
+    open.contains { $0.session === session } && finishing[ObjectIdentifier(session)] == nil
+  }
+
+  private func putAway(_ session: AskSession) {
+    let id = ObjectIdentifier(session)
+    guard finishing[id] == nil else { return }
+    if self.session === session { self.session = nil }
+    panel(of: session)?.close()
+    finishing[id] = session.$state.first { if case .working = $0 { return false } else { return true } }.sink { [weak self, weak session] _ in
+      MainActor.assumeIsolated {
+        self?.finishing[id] = nil
+        if let session { self?.close(session) }
+      }
+    }
   }
 
   func dragged() {
@@ -102,6 +132,7 @@ final class DragMenu {
     isIgnored = hand.app().map(ignored.contains) ?? false
     guard notch != nil || (answersKeys && !isIgnored) else { return }
     drag += 1
+    shake = ShakeDetector()
     let timer = Timer(timeInterval: Self.interval, repeats: true) { [weak self] _ in
       MainActor.assumeIsolated { self?.look() }
     }
@@ -113,8 +144,18 @@ final class DragMenu {
   func look() {
     guard hand.isDown() else { return released() }
     tellNotch()
-    guard answersKeys, !isIgnored, session == nil, !isReading, keys.areHeld(hand.flags()) else { return }
+    guard answersKeys, !isIgnored, session == nil, !isReading, isAsked() else { return }
     read { [weak self] in self?.show($0) }
+  }
+
+  /// The keys are held, or the file has just been shaken.
+  private func isAsked() -> Bool {
+    switch trigger {
+    case .shift: return keys.areHeld(hand.flags())
+    case .shake:
+      shake = shake.adding(hand.mouse(), at: now())
+      return shake.didShake
+    }
   }
 
   /// What is in the hand, where Forge can do something with it.
@@ -184,6 +225,7 @@ final class DragMenu {
   private func finishWatching() {
     timer?.invalidate()
     timer = nil
+    shake = ShakeDetector()
     isReading = false
     if isCarrying { notch?.ended(at: hand.mouse()) }
     isCarrying = false
@@ -215,7 +257,7 @@ final class DragMenu {
       guard let self, let session, self.dropped(on: tile, of: session) else { return false }
       tiles?.isLive = false
       if tile != nil { panel?.gather() }
-      panel?.takeKeys()
+      panel?.takeKeysOnceDropped()
       return true
     }
     open.append((session, panel))

@@ -58,7 +58,7 @@ enum Operation: Codable, Hashable, Identifiable, Sendable {
     case .encode: return "Codec"
     case .film: return "Video settings"
     case .limitSize: return "Max file size"
-    case .stripMetadata: return "Remove metadata"
+    case .stripMetadata: return "Remove author and location"
     case .tool(let tool): return tool.title
     }
   }
@@ -502,6 +502,17 @@ enum ResizeFitMode: String, Codable, Hashable, CaseIterable, Sendable {
     case .cropCenter: return "Fill and crop"
     case .stretch: return "Stretch"
     case .pad: return "Pad out"
+    }
+  }
+
+  /// What it does to a picture made into a box, said after its size:
+  /// `a 1080 × 1080 JPEG, cut from the middle`. Nil where it only scales.
+  var outcome: String? {
+    switch self {
+    case .proportional: return nil
+    case .cropCenter: return "cut from the middle"
+    case .stretch: return "stretched"
+    case .pad: return "padded out"
     }
   }
 }

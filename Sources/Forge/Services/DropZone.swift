@@ -72,7 +72,8 @@ private struct DropZoneView: View {
     .overlay(alignment: .topTrailing) {
       Button(action: close) { Image(systemName: "xmark.circle.fill") }
         .buttonStyle(.plain).foregroundStyle(.secondary).padding(Floating.room + 8)
-        .opacity(isInside ? 1 : 0)
+        // Seen at rest too, fainter: closing it needs no pointer over it first.
+        .opacity(isInside ? 1 : 0.45)
         .accessibilityLabel(Text("Close the drop zone"))
     }
     .onHover { isInside = $0 }

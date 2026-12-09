@@ -52,6 +52,6 @@ enum ProcessingError: LocalizedError, Sendable {
   }
 
   private static func name(_ type: UTType) -> String {
-    FormatCatalog.fileExtension(for: type)?.uppercased() ?? type.identifier
+    FormatCatalog.name(for: type) ?? type.identifier
   }
 }

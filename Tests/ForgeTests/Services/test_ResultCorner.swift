@@ -22,6 +22,82 @@ final class ResultCornerTests: BaseTestCase {
     )
   }
 
+  // MARK: - Only when something is not done
+
+  func test_whenAllIsDone_nothingIsShown_andTheFinderKeepsItsKey() {
+    let center = ResultCenter(shows: false)
+    center.style = .whenNotDone
+    var back: [String] = []
+    let quiet = card("a") { back.append("a"); return true }
+    center.show(quiet)
+
+    XCTAssertTrue(center.shown.isEmpty, "nothing on screen")
+    XCTAssertNil(center.nextCard, "a key is not taken for what cannot be seen")
+    XCTAssertTrue(center.undoLast(), "⌘Z in Forge still puts it back")
+    XCTAssertEqual(back, ["a"])
+  }
+
+  func test_whenSomethingIsNotDone_itIsShown() {
+    let center = ResultCenter(shows: false)
+    center.style = .whenNotDone
+    let failed = failure("notes.md")
+    center.show(failed)
+    XCTAssertEqual(center.shown.map(\.id), [failed.id])
+  }
+
+  func test_anotherStyle_showsWhatWasDone() {
+    let center = ResultCenter(shows: false)
+    center.style = .corner
+    let done = card("a")
+    center.show(done)
+    XCTAssertEqual(center.shown.map(\.id), [done.id])
+    XCTAssertEqual(center.nextCard, done.id)
+  }
+
+  /// Beside the file and in the notch there is room for one: the newer
+  /// takes the older's place.
+  func test_besideTheFile_theNewerTakesThePlaceOfTheOlder() {
+    let center = ResultCenter(shows: false)
+    center.style = .nearFile
+    let older = card("a"), newer = card("b")
+    center.show(older)
+    center.show(newer)
+    XCTAssertEqual(center.shown.map(\.id), [newer.id])
+    XCTAssertEqual(center.more, 0, "not pushed out: replaced")
+  }
+
+  /// Taking its place, an older card whose only way back is its card is
+  /// kept, out of sight: ⌘Z in Forge still puts it back.
+  func test_besideTheFile_aCardWithNoRowInHistory_isKeptOutOfSight() {
+    for style in [AppSettings.ResultStyle.nearFile, .notch] {
+      let center = ResultCenter(shows: false)
+      center.style = style
+      var back: [String] = []
+      let clipboard = card("a", entry: nil) { back.append("a"); return true }
+      let newer = card("b", entry: nil) { back.append("b"); return true }
+      center.show(clipboard)
+      center.show(newer)
+      XCTAssertEqual(center.shown.map(\.id), [newer.id], "\(style): room for one")
+      XCTAssertTrue(center.cards.contains { $0.id == clipboard.id }, "\(style): kept")
+      XCTAssertTrue(center.undoLast())
+      XCTAssertTrue(center.undoLast(), "\(style): the older is still put back")
+      XCTAssertEqual(back, ["b", "a"])
+    }
+  }
+
+  func test_besideTheFile_aCardUnderThePointer_isKeptOutOfSight() {
+    let center = ResultCenter(shows: false)
+    center.style = .nearFile
+    let older = card("a"), newer = card("b")
+    center.show(older)
+    center.held.insert(older.id)
+    center.show(newer)
+    XCTAssertEqual(center.shown.map(\.id), [newer.id])
+    XCTAssertTrue(center.cards.contains { $0.id == older.id }, "not closed under the hand")
+    XCTAssertFalse(center.held.contains(older.id), "out of sight, it is not under the pointer: it goes in its time")
+  }
+
+  // MARK: - ⌘Z from the Finder
   // MARK: - ⌘Z from the Finder
 
   func test_fromTheFinder_aCardClosedWithItsCrossIsNotUndone() {

@@ -32,6 +32,8 @@ struct FolderPlan: Sendable {
 
     /// The size it was asked to come out under, where it was asked one.
     var ceiling: Int?
+    /// What the end of its own name says that is no word, where it does.
+    var unread: String?
   }
 
   static let copied = "copied unchanged"
@@ -57,7 +59,9 @@ struct FolderPlan: Sendable {
     var mirror = Mirror(root: root, output: output, presets: presets)
     let items = try files(in: root).map { url in
       let arrival = Arrival.of(url, folderPreset: preset, presets: presets, onlyWhenRenamed: false, in: PathWords(file: url, root: top))
-      return item(url, arrival: arrival, folder: mirror.folder(for: url.deletingLastPathComponent()))
+      var made = item(url, arrival: arrival, folder: mirror.folder(for: url.deletingLastPathComponent()), presets: presets)
+      made.unread = NameReport.unread(url.lastPathComponent, presets: presets)
+      return made
     }
     return FolderPlan(root: root, output: output, items: items)
   }
@@ -85,7 +89,7 @@ struct FolderPlan: Sendable {
     return found.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
   }
 
-  private static func item(_ url: URL, arrival: Arrival, folder: URL) -> Item {
+  private static func item(_ url: URL, arrival: Arrival, folder: URL, presets: [RulePreset]) -> Item {
     let isPackage = (try? url.resourceValues(forKeys: [.isPackageKey]))?.isPackage == true
     let file = isPackage ? nil : try? ProcessableFile(url: url)
     let kind = file.flatMap { ConvertKind(fileType: $0.fileType) }.map { Noun(one: $0.title, many: $0.plural) }
@@ -97,7 +101,10 @@ struct FolderPlan: Sendable {
     if !preset.readsTools { own.tools = [] }
     let read = NameTokens.Read.resolving([preset.inherited, own])
     let said = read.words
-    let named = preset.name == Arrival.fromItsName ? [] : [preset.triggerWord ?? preset.name]
+    // A preset somebody saved goes by its name; one made of options for
+    // this run by what it does: it was "→ command line".
+    let saved = presets.contains { $0.id == preset.id }
+    let named = preset.name == Arrival.fromItsName ? [] : saved ? [preset.triggerWord ?? preset.name] : PresetChip.said(preset.actions)
     // Asked by a word along the way, or by the preset itself.
     let ceiling = read.ceiling ?? ImageProcessor.sizeCeiling(from: preset.actions)
     return Item(source: url, folder: folder, action: .convert(preset), kind: kind, words: named + said, ceiling: ceiling)
@@ -133,6 +140,17 @@ struct FolderPlan: Sendable {
 
   var toConvert: Int { items.filter { $0.action != .copy }.count }
 
+  /// A line for each file whose name ends in what is no word: it was copied
+  /// in silence, or converted with nothing of its own name read.
+  var unread: [String] {
+    items.compactMap { item in
+      item.unread.map {
+        let name = item.source.path.dropFirst(root.path.count + 1)
+        return "\(name): \($0) " + (item.action == .copy ? "It is copied as it is." : "Nothing in its own name was read.")
+      }
+    }
+  }
+
   /// What happened to every file.
   struct Outcome: Sendable {
     var lines: [(item: Item, outcome: String?)] = []
@@ -163,7 +181,7 @@ struct FolderPlan: Sendable {
   /// A file the words turn out not to suit - the processors refuse it - is
   /// copied as it is, like one that was never asked anything: a folder holds
   /// every kind of file, and none of them is an error for being there.
-  func run(coordinator: ProcessingCoordinator, limit: Int, presetId: UUID? = nil,
+  func run(coordinator: ProcessingCoordinator, limit: Int, presetId: UUID? = nil, origin: HistoryOrigin? = nil,
            shouldContinue: @escaping @Sendable () -> Bool = { true },
            onEvent: @escaping @Sendable (Batch.Event) -> Void = { _ in }) async -> Outcome {
     let run = FolderRun(root: root, presetId: presetId)
@@ -171,6 +189,7 @@ struct FolderPlan: Sendable {
     for (index, item) in items.enumerated() {
       guard case .convert(var preset) = item.action, let file = try? ProcessableFile(url: item.source) else { continue }
       preset.folderRun = run
+      preset.origin = origin
       jobs.append(Batch.Job(file: file, preset: preset, destination: item.folder))
       jobOf[index] = file.id
     }

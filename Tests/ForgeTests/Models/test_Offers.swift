@@ -51,7 +51,9 @@ final class OfferTests: BaseTestCase {
 
     let together = Set(ConvertKind.document.outputGroups(for: [letter, scan]).flatMap(\.formats).compactMap(\.type))
 
-    XCTAssertFalse(together.contains(.jpeg))
+    // A Word letter becomes JPEG only where LibreOffice is installed: the
+    // rule, not this Mac's tools, is what is held here.
+    XCTAssertEqual(together.contains(.jpeg), Conversions.can(letter, become: .jpeg) && Conversions.can(scan, become: .jpeg))
     XCTAssertTrue(together.contains(.rtf))
   }
 
@@ -90,8 +92,12 @@ final class OfferTests: BaseTestCase {
     let photo = try ProcessableFile(url: try Fixture.image(at: path("photo.png"), width: 64, height: 64))
 
     XCTAssertTrue(jpegs.suits([photo]))
-    XCTAssertFalse(jpegs.suits([letter]))
-    XCTAssertFalse(jpegs.suits([photo, letter]), "one file that cannot finish is enough")
+    // Where LibreOffice is installed a letter can become JPEG; elsewhere not.
+    let letterCan = Conversions.can(letter, become: .jpeg)
+    XCTAssertEqual(jpegs.suits([letter]), letterCan)
+    XCTAssertEqual(jpegs.suits([photo, letter]), letterCan, "one file that cannot finish is enough")
+    try Data("{\"a\": 1}".utf8).write(to: path("data.json"))
+    XCTAssertFalse(jpegs.suits([photo, try ProcessableFile(url: path("data.json"))]), "a file nothing can make a JPEG of is enough")
     XCTAssertTrue(smaller.suits([letter]), "a preset that names no format asks nothing of the file")
   }
 

@@ -84,6 +84,16 @@ struct RulePreset: Identifiable, Codable, Hashable, Sendable {
   /// The folder this file was dropped in, for history. For this run only.
   var folderRun: FolderRun?
 
+  /// Who asked for it, for history. For this run only.
+  var origin: HistoryOrigin?
+
+  /// The same preset, as asked for by `origin`.
+  func from(_ origin: HistoryOrigin?) -> RulePreset {
+    var asked = self
+    asked.origin = origin
+    return asked
+  }
+
   init(
     id: UUID = UUID(),
     name: String,
@@ -416,6 +426,16 @@ enum PresetCategory: String, Codable, CaseIterable, Sendable {
     // A film's sound is most of what an audio preset is asked for (#66).
     if self == .audio, kind == .video { return true }
     return self == .document && [.data, .model, .subtitle, .font].contains(kind)
+  }
+
+  /// The formats a preset of this kind is saved taking: a custom one, those
+  /// chosen; any other, those of its kind it came with (a PNG-only habit),
+  /// and none left once it is made a kind they are not.
+  func keeps(_ formats: Set<String>) -> [String]? {
+    let kept = self == .custom ? formats : formats.filter { format in
+      UTType(filenameExtension: format).flatMap(ConvertKind.init(fileType:)).map(covers) ?? false
+    }
+    return kept.isEmpty ? nil : kept.sorted()
   }
 
   var title: String {

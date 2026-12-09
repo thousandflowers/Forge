@@ -37,8 +37,25 @@ final class BatchViewModel: ObservableObject {
   /// - Parameter selected: how many rows are selected; fewer than all is said.
   func convertTitle(selected: Int = 0) -> String {
     if selected > 0, selected < files.count { return "Convert \(selected) selected…" }
-    let noun = Counting.counted(files.count, "file", "files")
-    return hasConverted ? "Convert \(noun) again…" : "Convert \(noun)…"
+    // All of them selected is asking for all of them.
+    let about = selected > 0 ? files : pending
+    // By kind, as the sheet it opens says: "Convert 1 image".
+    let noun = Counting.noun(for: about)
+    return hasConverted && about.count == files.count ? "Convert \(noun) again…" : "Convert \(noun)…"
+  }
+
+  /// What the button converts with nothing selected: what has not been
+  /// converted yet, and once every file has been, all of them again.
+  var pending: [ProcessableFile] {
+    let left = files.filter { statusMap[$0.id] != .completed }
+    return left.isEmpty ? files : left
+  }
+
+  /// The rows the sheet is about with nothing selected, where that is not
+  /// all of them: an image done already is not offered a second time.
+  var pendingScope: Set<UUID>? {
+    let left = pending
+    return left.count == files.count ? nil : Set(left.map(\.id))
   }
 
   /// What was dropped and not taken, and why. Files Forge cannot open used to
@@ -167,9 +184,13 @@ final class BatchViewModel: ObservableObject {
   private func loadVideoDimensions(for added: [ProcessableFile]) {
     for file in added where file.dimensions == nil {
       Task { [weak self] in
-        guard let size = await ProcessableFile.videoDimensions(url: file.url, type: file.fileType) else { return }
+        async let size = ProcessableFile.videoDimensions(url: file.url, type: file.fileType)
+        async let length = ProcessableFile.duration(url: file.url, type: file.fileType)
+        let (dimensions, duration) = await (size, length)
+        guard dimensions != nil || duration != nil else { return }
         guard let self, let index = self.files.firstIndex(where: { $0.id == file.id }) else { return }
-        self.files[index].dimensions = size
+        if let dimensions { self.files[index].dimensions = dimensions }
+        self.files[index].duration = duration
       }
     }
   }
@@ -219,7 +240,10 @@ final class BatchViewModel: ObservableObject {
   /// Convert the files on the list.
   /// - Parameter only: the rows to convert, where it is not all of them. What
   ///   the others said after an earlier batch is left as it was.
-  func convert(model: AppModel, preset: RulePreset, mode: DestinationMode, destination: URL?, only: Set<UUID>? = nil) async {
+  /// - Parameter each: a preset of its own for each file, where the batch is
+  ///   several kinds run each its own way; nil runs `preset` on all of them.
+  func convert(model: AppModel, preset: RulePreset, mode: DestinationMode, destination: URL?, only: Set<UUID>? = nil,
+               each: ((ProcessableFile) -> RulePreset?)? = nil) async {
     // Two batches over one list would race for the same output names, and the
     // second would report files the first is still writing.
     guard !files.isEmpty, !isProcessing else { return }
@@ -249,7 +273,7 @@ final class BatchViewModel: ObservableObject {
     self.startsAt = nil
     guard !cancellation.withLock({ $0 }) else { return }
 
-    let outputs = await run(model: model, preset: preset, mode: mode, destination: destination)
+    let outputs = await run(model: model, preset: preset, mode: mode, destination: destination, each: each)
 
     throttle = nil
     hasConverted = files.allSatisfy { statusMap[$0.id] != nil }
@@ -295,7 +319,8 @@ final class BatchViewModel: ObservableObject {
 
   /// The batch itself: every file, and what is added while it works.
   /// - Returns: every file written.
-  private func run(model: AppModel, preset: RulePreset, mode: DestinationMode, destination: URL?) async -> [URL] {
+  private func run(model: AppModel, preset: RulePreset, mode: DestinationMode, destination: URL?,
+                   each: ((ProcessableFile) -> RulePreset?)?) async -> [URL] {
     let cancellation = self.cancellation
     let stopped = self.stopped
     let coordinator = model.coordinator
@@ -327,10 +352,8 @@ final class BatchViewModel: ObservableObject {
       guard !next.isEmpty else { break }
       begun.formUnion(next.map(\.id))
       _ = await Batch.run(
-        next,
-        preset: preset,
+        next.map { Batch.Job(file: $0, preset: (each?($0) ?? preset).from(.convert), destination: destination) },
         mode: mode,
-        destination: destination,
         limit: limit,
         coordinator: coordinator,
         shouldContinue: { !cancellation.withLock { $0 } },
@@ -369,12 +392,12 @@ final class BatchViewModel: ObservableObject {
     }
     guard before > 0, after > 0 else { return nil }
 
-    let written = after.sizeText
-    if isSomethingElse { return "\(written) written" }
-    let change = Int(((Double(before) - Double(after)) / Double(before) * 100).rounded())
-    if change > 0 { return "\(written) written, \(change)% smaller" }
-    if change < 0 { return "\(written) written, \(-change)% larger" }
-    return "\(written) written"
+    let written = "\(after.sizeText) written"
+    if isSomethingElse { return written }
+    // Heavier is said as the menu over a file says it: a tiny RTF made a PDF
+    // read "32412% larger", a number nobody can do anything with.
+    if Foresight.isBigger(after, than: before) { return SizeWords.said(written, isBigger: true) }
+    return ResultCard.smaller(from: before, to: after).map { "\(written), \($0)" } ?? written
   }
 
   private func apply(_ event: Batch.Event, in model: AppModel) {
@@ -403,7 +426,22 @@ final class BatchViewModel: ObservableObject {
 
 extension ProcessableFile {
   /// What the Type column shows and sorts by.
-  var kindName: String { fileType.localizedDescription ?? fileType.preferredFilenameExtension ?? "—" }
+  var kindName: String { fileType.localizedDescription.map(Self.sentenceCase) ?? fileType.preferredFilenameExtension ?? "—" }
+
+  /// macOS's words for a type, in one case: "HEIF Image" beside "AIFF audio"
+  /// and "rich text (RTF)" read as three hands. The first letter is a capital,
+  /// the noun at the end is not, and what is written in capitals inside a
+  /// word (HEIF, WebP, QuickTime) is kept. Names before the noun, Microsoft
+  /// Word, are left as macOS wrote them.
+  static func sentenceCase(_ description: String) -> String {
+    var words = description.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
+    guard let first = words.first?.first else { return description }
+    words[0] = first.uppercased() + words[0].dropFirst()
+    if words.count > 1, let last = words.last, last.first?.isUppercase == true, last.dropFirst().allSatisfy(\.isLowercase) {
+      words[words.count - 1] = last.lowercased()
+    }
+    return words.joined(separator: " ")
+  }
 
   /// What Forge files it as, where it knows.
   var convertKind: ConvertKind? { ConvertKind(fileType: fileType) }
@@ -447,16 +485,23 @@ struct StartChoices: View {
 
   var body: some View {
     // A toggle, so the check is the menu's own and lines up with the others.
-    Toggle("Now", isOn: Binding(get: { batch.startsAt == nil }, set: { if $0 { batch.startsAt = nil } }))
+    Toggle(Self.label(for: nil), isOn: Binding(get: { batch.startsAt == nil }, set: { if $0 { batch.startsAt = nil } }))
     ForEach(Self.waits, id: \.self) { minutes in
       Button(Self.title(minutes)) {
         batch.startsAt = Date().addingTimeInterval(Double(minutes) * 60)
       }
     }
-    if let startsAt = batch.startsAt { Text("At \(startsAt.formatted(date: .omitted, time: .shortened))") }
   }
 
-  private static func title(_ minutes: Int) -> String {
-    minutes < 60 ? "In \(minutes) minutes" : "In \(Counting.counted(minutes / 60, "hour", "hours"))"
+  /// What the control says, in the bar under the list and as the File
+  /// menu's item, the same words in both: "Start now", "Starts at 10:30".
+  static func label(for startsAt: Date?) -> String {
+    startsAt.map { "Starts at \($0.formatted(date: .omitted, time: .shortened))" } ?? "Start now"
+  }
+
+  /// A wait, said as one: "In 1 hour" under "Start Next Conversion" did not
+  /// read as a time to start.
+  static func title(_ minutes: Int) -> String {
+    "Start in " + (minutes < 60 ? "\(minutes) minutes" : Counting.counted(minutes / 60, "hour", "hours"))
   }
 }

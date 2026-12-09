@@ -112,6 +112,22 @@ enum NameTokens {
     return pieces.joined(separator: String(WordMark.current))
   }
 
+  /// The tools a name asked for, said after a copy's name with a sign that is
+  /// not the word mark: `photo_rotate.jpg` makes `photo-rotate.jpg`. The copy
+  /// says what was done, and is not taken for an order the next time.
+  static func done(_ fileName: String) -> String {
+    let (said, instructions) = parse(fileName)
+    guard !said.tools.isEmpty else { return "" }
+    let type = UTType(filenameExtension: (fileName as NSString).pathExtension)
+    let sign = WordMark.current == "-" ? "_" : "-"
+    let pieces = (fileName as NSString).deletingPathExtension.split(separator: WordMark.current).map(String.init)
+    // A word that asks (`askpassword`) said what it wanted, not what was done.
+    let asks = Ask.everything.rawValue
+    return pieces.suffix(instructions)
+      .filter { tool($0, for: type) != nil && !$0.lowercased().hasPrefix(asks) }
+      .map { sign + $0 }.joined()
+  }
+
   /// The name once it has asked, and been answered.
   static func answered(_ stem: String, ext: String) -> String {
     let (said, instructions) = parse("\(stem).\(ext)")
@@ -220,6 +236,12 @@ enum NameTokens {
     return read
   }
 
+  /// What a word says before there is a file to ask: `--do` is given one on
+  /// its own. A name's own reading, with a tool taken whatever it is for.
+  static func word(_ piece: String) -> Read? {
+    word(piece, for: nil) ?? Tool(word: piece).map { Read(tools: [$0]) }
+  }
+
   /// The chain with the name's instructions in it.
   ///
   /// They beat what the preset says, because they were typed onto that one file
@@ -268,7 +290,7 @@ extension RulePreset {
   /// What it does to that file, in a few words: what its name says, or else what
   /// the preset does, or else what it becomes.
   func words(for file: ProcessableFile) -> String {
-    func steps(_ chain: [Operation]) -> [String] { chain.flatMap(\.leaves).filter { !$0.isFormat }.map(PresetChip.text) }
+    func steps(_ chain: [Operation]) -> [String] { PresetChip.said(chain.flatMap(\.leaves).filter { !$0.isFormat }) }
     let named = steps(named(file))
     let all = named.isEmpty ? steps(actions) : named
     guard all.isEmpty else {
@@ -279,6 +301,28 @@ extension RulePreset {
   }
 
   private static let mostWords = 2
+
+  /// One of its chains with what the folders the file is in and the file's
+  /// own name say put in, the name over the folders.
+  /// - Parameter widths: how many widths the name asks for. More than one is
+  ///   a chain for each, with the width already in it.
+  func withWords(_ chain: [Operation], for file: ProcessableFile, widths: Int = 1) -> [Operation] {
+    var folders = inherited
+    if widths > 1 { folders.width = nil }
+    let read = NameTokens.applying(folders, to: chain, of: file.fileType)
+    return NameTokens.applying(to: read, from: file.fileName, tools: readsTools, width: widths < 2).settlingFormat(of: file.fileType)
+  }
+
+  /// What was done to that file, for History and for running it again: where
+  /// it runs as one chain and words changed it, the chain as the words left
+  /// it. Otherwise the preset's own chain, `if`s and copies and all.
+  func done(to file: ProcessableFile) -> [Operation] {
+    let resolution = actions.resolved(for: file)
+    guard resolution.merge == nil, resolution.chains.count == 1, let only = resolution.chains.first, only.branch == nil,
+          NameTokens.widths(file.fileName).count < 2 else { return actions }
+    let done = withWords(only.actions, for: file)
+    return done == only.actions.settlingFormat(of: file.fileType) ? actions : done
+  }
 
   /// What the folders it is in and its own name add, the name over the folders.
   private func named(_ file: ProcessableFile) -> [Operation] {
@@ -300,13 +344,50 @@ enum WordMark {
     set { held.withLock { $0 = newValue } }
   }
 
+  /// A word written with the usual sign, as it is typed now: `_scan` is
+  /// `@scan` when the sign is @. What does not begin with the sign is left.
+  static func typed(_ word: String) -> String {
+    guard word.first == usual else { return word }
+    return String(current) + word.dropFirst()
+  }
+
   /// One sign, and one a name can hold without being taken for something
   /// else: no letter or number, no space, and nothing a path or an extension
   /// is made with.
   static func from(_ text: String) -> Character? {
-    guard text.count == 1, let sign = text.first, !sign.isLetter, !sign.isNumber, !sign.isWhitespace,
-          !"./:{}".contains(sign), sign.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }) else { return nil }
-    return sign
+    refusal(of: text) == nil ? text.first : nil
+  }
+
+  /// Why a sign cannot start a word, said by the rule that refuses it: nil
+  /// where it can.
+  static func whyNot(_ text: String) -> String? {
+    switch refusal(of: text) {
+    case nil: return nil
+    case .notOne: return "One sign starts a word."
+    case .letterOrNumber: return "Letters and numbers can’t start a word."
+    case .space: return "A space can’t start a word."
+    case .inPaths: return "“\(text)” is part of names and paths."
+    case .notTyped: return "That key doesn’t type a sign."
+    }
+  }
+
+  private enum Refusal { case notOne, letterOrNumber, space, inPaths, notTyped }
+
+  /// The one rule: what `from` takes, and what `whyNot` says of the rest.
+  private static func refusal(of text: String) -> Refusal? {
+    guard text.count == 1, let sign = text.first else { return .notOne }
+    if sign.isLetter || sign.isNumber { return .letterOrNumber }
+    if sign.isWhitespace { return .space }
+    if "./:{}".contains(sign) { return .inPaths }
+    if sign.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) { return .notTyped }
+    return nil
+  }
+
+  /// The sign just typed, where one sign was: a second takes the place of
+  /// the first, before or after it.
+  static func typed(_ text: String, over old: String) -> String {
+    guard text.count > 1 else { return text }
+    return (text.first { String($0) != old } ?? text.last).map(String.init) ?? text
   }
 
   /// `_800px`

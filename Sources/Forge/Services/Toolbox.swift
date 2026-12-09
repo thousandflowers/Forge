@@ -211,7 +211,7 @@ struct Toolbox: Sendable {
   private func refuseIfTooFull(for build: Build) throws {
     let free = try? root.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage
     guard let free, free < build.bytes * 4 else { return }
-    let wanted = ByteCountFormatter.string(fromByteCount: build.bytes * 4, countStyle: .file)
+    let wanted = Int64(build.bytes * 4).sizeText
     throw ProcessingError.conversionFailed(reason: "There is not enough room on this Mac: it needs \(wanted) free.")
   }
 

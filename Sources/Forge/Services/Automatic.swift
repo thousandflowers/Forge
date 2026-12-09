@@ -38,6 +38,14 @@ enum Automatic {
       }
     }
 
+    /// What History says Automatic was doing here.
+    var errand: HistoryOrigin.Errand {
+      switch self {
+      case .captures: return .captures
+      case .downloads: return .downloads
+      }
+    }
+
     func isWanted(_ settings: AppSettings) -> Bool {
       switch self {
       case .captures: return settings.lighterRecordings
@@ -73,7 +81,7 @@ enum Automatic {
   }
 
   /// Replaced only where the original is kept.
-  static func mode(for settings: AppSettings) -> DestinationMode {
-    settings.createBackupBeforeOverwrite ? .overwrite : .copyTo
-  }
+  static func mode(for settings: AppSettings) -> DestinationMode { mode(backsUp: settings.createBackupBeforeOverwrite) }
+
+  static func mode(backsUp: Bool) -> DestinationMode { backsUp ? .overwrite : .copyTo }
 }

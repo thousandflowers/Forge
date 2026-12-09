@@ -23,7 +23,7 @@ struct AppSettings: Codable, Sendable, Equatable {
 
     var title: String {
       switch self {
-      case .nothing: return "Nothing"
+      case .nothing: return "Do nothing"
       case .show: return "Show the files in the Finder"
       case .sleep: return "Put the Mac to sleep"
       case .quit: return "Quit Forge"
@@ -50,6 +50,18 @@ struct AppSettings: Codable, Sendable, Equatable {
   /// Bring the menu up over a file dragged with the keys held.
   var dragMenu: Bool = false
   var dragMenuKeys: HoldKeys = .usual
+  /// What brings the menu up: the keys held, or the file shaken. One or the other.
+  enum DragMenuTrigger: String, Codable, CaseIterable, Sendable {
+    case shift, shake
+
+    /// The keys' own names where they are what brings it up.
+    func title(keys: HoldKeys) -> String { self == .shift ? keys.names : "Shaking the file" }
+    func caption(keys: HoldKeys) -> String {
+      self == .shift ? "Hold \(keys.names) while you drag a file." : "Drag a file and shake it left and right."
+    }
+  }
+
+  var dragMenuTrigger: DragMenuTrigger = .shift
   /// Open the notch for a file that is being dragged.
   var notchZone: Bool = false
   /// Where it is seen that something is being converted, and what came of it.
@@ -61,7 +73,14 @@ struct AppSettings: Codable, Sendable, Equatable {
   /// The sign in force: what was chosen, where a name can hold it.
   var mark: Character { WordMark.from(wordMark) ?? WordMark.usual }
   /// Names are read with it from here on.
-  func takeEffect() { WordMark.current = mark }
+  func takeEffect() {
+    WordMark.current = mark
+    DoThisTo.chosen = doThisTo
+  }
+
+  /// The round controls of the menu over a file, by kind: the words of its
+  /// tools, in order. A kind not in it has the usual ones.
+  var doThisTo: [String: [String]] = [:]
 
   enum WorkSign: String, Codable, CaseIterable, Sendable {
     case notch, menuBar, both, nowhere
@@ -94,11 +113,78 @@ struct AppSettings: Codable, Sendable, Equatable {
     func showsHammer(hasNotch: Bool) -> Bool { self == .menuBar || self == .both || (self == .notch && !hasNotch) }
     func showsNotch(hasNotch: Bool) -> Bool { hasNotch && (self == .notch || self == .both) }
   }
+  /// What came of a conversion, and where it is said.
+  var resultStyle: ResultStyle = .whenNotDone
+
+  enum ResultStyle: String, Codable, CaseIterable, Sendable {
+    case corner, nearFile, notch, whenNotDone
+
+    /// Where a card is drawn.
+    enum Place: Equatable { case corner, nearFile, notch }
+
+    var title: String {
+      switch self {
+      case .corner: return "A line in the corner"
+      case .nearFile: return "Next to the file"
+      case .notch: return "From the notch"
+      case .whenNotDone: return "Only when something is not done"
+      }
+    }
+
+    /// What the choice does, said under it.
+    var caption: String {
+      switch self {
+      case .corner: return "The file's name in a corner of the screen, the words that were done in green and the others crossed out."
+      case .nearFile: return "A small label beside the file in the Finder, with a check for what was done and a cross for what was not."
+      case .notch: return "What was done comes out of the notch, or the top of the screen on a Mac without one."
+      case .whenNotDone: return "Nothing when everything was done. When something was not, a line in the corner says what and why."
+      }
+    }
+
+    /// Everything is shown, but what was all done when only the rest is asked for.
+    func shows(_ card: ResultCard) -> Bool { self != .whenNotDone || !card.isAllDone }
+
+    /// A question, or something to read, needs the room of the corner; what
+    /// came of a conversion goes where it was asked to.
+    func place(of card: ResultCard) -> Place {
+      guard card.isOutcome else { return .corner }
+      switch self {
+      case .nearFile: return .nearFile
+      case .notch: return .notch
+      case .corner, .whenNotDone: return .corner
+      }
+    }
+  }
+
+  /// Where a card meant for beside the file goes when the Finder cannot say
+  /// where the file is: not in front, not allowed to be asked, or not showing it.
+  enum NearFileFallback: String, Codable, CaseIterable, Sendable {
+    case corner, pointer
+
+    var title: String { self == .corner ? "In the corner" : "Beside the pointer" }
+
+    /// Beside the file where the Finder is in front and shows it; anywhere
+    /// else, where this says.
+    func spot(finderInFront: Bool, icon: NSRect?) -> NearFileSpot {
+      guard finderInFront, let icon else { return self == .corner ? .corner : .pointer }
+      return .file(icon)
+    }
+  }
+
+  enum NearFileSpot: Equatable { case file(NSRect), corner, pointer }
+
+  var nearFileFallback: NearFileFallback = .corner
+
   /// Apps the menu keeps out of, by bundle identifier.
   var dragMenuIgnored: [String] = []
   /// The presets in the menu, where they were chosen. None, and the menu goes by
   /// what is used.
   var menuPresets: [UUID] = []
+
+  /// Chains History was told Not now about: not offered as a habit again.
+  var habitsSetAside: [[Operation]] = []
+  /// How History opens a row's pictures under the pointer.
+  var historyPictures: HistoryPictures = .fan
 
   // MARK: - What everything starts from
   //
@@ -176,8 +262,8 @@ struct AppSettings: Codable, Sendable, Equatable {
 
   private static let settingsKey = "ForgeSettings"
 
-  static func load() -> AppSettings {
-    let stored = UserDefaults.standard.data(forKey: settingsKey).flatMap { try? JSONDecoder().decode(AppSettings.self, from: $0) }
+  static func load(from defaults: UserDefaults = .standard) -> AppSettings {
+    let stored = defaults.data(forKey: settingsKey).flatMap { try? JSONDecoder().decode(AppSettings.self, from: $0) }
     let settings = stored ?? AppSettings()
     settings.takeEffect()
     return settings
@@ -195,7 +281,8 @@ extension AppSettings {
     case maxConcurrentNative, createBackupBeforeOverwrite, notifyWhenFinished, whenFinished
     case defaultFitMode, defaultQuality, privacy, nameTemplate, appearance, hidesDockIcon
     case lighterClipboard, lighterRecordings, friendlyDownloads, convertsRenames
-    case dragMenu, dragMenuKeys, dragMenuIgnored, menuPresets, spokenLanguage, notchZone, workSign, wordMark
+    case dragMenu, dragMenuKeys, dragMenuIgnored, menuPresets, spokenLanguage, notchZone, workSign, wordMark, resultStyle
+    case habitsSetAside, historyPictures, nearFileFallback, dragMenuTrigger, doThisTo
   }
 
   /// Every key is optional on the way in. A setting added in a later version
@@ -220,11 +307,23 @@ extension AppSettings {
     convertsRenames = try c.decodeIfPresent(Bool.self, forKey: .convertsRenames) ?? fresh.convertsRenames
     dragMenu = try c.decodeIfPresent(Bool.self, forKey: .dragMenu) ?? fresh.dragMenu
     dragMenuKeys = try c.decodeIfPresent(HoldKeys.self, forKey: .dragMenuKeys) ?? fresh.dragMenuKeys
+    dragMenuTrigger = (try? c.decodeIfPresent(DragMenuTrigger.self, forKey: .dragMenuTrigger)).flatMap { $0 } ?? fresh.dragMenuTrigger
     dragMenuIgnored = try c.decodeIfPresent([String].self, forKey: .dragMenuIgnored) ?? fresh.dragMenuIgnored
     notchZone = try c.decodeIfPresent(Bool.self, forKey: .notchZone) ?? fresh.notchZone
     workSign = try c.decodeIfPresent(WorkSign.self, forKey: .workSign) ?? fresh.workSign
     wordMark = try c.decodeIfPresent(String.self, forKey: .wordMark) ?? fresh.wordMark
+    // A style from another version is not worth every other setting.
+    // Settings that say nothing of it, or nothing known here, are somebody's
+    // from before, who saw a line in the corner: kept. Only a Mac with no
+    // settings at all starts quiet, with what `AppSettings()` says.
+    resultStyle = (try? c.decodeIfPresent(ResultStyle.self, forKey: .resultStyle)).flatMap { $0 } ?? .corner
+    nearFileFallback = (try? c.decodeIfPresent(NearFileFallback.self, forKey: .nearFileFallback)).flatMap { $0 } ?? fresh.nearFileFallback
     menuPresets = try c.decodeIfPresent([UUID].self, forKey: .menuPresets) ?? fresh.menuPresets
     spokenLanguage = try c.decodeIfPresent(String.self, forKey: .spokenLanguage) ?? fresh.spokenLanguage
+    // A chain written by a later version is not worth every other setting.
+    habitsSetAside = (try? c.decodeIfPresent([[Operation]].self, forKey: .habitsSetAside)).flatMap { $0 } ?? fresh.habitsSetAside
+    // A way from another version is not worth every other setting.
+    historyPictures = (try? c.decodeIfPresent(HistoryPictures.self, forKey: .historyPictures)).flatMap { $0 } ?? fresh.historyPictures
+    doThisTo = (try? c.decodeIfPresent([String: [String]].self, forKey: .doThisTo)).flatMap { $0 } ?? fresh.doThisTo
   }
 }

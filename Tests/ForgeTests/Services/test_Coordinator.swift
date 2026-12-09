@@ -101,7 +101,7 @@ final class CoordinatorTests: BaseTestCase {
 
     let output = try XCTUnwrap(entry.outputURL)
     XCTAssertEqual(output.deletingLastPathComponent().standardizedFileURL, source.deletingLastPathComponent().standardizedFileURL)
-    XCTAssertEqual(output.lastPathComponent, "photo.jpeg")
+    XCTAssertEqual(output.lastPathComponent, "photo.jpg")
     XCTAssertEqual(try Data(contentsOf: source), before)
   }
 
@@ -332,7 +332,7 @@ final class ProcessableFileTests: BaseTestCase {
       destinationURL: try folder("out")
     ) { _ in }
     XCTAssertEqual(entry.status, .completed, entry.errorMessage ?? "")
-    XCTAssertEqual(entry.outputURL?.lastPathComponent, "photo.jpeg")
+    XCTAssertEqual(entry.outputURL?.lastPathComponent, "photo.jpg")
   }
 
   /// A picture whose name says otherwise - a PNG called .mp4 - failed with

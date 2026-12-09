@@ -57,11 +57,11 @@ struct MenuBarView: View {
 
   private var header: some View {
     HStack(spacing: 8) {
-      Text(showsWords ? "Words" : running.jobs.isEmpty ? "Recent" : "Converting").font(.headline)
+      Text(showsWords ? "Words" : running.jobs.isEmpty ? "History" : "Converting").font(.headline)
       if running.jobs.count > 1, !showsWords { Tag(text: "\(running.jobs.count)", tint: .accentColor) }
       Spacer()
       // Not a second clock beside History's.
-      MenuBarButton(symbol: showsWords ? "tray.full" : "textformat.abc", name: showsWords ? "Recent" : "Words") { showsWords.toggle() }
+      MenuBarButton(symbol: showsWords ? "tray.full" : "textformat.abc", name: showsWords ? "History" : "Words") { showsWords.toggle() }
       MenuBarButton(symbol: "clock", name: "History") {
         // The editor covers the window, and is not left without being asked.
         if model.presetEditor == nil { model.section = .history }

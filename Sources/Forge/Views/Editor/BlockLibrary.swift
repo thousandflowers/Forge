@@ -152,7 +152,7 @@ enum ActionKind: String, CaseIterable, Identifiable {
     case .recognizeText: return "Read the text"
     case .encode: return "Codec"
     case .film: return "Video settings"
-    case .privacy: return "Remove metadata"
+    case .privacy: return "Remove author and location"
     case .when: return "If"
     case .split: return "Split into copies"
     case .join: return "Join the paths"

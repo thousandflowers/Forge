@@ -61,7 +61,7 @@ final class WordsInAWatchedFolderTests: BaseTestCase {
   private func watch() throws {
     let model = AppModel(persistence: store, results: ResultCenter(shows: false), help: HelpCenter(shows: false))
     // Deleted rather than put in the Trash: the Trash is somebody's.
-    model.discard = { try FileManager.default.removeItem(at: $0) }
+    model.discard = { try FileManager.default.removeItem(at: $0); return nil }
     home = try folder("watched")
     model.addFolder(url: home, presetID: AppModel.noPreset, mode: .copyTo, destination: home, subfolders: .none, converts: .renamedOrPlaced)
     addTeardownBlock { @MainActor in model.folders.forEach { model.toggleFolder($0, active: false) } }

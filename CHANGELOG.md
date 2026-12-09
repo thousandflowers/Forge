@@ -7,6 +7,50 @@ the commits; this is what somebody using it would notice.
 
 ### Added
 
+- **Forge updates itself.** The app looks in its releases on GitHub for a
+  newer Forge, shows what it found and installs it when you say so: no disk
+  image to download again. Forge › Check for Updates… looks now. The second
+  time it is opened it asks whether it may look once a day by itself, and
+  Settings › General has the same switch. An update is taken only if it is
+  signed with Forge's key. The `forge` command never looks.
+- **Do this to it, as round controls.** In the menu over a file, what can be
+  done to it is a grid of round controls, four to a row, always in sight: it
+  was a row of words under More.
+- **The controls are yours.** Hold one for half a second, or right-click it,
+  and they can be changed in place: the minus takes one away, dragging one
+  onto another moves it, and Add a tool opens every tool for that kind of
+  file, in groups, with a search and a tick on those already in the menu.
+  Each kind of file keeps its own, and starts with eight.
+- **Each its usual way.** Files of several kinds in the Convert window can
+  go in one run, each made into what its kind most often becomes: *1 image →
+  JPEG · 1 audio file → M4A · 1 document → PDF · 1 stays as it is*. A file
+  already in that format is left as it is, and Convert counts only the rest.
+  The menu brought up while dragging offers the same, one press, where it
+  used to say only "Take one kind at a time".
+- **Shake a file to open the drag menu.** Settings › Dragging › "Open the
+  menu with": Shift (the keys chosen) or "Shaking the file", one or the
+  other. A shake is three quick turns left and right, each stroke at least
+  30 pt and mostly across; a slow, small, vertical or straight drag is not one.
+- **Next to the file, when the file cannot be found.** With the Finder not
+  in front, no Accessibility, or the file not on show, the card goes to the
+  corner with its Undo, unless Settings › What you see says "Beside the
+  pointer". With the Finder in front and the file found, it stays beside it.
+- **Redo in History.** An undone row offers Redo under the pointer: what
+  Undo sent to the Trash comes back to where it was, and an original that
+  Undo put back from Backups is replaced again the way the conversion did
+  it. Every file of a run comes back together, and the row lights up again.
+  Where the Trash was emptied, or the row was undone before Forge noted
+  where things went, Run again is offered instead; Run again is also in the
+  row's menu.
+- **The drag menu shows what a choice makes.** Under the file's name is
+  what it is (*PNG · 851 kB · 1200 × 800*); with the pointer on a choice,
+  what that choice would make of it, as History will say it: *becomes JPEG ·
+  25 kB, 97% smaller*, *becomes a 1080 × 1080 JPEG, cut from the middle*,
+  *becomes TIFF · 3.8 MB, bigger*, white where it changes. The picture
+  shows it too: a crop dims what it cuts away, a resize sits smaller inside
+  the original's size. Each choice says only what it changes, the weight or
+  the size, and one heavier than the original says *↑ 3.8 MB*. The header
+  fades from one choice to the next; with Reduce Motion it changes at once.
 - **Subfolders: None, Named only, All.** Every watched folder says which of
   its subfolders it hears, in its menu under Folders, and it can be changed
   while the folder is watched, for the Desktop and Downloads too. Named only
@@ -110,6 +154,147 @@ the commits; this is what somebody using it would notice.
 
 ### Changed
 
+- **More room in the sidebar.** Rows are 34 pt with 4 pt between them, the
+  highlight and the icons sit further in, and the highlight has the app's
+  own corners.
+- **One look, one set of words.** Tiles and cards round at 12, boxes,
+  rows and editor blocks at 8, all in the same greys; pop-ups are as wide
+  as what they show, not their longest choice; on the Automatic tab each
+  switch sits top right, on its title's line. Formats are named one way
+  everywhere (*WebP*, not *WEBP*), sizes say *px* (*800 px wide*), the
+  Convert button says what the sheet says (*Convert 1 image*), the Folders
+  list says what the When pop-up says, and *All 21 changes…* says what it
+  shows. In Folders, a path in your home starts with *~*, and the example
+  is a file the folder's rule takes: the newest there, or a made-up one.
+  A habit already covered by a watched folder says which, and why, on its
+  tile. The key recorder says each sign with its name (*⌥ Option ⌘
+  Command*); a preset started from a habit says *Takes PNG*, once. An
+  undone result card and the editor's empty description read at 4.5:1 or
+  more; the ⋯ on a preset takes a click anywhere in its 24 points.
+  The quality number is set and read in the preset editor alone: History,
+  preset cards, Folders and habits say *JPEG* or *800 px wide*, not *Q85*.
+  Orange never says a thing by itself: a size bigger than the original reads
+  *3.8 MB, bigger*, and a sign the Names tab refuses is marked ✕.
+  History has more room: taller rows set further apart, more space between
+  the time, the picture and the sentence, and more above each day's title
+  and above *You do these often*.
+
+- **History reads like a diary.** One sentence a moment, the latest first,
+  under Today, Yesterday and the date: *scatto1.png became JPEG, 800 px
+  wide*, and under it in grey where it went, how much lighter it is and who
+  started it (*by the menu over the file*, *by Convert*, *by Automatic*,
+  *by the folder Foto*), with a small square for each. A row reads time, square,
+  pictures of what was made, sentence: the pictures only for files still
+  there, in a column of their own, so every sentence starts at the same
+  place. Several are a deck of cards, a little crooked, with *+5* where
+  there are more than three; under the pointer the deck opens as a fan in
+  its column, or, chosen in Settings › General › Appearance (*Pictures in
+  History*), in a row of larger cards floating over the sentence. With
+  Reduce Motion the deck fades open instead of springing. Files converted together with the same steps are one sentence
+  (*3 images became JPEG*); a click shows each of them under it, another
+  hides them. What was not done says so beside an orange dot. Under the
+  pointer, Undo and Show, and nothing on the right otherwise; Undo on many
+  files works away from the window and says *Undoing…* meanwhile. Once
+  undone the row fades, says when and what is back, and offers Run again: a
+  dropped folder again as the folder, subfolders and all. The words of a file's name that were
+  done are in the sentence, as the conversion took them. Conversions from
+  before this version have no square: who started them was not written
+  down, and it is not guessed. Unlabeled for now too, with no square:
+  conversions from the command line, the MCP server and Shortcuts, and a
+  word clicked in the list. The page scrolls inside the window.
+- **You do these often.** The same steps done by hand five times or more in
+  a week show at the top of History, two at most: *PNG → JPEG, 800 wide,
+  5 times this week, always into Foto, always by hand.* Make it a preset
+  saves it once, taking only PNGs, as was done, and says every place it is
+  now offered (*in Convert, in Folders and in the menu over the file*).
+  *Watch Downloads for it*, where all the originals came from the same
+  folder, watches that folder with that preset, made the same way if it
+  was not yet; the copies go where they went, or into the folder itself.
+  A folder that cannot be watched is said on the tile, and nothing is made. The × sets one aside for good. Steps already saved as a
+  preset are not offered.
+- **A new preset can start from them.** New preset… (⌘N) offers the same
+  habits in a strip at the top, three at most: one click fills the steps,
+  the name and the formats it takes (*PNG only, like what you did*), and
+  nothing is saved until Save. With no habits the editor is as it was. A
+  preset of a kind that takes only some of its formats keeps them when it
+  is saved from the editor, where they were dropped; opened and saved
+  untouched, it keeps them exactly, in their order, and is not changed.
+
+- **Show the result: four ways, and the quietest on a new Mac.** Settings ›
+  General › What you see › Result. Upgrading from 0.3.2 keeps *A line in the
+  corner*; only a Mac with no Forge settings starts with *Only when
+  something is not done*. *Only when something is not done* shows
+  nothing when every word was done, and otherwise a dark line in the corner
+  with each word that was not (`✗ _zzz not a word Forge knows`) or what went
+  wrong. *A line in the corner* shows the file's name, the words that were
+  done in green and the others crossed out, and Undo. *Next to the file* is a
+  small label, `✓ _800px ✗ _gray ↶`, beside the file in the Finder, or
+  beside the pointer. *From the notch* comes down out of the notch, or the
+  top of the screen on a Mac without one. Each says the words as they were
+  typed, with the sign chosen; a click opens History, a right click offers
+  Show in Finder, Open and Show in History; it stays while the pointer is on
+  it and goes five seconds after it leaves. A question, or help, still has
+  its room in the corner. The old card, with its sizes, ⋯ and ✕, is gone.
+  With nothing shown, ⌘Z in the Finder is the Finder's; ⌘Z in Forge and
+  History still undo.
+- **Goes to is one pop-up**, as the Save panel's Where: *Next to
+  holiday.png*, *Replace holiday.png*, the last three folders chosen, and
+  *Choose folder…*. Beside it, one line says what becomes of the original;
+  for a folder, whether the originals are kept or removed. In Convert it
+  fits the window without scrolling.
+- **Quieter titles where nothing is asked.** "Or one of your presets" in
+  Convert and "For you" in the menu beside the pointer are small grey
+  titles, with no box and no picture: the questions keep theirs.
+- **Two formats at most on a preset's card.** Beside In Convert, as on the
+  Store's card, then +N for the rest, with room between them and the switch.
+- **Folders: the list, and the one chosen beside it.** On the left every
+  watched folder with what it does in a line, `Its name asks → as its name
+  says → next to it`, or Paused. On the right, always open: When, with In
+  subfolders too; Makes; Goes to, the same pop-up as Convert; and For
+  example, a real file in the folder and what would come of it, worked out
+  from those settings. Add folder… watches the folder chosen and shows it
+  there, in place of the sheet with five questions. When has two answers:
+  Anything arrives, or Its name asks, which is a file renamed to
+  `photo_800px` or put into a folder named `Trip_800px`. In subfolders too,
+  ticked, hears every folder inside it. A folder set up to wait only for a
+  rename, or only for a named subfolder, now hears both.
+- **Settings, one thing to a box.** Five tabs, each a few tiles with an
+  icon, a title, a grey line and the switch or control it needs. General
+  draws where progress and the result show as they are set; Conversions
+  draws the four ways a picture fits a size, and quality is a slider from
+  Smaller file to Better picture. Show in the Dock reads the way it works.
+- **Names, a tab of its own.** `photo_800px.jpg` written large, with the
+  sign itself a box to type another in: one the rule refuses leaves the
+  last that worked and says why. Then how new files are named, and the
+  switch for converting when an extension is changed by hand, with the
+  folders where it works.
+- **Keys to hold, recorded.** Click it, hold the keys, let go: they are
+  kept. Esc, a second click, or leaving the window leaves them as they
+  were, and nothing typed elsewhere is taken. Not in these apps shows each app with
+  its icon, with + and − under them.
+- **Author and location, in plain words.** Keep them, Remove the location,
+  Remove them: in Settings, in presets, on their cards and in `forge`.
+- **Drawings move only when looked at.** In Settings and in the lesson,
+  they are still until the pointer is over them.
+- **The window, redrawn.** Every screen is built from the same pieces, with
+  the same corners, spacing and type: Folders, History, Presets, the Store,
+  Tools and Settings. The window opens at 1100 × 720, wide enough for every
+  column. History shows each conversion's kind, formats and sizes, with one
+  ⋯ per row; a card clicked in the corner opens History on its row. Presets,
+  the Store and Tools are the same card. Settings fits each tab, every group
+  titled. The menu bar's window keeps its actions in sight, not only under
+  the pointer.
+- **The Convert sheet, simpler.** Goes to is one control with a sentence
+  that shows where the file will land. Formats are written as they are
+  (JPEG, not jpeg). What makes a file lighter is called **Compress**, not
+  Make lighter: a lighter picture is a brighter one.
+- **Undo in the editor.** A block removed, a step moved or the kind of file
+  switched can be undone, and the File menu's Undo and Redo say what they
+  undo. Switching the kind dims the steps that no longer apply instead of
+  deleting them; Save asks before it leaves them out.
+- **The card in the corner undoes what it shows**, says when something
+  failed, and never goes without a word. While a name is being typed in the
+  Finder, ⌘Z is left to the Finder.
 - **The menu beside the pointer looks like the Convert sheet.** The menu that
   comes up while a file is dragged with Shift, or renamed with `_ask`, keeps
   its large numbered tiles, but its questions have the sheet's titles and
@@ -129,15 +314,112 @@ the commits; this is what somebody using it would notice.
 
 ### Fixed
 
+- **A WebP lost everything the photo said about itself.** Camera, moment and
+  place came through into a PNG or a HEIC and not into a WebP. They come
+  through now, and taking the place or everything out works the same way.
+- **Crop 9:16 was gone from what a video is offered.** One change of each
+  kind is offered, but each crop shape counts as its own: a film has Crop 1:1
+  and Crop 9:16 again, here and in the menu over a file, and still one speed.
+- **A document was offered nothing to do but SHA-256.** What the Convert
+  window offers to do now follows the format chosen: an RTF to be a PDF can
+  be divided page by page, turned, cut down to some pages or locked, and the
+  conversion makes the PDF first and then does it, from the command line too
+  (`--to pdf --do splitpages`). A change the new format has no use for is let
+  go when the format changes.
+- **Copies did not say what was done to them.** `photo_flip.jpg` and
+  `photo_mute.mov` in one folder came out as `photo.jpg` and `photo 2.mov`.
+  A copy now keeps the word with a dash, `photo-flip.jpg`, `clip-mute.mov`,
+  which is not read as an order the next time (with `-` as the sign for
+  words, it is `_flip`). A file renamed in place to ask is still given back
+  its old name, and a word that asks, such as `_askpassword`, is not kept.
+- **The first page sorted last.** A PDF made into pictures, an animation
+  or a film taken apart into frames came out as `three.png`, `three-002.png`,
+  `three-003.png`, and the Finder put the first after the rest. Every page
+  and frame is numbered now, the first too: `three-001.png`. One page alone
+  has no number.
+- **`--move` deleted the originals.** They now go to the Trash, from the
+  command line and from a folder set to remove them, and the help says so.
+- **A picture at 1 DPI made a PDF page 1,600 inches wide.** A density under
+  36 counts as 72, and no page goes past the PDF limit. Documents become PDF
+  on the paper this Mac prints on (A4 in Italy, not Letter), and photos joined
+  to a PDF fit its pages, without CoreGraphics errors on the screen.
+- **History said what the folder's preset would do, not what was done.** A
+  file put into `Trip_500px` came out 500 px wide and History said 1080 × 1080;
+  Run again made 1080 × 1080. History now keeps what the words made of it.
+- **A name was not enough from the command line.** `forge convert
+  holiday_800px.jpg` said "Nothing to do"; the words in a name now count on
+  their own, and `--do` takes every word a name takes, with "Did you mean"
+  for one it does not know. In a folder, a word Forge does not know is said,
+  not passed over.
+- **`--dry-run` said things a run then did not do.** It now does the work on
+  copies out of sight, says where each file would go, and fails and skips the
+  way a run would. Every file a conversion writes is listed, so a PDF made
+  into pages says three files, not one.
+- **Files grew when nothing asked them to.** A JPEG made into JPEG, a PNG
+  into PNG, or a photo already under `_max2MB` keeps its bytes; `_nogps`,
+  `_privacy` and the other words that only take metadata out keep every pixel
+  of a JPEG. A 720p video made 720p keeps about its own size instead of
+  doubling, and audio quality grows from 1 to 100 instead of stopping at 50.
+  A 16-bit sound stays 16-bit.
+- **Names said the wrong thing.** A new JPEG ends in `.jpg`, as Settings
+  showed; a size already in the name is not added again (`photo_600px.jpg`,
+  not `photo_600px-600.jpeg`); a resize is named for the width it made.
+- **CSV to JSON sorted the columns and wrote numbers as text.** Columns and
+  keys keep their order and numbers stay numbers; `00184` stays text.
+- **A trim past the end made a 1-second clip without a word.** It keeps what
+  there is and says so; a start past the end is refused with the clip's length.
+- **The command line told problems in many ways.** A folder that cannot be
+  written is said plainly with exit 1; an empty file says it is empty; a text
+  file named `.png` says it holds text; `--overwrite` says where each original
+  was kept, named by local time; `--resize 100%`, `--jobs 0`, a file given
+  twice and "It is 1x already" are told as what they are; the help lists every
+  value an option takes; `formats` lists MP3 where it can be written.
+- **The Convert window counted files already done.** With one of three done
+  it says "Convert 2 files…" and offers only those. A sound shows its length,
+  a single picture shows what each format would weigh, "14 kB written,
+  32412% larger" is now "bigger", and the Type column is in one case.
+- **The Store and Settings said things a little wrong.** "Up to 1280 px", not
+  "1280 × 1280 px", for a box a picture fits inside; `_compress` instead of
+  `_lighter` (still read); raw formats listed once each; tool lines no longer
+  cut off; "a frame around it"; the Quality slider shows its number; labels in
+  General and Automatic fit. "PNG → JPEG" and "PDF → JPEG" are offered only
+  for PNG and PDF, and suggestions never reach past a clip's end.
+- **"Start Next Conversion" in the File menu** now reads like the bar's
+  "Start now": Start in 15 minutes, in 1 hour.
+
+- **Results came up without moving.** A card in the corner, beside the file
+  or out of the notch was already there when its panel came up, so it never
+  slid or grew in: it now comes in once the panel is on the screen. Out of the
+  notch it also waits for the work shown there, which it used to cover before
+  its hammer had been seen. And over a choice in the drag menu, the picture
+  now fades with the line under the name instead of jumping.
+- **The menu brought up while dragging did not always go**. Dropped on the
+  menu, Esc did nothing, because the app the file came from took the keyboard
+  back as its drag ended; the menu now takes it again. And a click elsewhere
+  left a menu that was converting on the screen until it was done: it now goes
+  at once, and the conversion finishes out of sight.
 - **The finished menu stayed only 5 seconds**, even with the pointer on it
   while its result was being looked at. It now stays while the pointer is on
   it and goes 5 seconds after it leaves, as a card in the corner does.
 - **A PNG and a JPEG together could not become JPEG from the menu**: it left
   out every format any of the files already was. Now it leaves out only one
   they all are.
-- **Sizes in English everywhere.** On a Mac set to another language, the menu
-  wrote "3,8 MB" beside English words; it now writes 3.8 MB, like the rest of
-  Forge.
+- **Sizes in English everywhere.** On a Mac set to another language, the menu,
+  the editor's preview and the Store's tools wrote "3,8 MB" beside English
+  words; they now write 3.8 MB, like the rest of Forge.
+- **The lesson could not be finished with another sign.** With `@` chosen in
+  Settings it still asked for `_scan` and heard only `_scan`. It now writes
+  and hears every word with the sign that was chosen, as the welcome does.
+- **One name for one thing.** History, not Recent, in the menu bar; Replace
+  the original, Choose folder…, Save as preset and Folders
+  everywhere; Convert, not Quick convert; one phrase for each choice about
+  author and location (*Keep them*, *Remove the location*, *Remove them*),
+  the same in Settings and in the step, and on its chip (*author and
+  location kept*, *no location*, *no author or location*) here and in
+  `forge presets`; a file left alone "would not be any smaller", not lighter.
+- **Esc and Return where they were missing.** Esc closes a finished Cut,
+  Return covers in the privacy review, and the drop zone's × shows without
+  the pointer over it.
 
 - **A hidden Forge came back when a watched folder converted.** Hidden with
   ⌘H, Forge's window returned over the Finder as soon as the sign in the

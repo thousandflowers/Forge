@@ -108,7 +108,7 @@ final class SeveralWidthsTests: ToolTestCase {
     let source = path("goose_800px_400px.png")
     try Quarters.image(at: source, width: 1600, height: 1000)
     let made = try await run([], on: source, to: .jpeg)
-    XCTAssertEqual(made.map(\.lastPathComponent), ["goose_800px.jpeg", "goose_400px.jpeg"])
+    XCTAssertEqual(made.map(\.lastPathComponent), ["goose_800px.jpg", "goose_400px.jpg"])
     XCTAssertEqual(try made.map { try ProcessableFile(url: $0).dimensions?.width }, [800, 400])
   }
 
@@ -234,12 +234,12 @@ final class GrowingBatchTests: ToolTestCase {
     try await Task.sleep(nanoseconds: 300_000_000)
     XCTAssertEqual(contents(of: out), [])
     await running.value
-    XCTAssertEqual(contents(of: out), ["a.jpeg"])
+    XCTAssertEqual(contents(of: out), ["a.jpg"])
     batch.startsAt = Date().addingTimeInterval(3600)
     let never = Task { await batch.convert(model: model, preset: preset, mode: .copyTo, destination: out) }
     try await Task.sleep(nanoseconds: 200_000_000)
     batch.cancel(model: model)
     await never.value
-    XCTAssertEqual(contents(of: out), ["a.jpeg"])
+    XCTAssertEqual(contents(of: out), ["a.jpg"])
   }
 }

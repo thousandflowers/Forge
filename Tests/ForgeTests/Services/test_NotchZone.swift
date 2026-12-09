@@ -222,7 +222,10 @@ final class NotchZoneTests: BaseTestCase {
     let top = panel.frame.maxY, before = panel.frame.height
     session.showsMore = true
     try await settle(1.2)
-    XCTAssertGreaterThan(panel.frame.height, before)
+    // The tools are in sight now, so More holds one tick for a small picture:
+    // it takes the bar's place and is no taller than it.
+    XCTAssertGreaterThanOrEqual(panel.frame.height, before)
+    XCTAssertTrue(tiles.frames.keys.contains { $0.question == .privacy }, "what More held can be dropped on")
     XCTAssertEqual(panel.frame.maxY, top, "it grows downwards")
   }
 

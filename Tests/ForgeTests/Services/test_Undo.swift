@@ -19,7 +19,7 @@ final class UndoTests: BaseTestCase {
   /// is somebody's.
   @discardableResult
   private func undo(_ entry: ProcessingHistory) throws -> URL? {
-    try Undo.run(entry) { try FileManager.default.removeItem(at: $0) }
+    try Undo.run(entry) { try FileManager.default.removeItem(at: $0); return nil }.restored
   }
 
   func test_aCopyIsTakenAwayAndTheOriginalIsNotTouched() async throws {
@@ -56,9 +56,53 @@ final class UndoTests: BaseTestCase {
   func test_aWatchedFolderDoesNotTakeWhatWasPutBack() async throws {
     let source = try Fixture.image(at: path("a_2MB.png"))
     let model = AppModel(persistence: store)
-    model.undo(try await convert(source, .overwrite)) { try FileManager.default.removeItem(at: $0) }
+    model.undo(try await convert(source, .overwrite)) { try FileManager.default.removeItem(at: $0); return nil }
     XCTAssertTrue(exists(source))
     XCTAssertTrue(model.wroteThis(source))
+  }
+
+  /// Undo on a row of many: put back away from the main thread, the row
+  /// saying so meanwhile. What cannot be put back is said, and the rest go.
+  @MainActor
+  func test_undoingARow_putsItsFilesBack_awayFromTheWindow() async throws {
+    let out = try folder("out")
+    var entries: [ProcessingHistory] = []
+    for name in ["a", "b", "c"] { entries.append(try await convert(try Fixture.image(at: path("\(name).png")), .copyTo, to: out)) }
+    try FileManager.default.removeItem(at: try XCTUnwrap(entries[1].outputURL))
+    let model = AppModel(persistence: store, results: ResultCenter(shows: false))
+    model.discard = { try FileManager.default.removeItem(at: $0); return nil }
+    await model.refreshHistory()
+
+    let undoing = model.undo(entries)
+    XCTAssertEqual(model.undoing, Set(entries.map(\.id)), "the row says it is being put back")
+    await undoing.value
+
+    XCTAssertEqual(model.undoing, [])
+    XCTAssertFalse(exists(try XCTUnwrap(entries[0].outputURL)))
+    XCTAssertFalse(exists(try XCTUnwrap(entries[2].outputURL)))
+    let undone = Set(model.history.filter(\.isUndone).map(\.id))
+    XCTAssertEqual(undone, [entries[0].id, entries[2].id])
+    XCTAssertTrue(model.lastError?.contains("b.png") ?? false, model.lastError ?? "nothing said")
+  }
+
+  /// While a row's Undo puts a file back, the file's own undo waits: two at
+  /// once would trash what the first just put back.
+  @MainActor
+  func test_aFileItsRowIsPuttingBack_isNotUndoneAgain() async throws {
+    let out = try folder("out")
+    let entry = try await convert(try Fixture.image(at: path("a.png")), .copyTo, to: out)
+    let model = AppModel(persistence: store, results: ResultCenter(shows: false))
+    model.discard = { try FileManager.default.removeItem(at: $0); return nil }
+    await model.refreshHistory()
+
+    let row = model.undo([entry])
+    XCTAssertFalse(model.undo(entry, discard: model.discard), "its row is putting it back")
+    XCTAssertTrue(model.results.isBeingUndone(entry.id))
+    await row.value
+
+    XCTAssertNil(model.lastError, model.lastError ?? "")
+    XCTAssertEqual(model.history.filter(\.isUndone).map(\.id), [entry.id])
+    XCTAssertFalse(model.results.isBeingUndone(entry.id))
   }
 
   /// #87: once it has landed, the same name given again is somebody asking.
@@ -67,7 +111,7 @@ final class UndoTests: BaseTestCase {
     let source = try Fixture.image(at: path("a_2MB.png"))
     let model = AppModel(persistence: store)
     model.putBackLands = 200_000_000
-    model.undo(try await convert(source, .overwrite)) { try FileManager.default.removeItem(at: $0) }
+    model.undo(try await convert(source, .overwrite)) { try FileManager.default.removeItem(at: $0); return nil }
     XCTAssertTrue(model.wroteThis(source), "while it lands")
     try await Task.sleep(nanoseconds: 600_000_000)
     XCTAssertFalse(model.wroteThis(source), "the same name typed again would not be heard")
@@ -205,6 +249,23 @@ final class CommandZTests: BaseTestCase {
     XCTAssertEqual(back.count, 3)
   }
 
+  /// Its row's Undo is putting it back: the key and the card's button wait,
+  /// and do not run a second undo over the first, nor say it went wrong.
+  func test_whatARowIsPuttingBack_isNotPutBackTwice() {
+    let center = ResultCenter(shows: false), busy = UUID()
+    var back: [String] = []
+    let one = card("a", entry: busy) { back.append("a"); return true }
+    center.show(one)
+    center.isBeingUndone = { $0 == busy }
+    XCTAssertFalse(center.undo(one.id))
+    XCTAssertFalse(center.undoLast())
+    XCTAssertEqual(back, [])
+    XCTAssertNil(center.couldNotUndo[one.id], "nothing went wrong")
+    center.isBeingUndone = { _ in false }
+    XCTAssertTrue(center.undoLast())
+    XCTAssertEqual(back, ["a"])
+  }
+
   /// It does not vanish under the hand: it says what happened to it first.
   func test_theCardSaysItWasPutBack_beforeItGoes() {
     let center = ResultCenter(shows: false), one = card("a")
@@ -338,7 +399,7 @@ final class CommandZTests: BaseTestCase {
   private func model() -> AppModel {
     let model = AppModel(persistence: store, results: ResultCenter(shows: false))
     // Deleted rather than put in the Trash: the Trash is somebody's.
-    model.discard = { try FileManager.default.removeItem(at: $0) }
+    model.discard = { try FileManager.default.removeItem(at: $0); return nil }
     return model
   }
 
@@ -361,6 +422,9 @@ final class CommandZTests: BaseTestCase {
   /// and the key takes what was made away.
   func test_aNameInAWatchedFolderShowsACard_andIsPutBackByTheKey() async throws {
     let model = model()
+    // A new Mac starts quiet and shows nothing for what was done; this is
+    // about the card.
+    model.settings.resultStyle = .corner
     let home = try folder("watched"), source = try Fixture.image(at: home.appendingPathComponent("a.png"), width: 400, height: 300)
     let before = try Data(contentsOf: source), named = home.appendingPathComponent("a_100px.png")
     model.addFolder(url: home, presetID: AppModel.noPreset, mode: .copyTo, destination: home, subfolders: .none, converts: .renamedOrPlaced)

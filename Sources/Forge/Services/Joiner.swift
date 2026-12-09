@@ -58,7 +58,7 @@ enum Joiner {
   static func join(_ files: [ProcessableFile], as kind: Kind, to output: URL, privacy: PrivacyPolicy = .keepAll) async throws {
     switch kind {
     case .pdf:
-      for file in files {
+      for file in files where file.fileType.conforms(to: .pdf) {
         if let pdf = PDFDocument(url: file.url) { try SimpleDocProcessor.refuseIfLocked(pdf, named: file.fileName) }
       }
       try Merger.pdf(from: files.map(\.url), to: output)
@@ -292,7 +292,7 @@ enum Joiner {
       let input = try AVAudioFile(forReading: source)
       let written = try target ?? AVAudioFile(forWriting: whole, settings: [
         AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: input.processingFormat.sampleRate,
-        AVNumberOfChannelsKey: min(2, Int(input.processingFormat.channelCount)), AVLinearPCMBitDepthKey: 24, AVLinearPCMIsFloatKey: false,
+        AVNumberOfChannelsKey: min(2, Int(input.processingFormat.channelCount)), AVLinearPCMBitDepthKey: min(SampleDepth.of(input), 24), AVLinearPCMIsFloatKey: false,
       ])
       target = written
       try append(input, named: file.fileName, to: written)
@@ -348,7 +348,9 @@ enum Joiner {
 extension ProcessingCoordinator {
   /// Several files into one, beside the first or in a folder. Written out of
   /// sight and put where it goes once it is whole, as everything else is.
-  func join(_ given: [ProcessableFile], as kind: Joiner.Kind, into folder: URL? = nil, named name: String? = nil) async throws -> URL {
+  func join(
+    _ given: [ProcessableFile], as kind: Joiner.Kind, into folder: URL? = nil, named name: String? = nil, origin: HistoryOrigin? = nil
+  ) async throws -> URL {
     // The film first, whichever of the two was picked up first.
     let files = [.dubbed, .subtitled, .burned].contains(kind)
       ? given.sorted { ConvertKind(fileType: $0.fileType) == .video && ConvertKind(fileType: $1.fileType) != .video } : given
@@ -373,7 +375,7 @@ extension ProcessingCoordinator {
     }
     await record(ProcessingHistory(
       fileURL: first.url, ruleId: nil, timestamp: Date(), status: .completed, duration: Date().timeIntervalSince(started),
-      outputURL: output, destinationFolder: home, presetName: "\(kind.title), of \(files.count) files"
+      outputURL: output, destinationFolder: home, presetName: "\(kind.title), of \(files.count) files", origin: origin
     ))
     return output
   }

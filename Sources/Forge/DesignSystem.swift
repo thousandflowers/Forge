@@ -149,10 +149,15 @@ struct Tag: View {
 struct TagRow: View {
   let texts: [String]
   var warning: String? = nil
+  /// No more than this many, however many would fit: the rest is "+N".
+  var most: Int? = nil
+
+  /// How many to try, the most first: the first that fits is shown.
+  static func counts(of count: Int, most: Int?) -> [Int] { Array((0...min(count, most ?? count)).reversed()) }
 
   var body: some View {
     ViewThatFits(in: .horizontal) {
-      ForEach((0...texts.count).reversed(), id: \.self) { shown in
+      ForEach(Self.counts(of: texts.count, most: most), id: \.self) { shown in
         HStack(spacing: 5) {
           if let warning { Tag(text: warning, tint: .orange) }
           ForEach(Array(texts.prefix(shown).enumerated()), id: \.offset) { Tag(text: $0.element) }
@@ -234,8 +239,11 @@ enum Metrics {
   static let blockColumn: CGFloat = 600
   static let iconSize: CGFloat = 22
   static let bodyText: CGFloat = 13
-  static let blockRadius: CGFloat = 20
-  static let cardRadius: CGFloat = 16
+  /// Two corners for everything in a window: 12 round what stands alone
+  /// (a tile, a card), 8 what sits in a list or a chain (a box, a row, a
+  /// block). Shortcuts' 20 and 16 read as two more.
+  static let blockRadius: CGFloat = 8
+  static let cardRadius: CGFloat = 12
   /// The smallest a thing that can be clicked is, whatever it draws.
   static let hitTarget: CGFloat = 24
   /// Around the content of a sheet, a pane, a list.
@@ -249,6 +257,21 @@ enum Metrics {
   static let rowHeight: CGFloat = 44
   static let thumbnail: CGFloat = 28
   static let chipHeight: CGFloat = 30
+}
+
+extension Font {
+  /// A name before and after, `photo.pdf → photo.jpg`: one style wherever
+  /// one is shown.
+  static let beforeAfter = Font.callout.monospaced()
+}
+
+/// The greys a surface is drawn in, over the window's own ground, so the
+/// editor, Settings, Folders and History are one palette.
+enum Surface {
+  /// A tile, a card, a box, a row under the pointer: a step above the ground.
+  static let fill = Color.primary.opacity(0.05)
+  /// Its edge.
+  static let edge = Color.primary.opacity(0.08)
 }
 
 /// Every corner Forge draws, from the smallest to the largest.
@@ -358,12 +381,18 @@ struct MoreMenu<Items: View>: View {
   }
 
   var body: some View {
-    Menu { items } label: { Image(systemName: "ellipsis.circle").font(.system(size: 15)) }
-      .menuStyle(.borderlessButton)
+    // The frame is the label's, so the 24 points are what takes the click: a
+    // borderless menu button is as big as its picture, whatever frame is
+    // put around it.
+    Menu { items } label: {
+      Image(systemName: "ellipsis.circle").font(.system(size: 15)).foregroundStyle(.secondary)
+        .frame(width: Metrics.hitTarget, height: Metrics.hitTarget)
+        .contentShape(Rectangle())
+    }
+      .menuStyle(.button)
+      .buttonStyle(.plain)
       .menuIndicator(.hidden)
       .fixedSize()
-      .frame(width: Metrics.hitTarget, height: Metrics.hitTarget)
-      .contentShape(Rectangle())
       .help("More for \(name)")
       .accessibilityLabel("More for \(name)")
   }
@@ -410,11 +439,14 @@ struct ChipStyle: ButtonStyle {
 struct StatusTag: View {
   let text: String
   var color: Color = .secondary
+  /// How many lines it may take before it is cut, the rest in its help.
+  var lines = 1
 
   var body: some View {
-    HStack(spacing: 5) {
+    HStack(alignment: .firstTextBaseline, spacing: 5) {
       Circle().fill(color).frame(width: 7, height: 7).accessibilityHidden(true)
-      Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+      Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(lines)
+        .fixedSize(horizontal: false, vertical: lines > 1)
     }
   }
 }
@@ -589,6 +621,13 @@ extension AskRequest.Question {
     }
   }
 
-  /// Drawn as a title above its choices; the privacy one is a checkbox that says it.
-  var heading: QuestionTitle { QuestionTitle(title: title, symbol: symbol, tint: tint) }
+  /// Drawn as a title above its choices; the privacy one is a checkbox that says
+  /// it. The user's own presets are a way in, not a question: a quiet title.
+  @ViewBuilder var heading: some View {
+    if self == .forYou {
+      Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+    } else {
+      QuestionTitle(title: title, symbol: symbol, tint: tint)
+    }
+  }
 }

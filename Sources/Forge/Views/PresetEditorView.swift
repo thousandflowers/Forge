@@ -55,6 +55,8 @@ struct PresetEditorView: View {
   @State var pendingSave: (() -> Void)?
   /// Whether Save has been pressed: "Give it a name" waits until then.
   @State var triedSave = false
+  /// A habit was taken from the strip: it is not offered again.
+  @State var startedFromHabit = false
   @State var selection: EditorSelection?
   @FocusState var focus: Field?
 
@@ -109,7 +111,7 @@ struct PresetEditorView: View {
   }
 
   /// The canvas as it opens: the preset taken apart into blocks.
-  private static func start(_ preset: RulePreset?, _ conversion: EditorConversion?) -> EditorState {
+  static func start(_ preset: RulePreset?, _ conversion: EditorConversion?) -> EditorState {
     let actions = preset?.actions ?? []
     let chosen = actions.compactMap { action -> OutputFormat? in
       guard case .convertFormat(let to) = action else { return nil }
@@ -141,6 +143,18 @@ struct PresetEditorView: View {
       }
       HStack(spacing: 0) {
         VStack(spacing: 0) {
+          // Under the traffic lights, where a window says what it is, and with
+          // it the way out: Close and Save sat small in the far corner, over
+          // the library, and were looked for.
+          if conversion == nil {
+            header
+            Divider()
+          }
+          let habits = startingHabits
+          if !habits.isEmpty {
+            HabitStrip(habits: habits, pick: start(from:))
+            Divider()
+          }
           canvas
           // The sample file after each step, small; click for the big view.
           PreviewStrip(preset: draft(), coordinator: model.coordinator, own: conversion?.sources.first) { original, step in
@@ -163,13 +177,6 @@ struct PresetEditorView: View {
     .background(Color(nsColor: .windowBackgroundColor))
     .background(keyboardMoves)
     .navigationTitle(windowTitle)
-    .toolbar {
-      // Converting once, the bar above the canvas has its own: back, keep it,
-      // convert.
-      if conversion == nil {
-        ToolbarItemGroup(placement: .primaryAction) { toolbarActions }
-      }
-    }
     // On the root, not on a button of one bar: Quick convert has the other
     // bar, and the × on a busy fork did nothing there.
     .confirmationDialog("Remove this fork and everything in its arms?", isPresented: Binding(get: { removingFork != nil }, set: { if !$0 { removingFork = nil } })) {
@@ -206,10 +213,53 @@ struct PresetEditorView: View {
     }
   }
 
+  /// What is done often, offered to a new preset until one is taken.
+  private var startingHabits: [Habit] {
+    guard existing == nil, conversion == nil, offer == nil, !startedFromHabit else { return [] }
+    return HabitStrip.offered(model.habits())
+  }
+
+  /// Filled with what is done often, under its name: everything can still be
+  /// changed before it is saved, and ⌘Z empties it again.
+  private func start(from habit: Habit) {
+    document.change("Start from \(habit.title)", undo: undo) { $0 = Self.start(habit.preset, nil) }
+    rename(Self.name(typed: name, habit: habit.title))
+    startedFromHabit = true
+  }
+
+  /// The habit's name, unless one was typed: that one is somebody's.
+  static func name(typed: String, habit: String) -> String {
+    typed.trimmingCharacters(in: .whitespaces).isEmpty ? habit : typed
+  }
+
+  /// In the same ⌘Z as the steps it came with, and back with ⌘⇧Z.
+  private func rename(_ new: String) {
+    let old = name
+    guard new != old else { return }
+    name = new
+    undo?.registerUndo(withTarget: document) { _ in rename(old) }
+  }
+
   private var windowTitle: String {
     if let conversion { return "Convert \(conversion.title)" }
     let trimmed = name.trimmingCharacters(in: .whitespaces)
     return trimmed.isEmpty ? "New preset" : trimmed
+  }
+
+  // MARK: - Header
+
+  private var header: some View {
+    HStack(spacing: 10) {
+      Text(windowTitle)
+        .font(.title2.weight(.semibold))
+        .lineLimit(1)
+        .truncationMode(.tail)
+      Spacer(minLength: 16)
+      toolbarActions
+    }
+    .controlSize(.large)
+    .padding(.horizontal, 20)
+    .padding(.vertical, 12)
   }
 
   // MARK: - Toolbar
@@ -371,11 +421,19 @@ struct PresetEditorView: View {
     preset.parameters = state.parameters.filter { !$0.key.trimmingCharacters(in: .whitespaces).isEmpty }
     let template = state.nameTemplate.trimmingCharacters(in: .whitespaces)
     preset.nameTemplate = state.showsTemplate && !template.isEmpty ? template : nil
-    preset.inputFormats = category == .custom && !state.inputFormats.isEmpty ? state.inputFormats.sorted() : nil
+    preset.inputFormats = Self.inputFormats(state.inputFormats, category: category, existing: existing)
     let word = state.nameTrigger.trimmingCharacters(in: .whitespaces).lowercased()
     preset.nameTrigger = word.isEmpty ? nil : word
     preset.gate = state.gate
     return preset
+  }
+
+  /// The formats it takes. Its kind and its formats as they were: exactly as
+  /// they were, a ready preset's own included, in their order. A new preset,
+  /// another kind or other formats: those of its kind among the ones chosen.
+  static func inputFormats(_ chosen: Set<String>, category: PresetCategory, existing: RulePreset?) -> [String]? {
+    if let existing, existing.category == category, Set(existing.inputFormats ?? []) == chosen { return existing.inputFormats }
+    return category.keeps(chosen)
   }
 
   /// Runs `save` at once, or after a yes when it would leave blocks out.

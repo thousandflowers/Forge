@@ -111,6 +111,23 @@ struct NameReport: Hashable, Sendable {
     }
   }
 
+  /// Where the last piece of a name that came as it is is no word: what
+  /// was not understood, and what it may have been meant to be. A name is
+  /// read from its end and stops there, so nothing else in it was read
+  /// either. Nil where it is a word, a word for other files, or a number:
+  /// a date or a count.
+  static func unread(_ fileName: String, presets: [RulePreset] = []) -> String? {
+    let pieces = pieces(fileName)
+    guard pieces.count > 1, let last = pieces.last, last.contains(where: \.isLetter),
+          last.lowercased() != NameTokens.help else { return nil }
+    let ext = (fileName as NSString).pathExtension
+    // Read as if that last word had just been typed onto the name before it.
+    let before = pieces.dropLast().joined(separator: String(WordMark.current)) + (ext.isEmpty ? "" : ".\(ext)")
+    let report = NameReport(fileName, before: before, presets: presets)
+    guard report.notes.last?.verdict == .unknown else { return nil }
+    return report.question?.line ?? "\(WordMark.word(last)) is not a word Forge knows."
+  }
+
   /// Asked, and it was meant as it was written: it is a word nobody knows.
   var leavingSlips: NameReport {
     var left = self
@@ -203,7 +220,7 @@ struct NameReport: Hashable, Sendable {
   ///
   /// A number is a date or a count and is left as it is, and so is one letter
   /// beside a number: `_v20` is a version, not `_q20` mistyped.
-  private static func slips(of word: String, isWord: (String) -> Bool) -> [String] {
+  static func slips(of word: String, isWord: (String) -> Bool) -> [String] {
     let typed = Array(word.lowercased())
     guard typed.filter(\.isLetter).count >= 2, typed.count <= longest else { return [] }
     let letters = Array("abcdefghijklmnopqrstuvwxyz")

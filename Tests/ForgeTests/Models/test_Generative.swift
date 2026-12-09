@@ -34,7 +34,7 @@ final class GenerativePresetTests: BaseTestCase {
     )
 
     let output = try XCTUnwrap(history.outputURL)
-    XCTAssertEqual(output.lastPathComponent, "holiday_0.1MB.jpeg")
+    XCTAssertEqual(output.lastPathComponent, "holiday_0.1MB.jpg")
     XCTAssertLessThanOrEqual(size(of: output), Int64(ceiling))
     XCTAssertGreaterThan(size(of: output), 0)
   }
@@ -80,7 +80,7 @@ final class GenerativePresetTests: BaseTestCase {
       progress: { _ in }
     )
 
-    XCTAssertEqual(try XCTUnwrap(history.outputURL).lastPathComponent, "plain.jpeg")
+    XCTAssertEqual(try XCTUnwrap(history.outputURL).lastPathComponent, "plain.jpg")
   }
 
   /// A token that names nothing is left where it is.
@@ -112,7 +112,7 @@ final class GenerativePresetTests: BaseTestCase {
     )
 
     let name = try XCTUnwrap(history.outputURL).lastPathComponent
-    XCTAssertEqual(name, "odd_{nobodyAnswered}.jpeg")
+    XCTAssertEqual(name, "odd_{nobodyAnswered}.jpg")
   }
 
   /// The other half of the same rule: understood, and with nothing to say.
@@ -137,7 +137,7 @@ final class GenerativePresetTests: BaseTestCase {
       progress: { _ in }
     )
 
-    XCTAssertEqual(try XCTUnwrap(history.outputURL).lastPathComponent, "odd.jpeg")
+    XCTAssertEqual(try XCTUnwrap(history.outputURL).lastPathComponent, "odd.jpg")
   }
 }
 
@@ -247,7 +247,7 @@ final class MultipleFormatTests: BaseTestCase {
 
     let written = contents(of: destination)
     XCTAssertEqual(written.count, 2, "one file per format: \(written)")
-    XCTAssertTrue(written.contains { $0.hasSuffix(".jpeg") })
+    XCTAssertTrue(written.contains { $0.hasSuffix(".jpg") })
     XCTAssertTrue(written.contains { $0.hasSuffix(".tiff") })
   }
 
@@ -321,7 +321,7 @@ final class MultipleFormatTests: BaseTestCase {
       progress: { _ in }
     )
 
-    XCTAssertEqual(contents(of: destination), ["single.jpeg"])
+    XCTAssertEqual(contents(of: destination), ["single.jpg"])
   }
 }
 

@@ -40,6 +40,27 @@ final class WorkSignsTests: BaseTestCase {
     XCTAssertEqual(signs.hammer, .still)
   }
 
+  /// What a conversion came to comes out of the notch once the work there has
+  /// been seen, not over it; at once where the notch says nothing of it.
+  func test_theNotchIsFreeOnceTheWorkHasBeenSeen() async throws {
+    let signs = signs(.notch), id = UUID()
+    var isOut = false
+    signs.hear(.began(id, file))
+    signs.hear(.ended(id, .done("Black and white")))
+    signs.whenNotchIsFree { isOut = true }
+    XCTAssertFalse(isOut, "the work is still being shown")
+    try await until("out once it has been") { isOut }
+    XCTAssertNotNil(said(signs))
+
+    for place in [AppSettings.WorkSign.menuBar, .nowhere] {
+      let elsewhere = self.signs(place)
+      var now = false
+      elsewhere.hear(.began(UUID(), file))
+      elsewhere.whenNotchIsFree { now = true }
+      XCTAssertTrue(now, "\(place): nothing in the notch to wait for")
+    }
+  }
+
   func test_oneAfterAnotherIsOneThing() async throws {
     let signs = signs()
     for _ in 0..<3 {

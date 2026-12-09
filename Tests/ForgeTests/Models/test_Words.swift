@@ -175,7 +175,8 @@ final class AskOptionsTests: BaseTestCase {
 
   func test_theMenuWritesWeightsInEnglishWhateverTheMacsRegion() {
     let weight = AskSession.Weight(bytes: 3_800_000, shape: nil)
-    XCTAssertEqual(weight.words(from: nil).full, "3.8 MB", "as the rest of the app does, not 3,8 MB")
+    let seen = Foresight.of(.png, size: 4_000_000, shape: nil, chain: [.convertFormat(to: .jpeg)], made: weight)
+    XCTAssertEqual(seen?.tile, "3.8 MB", "as the rest of the app does, not 3,8 MB")
   }
 
   func test_theMenuDoesFirstWhatTheSheetDoesFirst() throws {
@@ -525,8 +526,10 @@ final class MonitoredFolderStorageTests: XCTestCase {
   func test_itIsKept() throws {
     var folder = MonitoredFolder(url: URL(fileURLWithPath: "/tmp/in"), ruleId: UUID(), destinationMode: .overwrite)
     folder.onlyWhenRenamed = true
-    XCTAssertEqual(try JSONDecoder().decode(MonitoredFolder.self, from: JSONEncoder().encode(folder)), folder)
-    XCTAssertEqual(folder.arrivalSentence, "When files are renamed in /tmp/in")
+    // A name asking hears the subfolders that ask: read back as it says.
+    XCTAssertEqual(try JSONDecoder().decode(MonitoredFolder.self, from: JSONEncoder().encode(folder)), folder.asTheyAskNow)
+    let now = folder.asTheyAskNow
+    XCTAssertEqual(try JSONDecoder().decode(MonitoredFolder.self, from: JSONEncoder().encode(now)), now)
   }
 }
 

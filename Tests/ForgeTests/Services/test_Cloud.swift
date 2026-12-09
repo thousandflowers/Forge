@@ -219,7 +219,7 @@ final class CloudTests: BaseTestCase {
       try ProcessableFile(url: file), with: .make(format: .jpeg, category: .image), destinationMode: .copyTo, destinationURL: out
     ) { _ in }
     XCTAssertEqual(entry.status, .completed)
-    XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: out.path), ["a.jpeg"])
+    XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: out.path), ["a.jpg"])
   }
 }
 
@@ -269,7 +269,7 @@ final class CloudInAWatchedFolderTests: BaseTestCase {
     var cloud = fake.cloud
     tune(&cloud)
     let model = AppModel(persistence: store, results: ResultCenter(shows: false), help: HelpCenter(shows: false), cloud: cloud)
-    model.discard = { try FileManager.default.removeItem(at: $0) }
+    model.discard = { try FileManager.default.removeItem(at: $0); return nil }
     home = try folder("watched")
     model.addFolder(url: home, presetID: AppModel.noPreset, mode: .copyTo, destination: home, subfolders: .none, converts: .renamedOrPlaced)
     addTeardownBlock { @MainActor in model.folders.forEach { model.toggleFolder($0, active: false) } }

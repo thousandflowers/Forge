@@ -200,7 +200,7 @@ private struct PreviewThumb: View {
   }
 
   static func size(_ bytes: Int64) -> String {
-    ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    bytes.sizeText
   }
 
   static func detail(_ step: PreviewRunner.Step) -> String {
@@ -239,6 +239,26 @@ struct PreviewImage: View {
   /// What the Finder would show: a frame of a film, the first page of a letter.
   /// Where there is nothing to be seen of it, what stands for it.
   nonisolated static func seen(_ url: URL, maxPixels: Int) async -> NSImage {
+    // Once for each file, size and change: History scrolled back up shows
+    // what it decoded before. A file written again has another date.
+    // Asked of the disk: a URL keeps the date it read the first time.
+    let changed = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+    let key = "\(url.standardizedFileURL.path)|\(maxPixels)|\(changed?.timeIntervalSinceReferenceDate ?? 0)" as NSString
+    if let kept = cache.object(forKey: key) { return kept }
+    let made = await look(at: url, maxPixels: maxPixels)
+    cache.setObject(made, forKey: key)
+    return made
+  }
+
+  // ponytail: NSCache drops what it must when memory is short; a limit by
+  // count, not bytes, is enough for thumbnails.
+  private nonisolated static let cache: NSCache<NSString, NSImage> = {
+    let cache = NSCache<NSString, NSImage>()
+    cache.countLimit = 400
+    return cache
+  }()
+
+  private nonisolated static func look(at url: URL, maxPixels: Int) async -> NSImage {
     // Already off the main thread: this is not the main actor's, so there is
     // no task to make and no picture to carry between two of them.
     if let picture = picture(of: url, maxPixels: maxPixels) { return picture }

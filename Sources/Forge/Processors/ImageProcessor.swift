@@ -68,14 +68,16 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
     let orientation = Self.orientation(of: source)
     let lies = orientation.rawValue > 4
     let upright = CGSize(width: lies ? frames[0].image.height : frames[0].image.width, height: lies ? frames[0].image.width : frames[0].image.height)
-    // A density is a share of its size, once the DPI has been read: refused
-    // with a sentence where the DPI is no Retina screen's.
+    // A density is a share of its size, once the DPI has been read: where the
+    // DPI is no Retina screen's, or it is there already, the picture is left
+    // as it is, with a sentence. Nothing went wrong: it was a failure, and
+    // the run exited 1, where a lighter file that could not be made was a skip.
     let density = operations.tools.lazy.compactMap { tool -> Int? in if case .density(let times) = tool { return times } else { return nil } }.first
     let share: Double?
     do {
       share = try density.map { try Density.factor(dpi: Self.dpi(of: source), to: $0) }
     } catch {
-      throw ProcessingError.conversionFailed(reason: error.localizedDescription)
+      throw ProcessingError.leftAlone(reason: error.localizedDescription)
     }
 
     // An image asked for text is a reading job, not a conversion.
@@ -100,7 +102,10 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
     if Self.isWebP(outputUTI), let cwebp = ExternalTools.locate("cwebp") {
       let image = try transform(frames[0].image, with: operations, orientation: orientation, density: share)
       progress(0.9)
-      try Self.writeWebP(image, to: output, using: cwebp, quality: quality(from: operations))
+      // What it says about itself goes too, as it does into a PNG or a HEIC,
+      // less what was asked to go.
+      let details = destinationOptions(for: .png, operations: operations, source: source)
+      try Self.writeWebP(image, saying: details, to: output, using: cwebp, quality: quality(from: operations))
       progress(1.0)
 
       let attributes = try FileManager.default.attributesOfItem(atPath: output.path)
@@ -155,7 +160,11 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
         return false
       }
       let isResized = asksASize && rendered.first.map { CGSize(width: $0.image.width, height: $0.image.height) != upright } ?? false
-      let options = destinationOptions(for: outputUTI, operations: operations, source: source, isResized: isResized, density: density)
+      var options = destinationOptions(for: outputUTI, operations: operations, source: source, isResized: isResized, density: density)
+      // A page is as large as its DPI says, and 1 DPI says 1600 inches.
+      if outputUTI.conforms(to: .pdf), let first = rendered.first {
+        Self.say(Paper.dpi((options[kCGImagePropertyDPIWidth] as? NSNumber)?.doubleValue, pixels: CGSize(width: first.image.width, height: first.image.height)), in: &options)
+      }
       // How many times it plays is the animation's own; it used to come out
       // as "for ever" whatever it had been.
       extras = try writeFrames(
@@ -354,20 +363,9 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
     var options: [CFString: Any] = [:]
 
     if let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] {
-      // The pixel dimensions belong to the source; a resize makes them wrong,
-      // and ImageIO fills in the real ones anyway.
-      options = properties
-      options.removeValue(forKey: kCGImagePropertyPixelWidth)
-      options.removeValue(forKey: kCGImagePropertyPixelHeight)
       // The pixels were turned upright on the way through, so the note that
       // said to turn them has been spent. Left in, the picture is turned twice.
-      options[kCGImagePropertyOrientation] = 1
-      if var tiff = options[kCGImagePropertyTIFFDictionary] as? [CFString: Any] {
-        tiff[kCGImagePropertyTIFFOrientation] = 1
-        options[kCGImagePropertyTIFFDictionary] = tiff
-      }
-      // Depth and colour model describe the source's pixels, not these.
-      options.removeValue(forKey: kCGImagePropertyDepth)
+      options = Self.carried(properties, turned: 1)
       if isResized, let dpi = Density.dpi(after: (properties[kCGImagePropertyDPIWidth] as? NSNumber)?.doubleValue, density: density) {
         Self.say(dpi, in: &options)
       }
@@ -376,12 +374,23 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
     if isLossy(uti) {
       options[kCGImageDestinationLossyCompressionQuality] = quality(from: operations)
     }
-    // Whatever the chain says to leave behind, minus the two things that are
-    // never left behind: the orientation and the colour profile.
-    options = PrivacyFilter.filter(options, to: PrivacyFilter.policy(in: operations))
-    // And the one thing each word of its own says to leave behind.
-    options = PrivacyFilter.filter(options, toWithin: PrivacyFilter.roughness(in: operations))
-    return PrivacyFilter.filter(options, without: PrivacyFilter.parts(in: operations))
+    return PrivacyFilter.filter(options, by: operations)
+  }
+
+  /// What is said about the source, to be said about what is written: with
+  /// the note that says which way up the pixels go.
+  static func carried(_ properties: [CFString: Any], turned orientation: Int) -> [CFString: Any] {
+    // The pixel dimensions belong to the source; a resize makes them wrong,
+    // and ImageIO fills in the real ones anyway. Depth and colour model
+    // describe the source's pixels, not these.
+    var options = properties
+    for key in [kCGImagePropertyPixelWidth, kCGImagePropertyPixelHeight, kCGImagePropertyDepth] { options.removeValue(forKey: key) }
+    options[kCGImagePropertyOrientation] = orientation
+    if var tiff = options[kCGImagePropertyTIFFDictionary] as? [CFString: Any] {
+      tiff[kCGImagePropertyTIFFOrientation] = orientation
+      options[kCGImagePropertyTIFFDictionary] = tiff
+    }
+    return options
   }
 
   /// The DPI, in every place a format keeps it: left in one of them, the old
@@ -417,7 +426,7 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
 
   /// Hand the image to cwebp as a lossless PNG, so the only lossy step is the
   /// one that was asked for.
-  private static func writeWebP(_ image: CGImage, to output: URL, using cwebp: URL, quality: Float) throws {
+  private static func writeWebP(_ image: CGImage, saying details: [CFString: Any], to output: URL, using cwebp: URL, quality: Float) throws {
     let scratch = URL(fileURLWithPath: NSTemporaryDirectory())
       .appendingPathComponent("forge-\(UUID().uuidString).png")
     defer { try? FileManager.default.removeItem(at: scratch) }
@@ -427,17 +436,18 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
     ) else {
       throw ProcessingError.conversionFailed(reason: "Cannot stage the image for cwebp")
     }
-    CGImageDestinationAddImage(destination, image, nil)
+    CGImageDestinationAddImage(destination, image, details as CFDictionary)
     guard CGImageDestinationFinalize(destination) else {
       throw ProcessingError.conversionFailed(reason: "Cannot stage the image for cwebp")
     }
 
-    // The colour profile goes with it, and nothing else does: left to itself
-    // cwebp drops it, and a Display P3 photo is then shown as sRGB, flatter
-    // than it was. What is private was taken out before the picture got here.
+    // Left to itself cwebp drops all of it: the colour profile, and a Display
+    // P3 photo is shown as sRGB, flatter than it was; the camera, the moment
+    // and the place, which a PNG or a HEIC keeps. What is private was taken
+    // out of `details` before the picture got here.
     try ExternalTools.run(cwebp, [
       "-quiet",
-      "-metadata", "icc",
+      "-metadata", "all",
       "-q", String(Int((quality * 100).rounded())),
       scratch.path,
       "-o", output.path,

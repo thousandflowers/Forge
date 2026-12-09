@@ -377,7 +377,7 @@ final class MediaProcessor: FileProcessor, @unchecked Sendable {
       throw CancellationError()
     } catch {
       throw Self.handedOn(input, to: output) ?? ProcessingError.conversionFailed(
-        reason: "macOS cannot make \(input.lastPathComponent) into \(output.pathExtension.uppercased()) "
+        reason: "macOS cannot make \(input.lastPathComponent) into \(FormatCatalog.name(ofExtension: output.pathExtension)) "
           + "(\(error.localizedDescription)).\(Self.whatWouldRead)"
       )
     }
@@ -719,7 +719,7 @@ final class MediaProcessor: FileProcessor, @unchecked Sendable {
     if let codec = Self.chosenCodec(in: operations), codec != .h264, session.presetName != codec.exportPreset {
       throw ProcessingError.conversionFailed(
         reason: "\(codec.title) does not fit in "
-          + "\((FormatCatalog.fileExtension(for: outputType) ?? outputType.identifier).uppercased()). A MOV holds it."
+          + "\((FormatCatalog.name(for: outputType) ?? outputType.identifier.uppercased())). A MOV holds it."
       )
     }
 
@@ -743,6 +743,12 @@ final class MediaProcessor: FileProcessor, @unchecked Sendable {
        let whole = try? await session.estimatedOutputFileLengthInBytes, whole > 0 {
       let share = Int64(Double(whole) * Double(quality) / 100)
       limit = min(limit ?? share, share)
+    }
+    // Not made larger, no heavier than it was. A film played faster has more
+    // pictures a second, so its own rate says nothing about it.
+    if edit.pace == 1, let seconds = try? await asset.load(.duration).seconds,
+       let ceiling = await FilmRate.ceiling(of: source, writtenBy: session.presetName, at: resizing?.renderSize, seconds: seconds) {
+      limit = min(limit ?? ceiling, ceiling)
     }
     if let limit, session.presetName != AVAssetExportPresetPassthrough { session.fileLengthLimit = limit }
     // Left as it was encoded, a part keeps the pictures before it, hidden: a
@@ -984,7 +990,7 @@ final class MediaProcessor: FileProcessor, @unchecked Sendable {
     if let chosen, !FormatCatalog.canEncodeAudio(type: outputType, formatID: chosen) {
       throw ProcessingError.conversionFailed(
         reason: "\(Self.chosenCodec(in: operations)?.title ?? "That codec") does not fit in "
-          + "\(FormatCatalog.fileExtension(for: outputType)?.uppercased() ?? outputType.identifier)."
+          + "\(FormatCatalog.name(for: outputType) ?? outputType.identifier)."
       )
     }
 
@@ -1021,8 +1027,7 @@ final class MediaProcessor: FileProcessor, @unchecked Sendable {
     // to 16 bits, a 24-bit master included, and FLAC was written at 24 from a
     // 16-bit source. A compressed source has no depth of its own and gets 16.
     let description = inputFile.fileFormat.streamDescription.pointee
-    let sourceBits = description.mFormatID == kAudioFormatLinearPCM && description.mBitsPerChannel > 0
-      ? Int(description.mBitsPerChannel) : 16
+    let sourceBits = SampleDepth.of(inputFile)
     let isLossy = formatID == kAudioFormatMPEG4AAC || formatID == kAudioFormatOpus
     let seconds = sourceFormat.sampleRate > 0 ? Double(inputFile.length) / sourceFormat.sampleRate : 0
     let ceiling = ImageProcessor.sizeCeiling(from: operations)
@@ -1036,9 +1041,9 @@ final class MediaProcessor: FileProcessor, @unchecked Sendable {
     } else if isLossy {
       // A bit rate means something to an encoder that throws sound away, and
       // was an error to one that does not: "quality 80" on a FLAC failed.
-      var rate = operations.compactMap(Self.qualityLevel).first.map {
-        Self.bitrate(forQuality: $0, channels: Int(sourceFormat.channelCount))
-      }
+      let quality = operations.compactMap(Self.qualityLevel).first, channels = Int(sourceFormat.channelCount)
+      var rate = SoundRate.chosen(quality, format: formatID, sampleRate: settings[AVSampleRateKey] as? Double ?? sourceFormat.sampleRate, channels: channels)
+        ?? quality.map { Self.bitrate(forQuality: $0, channels: channels) }
       // A size that was asked for is a bit rate, once the length is known.
       if let ceiling, seconds > 0 {
         let fits = Int(Double(ceiling) * 8 / seconds * 0.95)
@@ -1059,7 +1064,7 @@ final class MediaProcessor: FileProcessor, @unchecked Sendable {
     guard ((try? AVAudioFile(forReading: output))?.length ?? 0) > 0 else {
       throw ProcessingError.conversionFailed(
         reason: "\(input.lastPathComponent) is too short to be written as "
-          + "\((FormatCatalog.fileExtension(for: outputType) ?? outputType.identifier).uppercased())."
+          + "\((FormatCatalog.name(for: outputType) ?? outputType.identifier.uppercased()))."
       )
     }
 
@@ -1075,7 +1080,7 @@ final class MediaProcessor: FileProcessor, @unchecked Sendable {
       throw ProcessingError.conversionFailed(
         reason: "\(input.lastPathComponent) comes out at \(size.sizeText), over the "
           + "\(Int64(ceiling).sizeText) asked for, and "
-          + "\((FormatCatalog.fileExtension(for: outputType) ?? "this format").uppercased()) cannot be made smaller."
+          + "\((FormatCatalog.name(for: outputType) ?? "this format")) cannot be made smaller."
       )
     }
 
@@ -1188,7 +1193,13 @@ final class MediaProcessor: FileProcessor, @unchecked Sendable {
     format: AVAudioFormat,
     progress: (AVAudioFramePosition) -> Void
   ) throws {
-    let outputFile = try AVAudioFile(forWriting: output, settings: settings)
+    let write: (AVAudioPCMBuffer) throws -> Void
+    if let flac = try SampleDepth.FLAC(output, settings: settings, samples: format) {
+      write = flac.write
+    } else {
+      let outputFile = try AVAudioFile(forWriting: output, settings: settings)
+      write = { try outputFile.write(from: $0) }
+    }
     let chunk: AVAudioFrameCount = 64 * 1024
 
     guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: chunk) else {
@@ -1202,7 +1213,7 @@ final class MediaProcessor: FileProcessor, @unchecked Sendable {
       let remaining = AVAudioFrameCount(min(Int64(chunk), inputFile.length - inputFile.framePosition))
       try inputFile.read(into: buffer, frameCount: remaining)
       guard buffer.frameLength > 0 else { break }
-      try outputFile.write(from: buffer)
+      try write(buffer)
       progress(inputFile.framePosition)
     }
   }

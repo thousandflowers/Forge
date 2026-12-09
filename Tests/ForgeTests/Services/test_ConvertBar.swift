@@ -19,7 +19,7 @@ final class ConvertBarTests: BaseTestCase {
     let model = quietModel()
     let vm = BatchViewModel()
     vm.add([source])
-    XCTAssertEqual(vm.convertTitle(), "Convert 1 file…")
+    XCTAssertEqual(vm.convertTitle(), "Convert 1 image…", "by kind, as the sheet it opens says")
     XCTAssertTrue(vm.statusMap.isEmpty, "nothing is said about a file nobody has converted")
 
     await vm.convert(
@@ -28,11 +28,12 @@ final class ConvertBarTests: BaseTestCase {
       mode: .copyTo,
       destination: try folder("out")
     )
-    XCTAssertEqual(vm.convertTitle(), "Convert 1 file again…")
+    XCTAssertEqual(vm.convertTitle(), "Convert 1 image again…")
 
-    // A batch with a new file in it is one that has not been converted.
+    // A batch with a new file in it is one that has not been converted: the
+    // new one is what is left.
     vm.add([try Fixture.image(at: path("b.png"))])
-    XCTAssertEqual(vm.convertTitle(), "Convert 2 files…")
+    XCTAssertEqual(vm.convertTitle(), "Convert 1 image…")
   }
 
   /// Dropping what is already listed changes nothing, so it is still "again".
@@ -47,7 +48,7 @@ final class ConvertBarTests: BaseTestCase {
       destination: try folder("out")
     )
     vm.add([source])
-    XCTAssertEqual(vm.convertTitle(), "Convert 1 file again…")
+    XCTAssertEqual(vm.convertTitle(), "Convert 1 image again…")
   }
 
   func test_clearingStartsOver() async throws {
@@ -68,7 +69,7 @@ final class ConvertBarTests: BaseTestCase {
     let vm = BatchViewModel()
     vm.add([try Fixture.image(at: path("a.png")), try Fixture.image(at: path("b.png"))])
     XCTAssertEqual(vm.convertTitle(selected: 1), "Convert 1 selected…")
-    XCTAssertEqual(vm.convertTitle(selected: 2), "Convert 2 files…", "all of them selected is all of them")
+    XCTAssertEqual(vm.convertTitle(selected: 2), "Convert 2 images…", "all of them selected is all of them")
   }
 
   /// One row comes off the list; the file itself stays where it is.
@@ -104,7 +105,7 @@ final class ConvertBarTests: BaseTestCase {
 
     XCTAssertEqual(vm.statusMap[first.id], .completed)
     XCTAssertNil(vm.statusMap[second.id], "a row nobody asked about is not converted")
-    XCTAssertEqual(vm.convertTitle(), "Convert 2 files…", "not all of them have been through yet")
+    XCTAssertEqual(vm.convertTitle(), "Convert 1 image…", "the one not through yet")
     XCTAssertEqual(vm.finished, 1)
     XCTAssertEqual(vm.total, 1)
   }
