@@ -316,6 +316,12 @@ the commits; this is what somebody using it would notice.
 
 ### Fixed
 
+- **Reading a name took half a second.** A name ending in a word Forge does
+  not know, `IMG_0001_edit.jpg`, was read by making thirty patterns again
+  for each of a few hundred guesses at what was meant. A folder of 500 such
+  files kept Forge busy for six and a half minutes; it takes under four
+  seconds now. The check for a full disk before each file is seven
+  thousandths of a second shorter as well.
 - **The first lesson's drag, with Shift held first.** The Finder adds to what
   is selected when Shift is down before the click, so the recording renamed
   a step earlier came along with the picture and the menu had no formats to

@@ -1,4 +1,5 @@
 import Foundation
+import os
 import UniformTypeIdentifiers
 
 /// Something done to a file that is not a change of format.
@@ -158,11 +159,13 @@ struct PageList: Hashable, Sendable {
   /// As it was written.
   let text: String
   private let runs: [(from: Int?, to: Int?)]
+  // Made once, like every shape a name is read with.
+  private static let runShape = #/(\d{0,5})(-?)(\d{0,5})/#
 
   init?(_ text: String) {
     var runs: [(Int?, Int?)] = []
     for piece in text.split(separator: ",", omittingEmptySubsequences: false) {
-      guard let match = piece.wholeMatch(of: #/(\d{0,5})(-?)(\d{0,5})/#) else { return nil }
+      guard let match = piece.wholeMatch(of: Self.runShape) else { return nil }
       let from = Int(match.1), to = Int(match.3)
       guard from != nil || to != nil, from != 0, to != 0 else { return nil }
       if match.2.isEmpty {
@@ -218,88 +221,139 @@ extension Tool {
 
   /// Each takes the words it knows. In no particular order: no two take the
   /// same one.
-  private static let readers: [@Sendable (String) -> Tool?] = [
-    { ["mute": .mute, "normalize": .normalize, "reverse": .reverse, "compress": .lighter, "lighter": .lighter, "wave": .wave, "nobg": .removeBackground, "splitchapters": .divide(.chapters), "splitpages": .divide(.pages(1))][$0] },
-    { ["enhance": .enhance, "scan": .scan, "gray": .gray, "grey": .gray, "srgb": .srgb, "blurbg": .blurBackground, "layers": .layers][$0] },
-    { ["voice": .voice, "mono": .mono, "nosilence": .noSilence, "4k": .lines(2160)][$0] },
-    { ["askpassword": .lock, "unlock": .unlock, "numbers": .numbers, "images": .pictures, "tables": .tables][$0] },
-    { Tidying(rawValue: $0).map(Tool.tidy) },
-    { count($0, #/upscale(\d)x/#, in: 2...4).map(Tool.upscale) },
-    // A hundred is the size it has.
-    { $0 == "half" ? .scale(50) : count($0, #/(\d{1,3})pct/#, in: shares).flatMap { $0 == 100 ? nil : .scale($0) } },
-    { count($0, #/(\d)x/#, in: densities).map(Tool.density) },
-    { count($0, #/slowmo(\d)x/#, in: 2...8).map(Tool.slowMotion) },
-    // Two digits: `image_round2` is a second go.
-    { count($0, #/round(\d{2,4})/#, in: 10...9999).map(Tool.round) },
-    { count($0, #/fps(\d{1,3})/#, in: 1...240).map(Tool.rate) },
-    { count($0, #/(\d{3,4})p/#, in: 144...4320).map(Tool.lines) },
-    { count($0, #/dpi(\d{2,4})/#, in: 36...1200).map(Tool.dpi) },
-    { count($0, #/(\d{1,2})up/#, in: 2...16).flatMap { sheets.contains($0) ? .sheet($0) : nil } },
-    { $0.wholeMatch(of: #/grid(\d{1,2})x(\d{1,2})/#).flatMap { match in
-      guard let across = Int(match.1), let down = Int(match.2), across > 0, down > 0, across * down > 1 else { return nil }
-      return .tile(across, down)
-    } },
-    { $0.wholeMatch(of: #/at(\d.*[hms]\d*)/#).flatMap { seconds($0.1) }.map { .still(at: $0) } },
-    { $0.wholeMatch(of: #/fade(.+)s/#).flatMap { number($0.1) }.flatMap { $0 > 0 ? .fade($0) : nil } },
-    { $0.wholeMatch(of: #/pitch([+-]\d{1,2})/#).flatMap { Int($0.1) }.flatMap { $0 != 0 && pitches.contains($0) ? .pitch($0) : nil } },
-    { $0.wholeMatch(of: #/crop(\d{1,2}),(\d{1,2})of(\d{1,2})x(\d{1,2})/#).flatMap { match in
-      guard let column = Int(match.1), let row = Int(match.2), let across = Int(match.3), let down = Int(match.4),
-            (1...max(1, across)).contains(column), (1...max(1, down)).contains(row), across > 0, down > 0 else { return nil }
-      return .crop(.cell(column: column, row: row, across: across, down: down))
-    } },
-    { (Turn(rawValue: $0) ?? ["rotateright": .right, "rotateleft": .left][$0]).map(Tool.turn) },
-    { $0.wholeMatch(of: #/speed(.+)x/#).flatMap { number($0.1) }.flatMap { speeds.contains($0) ? .speed($0) : nil } },
-    { $0.wholeMatch(of: #/loop(\d{1,3})/#).flatMap { Int($0.1) }.flatMap { loops.contains($0) ? .loop($0) : nil } },
-    { word in
-      guard let match = word.wholeMatch(of: #/trim([^-]*)-(.*?)(fast)?/#) else { return nil }
-      let from = seconds(match.1), to = seconds(match.2)
-      guard from != nil || match.1.isEmpty, to != nil || match.2.isEmpty, from != nil || to != nil else { return nil }
-      if let from, let to, to <= from { return nil }
-      return .trim(Span(from: from, to: to), fast: match.3 != nil)
-    },
-    { $0.wholeMatch(of: #/split(\d{1,3})/#).flatMap { Int($0.1) }.flatMap { parts.contains($0) ? .divide(.parts($0)) : nil } },
-    { $0.wholeMatch(of: #/split(\d{1,4})pages/#).flatMap { Int($0.1) }.flatMap { $0 > 0 ? .divide(.pages($0)) : nil } },
-    // A unit, or it is a number of parts.
-    { $0.wholeMatch(of: #/split(.*[hms])/#).flatMap { seconds($0.1) }.flatMap { $0 > 0 ? .divide(.every($0)) : nil } },
-    { $0.wholeMatch(of: #/crop(\d{1,4})x(\d{1,4})/#).flatMap { match in
-      guard let across = Int(match.1), let down = Int(match.2), across > 0, down > 0 else { return nil }
-      return .crop(.shape(across, down))
-    } },
-    { $0.wholeMatch(of: #/crop(\d{1,5}),(\d{1,5}),(\d{1,5})x(\d{1,5})/#).flatMap { match in
-      guard let x = Int(match.1), let y = Int(match.2), let width = Int(match.3), let height = Int(match.4), width > 0, height > 0 else { return nil }
-      return .crop(.box(x: x, y: y, width: width, height: height))
-    } },
-    { word in
-      guard let match = word.wholeMatch(of: #/(no)?page(s?)([\d,\-]+)/#) else { return nil }
-      // One page in the singular is what a scanner calls it: `scan_page2.pdf`.
-      guard !match.2.isEmpty || match.3.contains(#/[-,]/#), let list = PageList(String(match.3)) else { return nil }
-      return match.1 == nil ? .pages(list) : .dropPages(list)
-    },
-    { $0.wholeMatch(of: #/sync([+-]?\d{1,5})ms/#).flatMap { Int($0.1) }.flatMap { $0 != 0 ? .sync($0) : nil } },
-    { word in
-      guard let match = word.wholeMatch(of: #/([a-z]+)([+-]?\d{1,3})/#), let what = Adjustment(rawValue: String(match.1)), let much = Int(match.2),
-            // Signed, or it reads as one of several: `blur5` is a size and `contrast2` a second try.
-            what == .blur || match.2.hasPrefix("+") || match.2.hasPrefix("-"), much != 0, what.range.contains(much) else { return nil }
-      return .adjust(what, much)
-    },
-    { $0.wholeMatch(of: #/border(\d{1,4})(black)?/#).flatMap { match in
-      Int(match.1).flatMap { $0 > 0 ? .border($0, isBlack: match.2 != nil) : nil }
-    } },
-    { Digest(rawValue: $0).map(Tool.digest) },
-    { Without(rawValue: $0).map(Tool.without) },
-    { $0 == "roughgps" ? .roughGPS(roughly) : count($0, #/gps(\d{1,4})km/#, in: 1...1000).map(Tool.roughGPS) },
-    { $0.wholeMatch(of: #/frames(.*[hms])/#).flatMap { seconds($0.1) }.flatMap { $0 > 0 ? .frames(every: $0) : nil } },
-  ]
+  private static let readers: [@Sendable (String) -> Tool?] = {
+    // Each shape is made once, here. Written inside the closures they were
+    // made again at every word of every name: half a second to read one
+    // name that ends in a word nobody knows, and minutes for a folder.
+    let upscaleShape = #/upscale(\d)x/#
+    let pctShape = #/(\d{1,3})pct/#
+    let densityShape = #/(\d)x/#
+    let slowmoShape = #/slowmo(\d)x/#
+    let roundShape = #/round(\d{2,4})/#
+    let fpsShape = #/fps(\d{1,3})/#
+    let linesShape = #/(\d{3,4})p/#
+    let dpiShape = #/dpi(\d{2,4})/#
+    let sheetShape = #/(\d{1,2})up/#
+    let gridShape = #/grid(\d{1,2})x(\d{1,2})/#
+    let stillShape = #/at(\d.*[hms]\d*)/#
+    let fadeShape = #/fade(.+)s/#
+    let pitchShape = #/pitch([+-]\d{1,2})/#
+    let cropCellShape = #/crop(\d{1,2}),(\d{1,2})of(\d{1,2})x(\d{1,2})/#
+    let speedShape = #/speed(.+)x/#
+    let loopShape = #/loop(\d{1,3})/#
+    let trimShape = #/trim([^-]*)-(.*?)(fast)?/#
+    let splitShape = #/split(\d{1,3})/#
+    let splitPagesShape = #/split(\d{1,4})pages/#
+    let splitEveryShape = #/split(.*[hms])/#
+    let cropShape = #/crop(\d{1,4})x(\d{1,4})/#
+    let cropBoxShape = #/crop(\d{1,5}),(\d{1,5}),(\d{1,5})x(\d{1,5})/#
+    let pagesShape = #/(no)?page(s?)([\d,\-]+)/#
+    let listShape = #/[-,]/#
+    let syncShape = #/sync([+-]?\d{1,5})ms/#
+    let adjustShape = #/([a-z]+)([+-]?\d{1,3})/#
+    let borderShape = #/border(\d{1,4})(black)?/#
+    let gpsShape = #/gps(\d{1,4})km/#
+    let framesShape = #/frames(.*[hms])/#
+    return [
+      { ["mute": .mute, "normalize": .normalize, "reverse": .reverse, "compress": .lighter, "lighter": .lighter, "wave": .wave, "nobg": .removeBackground, "splitchapters": .divide(.chapters), "splitpages": .divide(.pages(1))][$0] },
+      { ["enhance": .enhance, "scan": .scan, "gray": .gray, "grey": .gray, "srgb": .srgb, "blurbg": .blurBackground, "layers": .layers][$0] },
+      { ["voice": .voice, "mono": .mono, "nosilence": .noSilence, "4k": .lines(2160)][$0] },
+      { ["askpassword": .lock, "unlock": .unlock, "numbers": .numbers, "images": .pictures, "tables": .tables][$0] },
+      { Tidying(rawValue: $0).map(Tool.tidy) },
+      { count($0, upscaleShape, in: 2...4).map(Tool.upscale) },
+      // A hundred is the size it has.
+      { $0 == "half" ? .scale(50) : count($0, pctShape, in: shares).flatMap { $0 == 100 ? nil : .scale($0) } },
+      { count($0, densityShape, in: densities).map(Tool.density) },
+      { count($0, slowmoShape, in: 2...8).map(Tool.slowMotion) },
+      // Two digits: `image_round2` is a second go.
+      { count($0, roundShape, in: 10...9999).map(Tool.round) },
+      { count($0, fpsShape, in: 1...240).map(Tool.rate) },
+      { count($0, linesShape, in: 144...4320).map(Tool.lines) },
+      { count($0, dpiShape, in: 36...1200).map(Tool.dpi) },
+      { count($0, sheetShape, in: 2...16).flatMap { sheets.contains($0) ? .sheet($0) : nil } },
+      { $0.wholeMatch(of: gridShape).flatMap { match in
+        guard let across = Int(match.1), let down = Int(match.2), across > 0, down > 0, across * down > 1 else { return nil }
+        return .tile(across, down)
+      } },
+      { $0.wholeMatch(of: stillShape).flatMap { seconds($0.1) }.map { .still(at: $0) } },
+      { $0.wholeMatch(of: fadeShape).flatMap { number($0.1) }.flatMap { $0 > 0 ? .fade($0) : nil } },
+      { $0.wholeMatch(of: pitchShape).flatMap { Int($0.1) }.flatMap { $0 != 0 && pitches.contains($0) ? .pitch($0) : nil } },
+      { $0.wholeMatch(of: cropCellShape).flatMap { match in
+        guard let column = Int(match.1), let row = Int(match.2), let across = Int(match.3), let down = Int(match.4),
+              (1...max(1, across)).contains(column), (1...max(1, down)).contains(row), across > 0, down > 0 else { return nil }
+        return .crop(.cell(column: column, row: row, across: across, down: down))
+      } },
+      { (Turn(rawValue: $0) ?? ["rotateright": .right, "rotateleft": .left][$0]).map(Tool.turn) },
+      { $0.wholeMatch(of: speedShape).flatMap { number($0.1) }.flatMap { speeds.contains($0) ? .speed($0) : nil } },
+      { $0.wholeMatch(of: loopShape).flatMap { Int($0.1) }.flatMap { loops.contains($0) ? .loop($0) : nil } },
+      { word in
+        guard let match = word.wholeMatch(of: trimShape) else { return nil }
+        let from = seconds(match.1), to = seconds(match.2)
+        guard from != nil || match.1.isEmpty, to != nil || match.2.isEmpty, from != nil || to != nil else { return nil }
+        if let from, let to, to <= from { return nil }
+        return .trim(Span(from: from, to: to), fast: match.3 != nil)
+      },
+      { $0.wholeMatch(of: splitShape).flatMap { Int($0.1) }.flatMap { parts.contains($0) ? .divide(.parts($0)) : nil } },
+      { $0.wholeMatch(of: splitPagesShape).flatMap { Int($0.1) }.flatMap { $0 > 0 ? .divide(.pages($0)) : nil } },
+      // A unit, or it is a number of parts.
+      { $0.wholeMatch(of: splitEveryShape).flatMap { seconds($0.1) }.flatMap { $0 > 0 ? .divide(.every($0)) : nil } },
+      { $0.wholeMatch(of: cropShape).flatMap { match in
+        guard let across = Int(match.1), let down = Int(match.2), across > 0, down > 0 else { return nil }
+        return .crop(.shape(across, down))
+      } },
+      { $0.wholeMatch(of: cropBoxShape).flatMap { match in
+        guard let x = Int(match.1), let y = Int(match.2), let width = Int(match.3), let height = Int(match.4), width > 0, height > 0 else { return nil }
+        return .crop(.box(x: x, y: y, width: width, height: height))
+      } },
+      { word in
+        guard let match = word.wholeMatch(of: pagesShape) else { return nil }
+        // One page in the singular is what a scanner calls it: `scan_page2.pdf`.
+        guard !match.2.isEmpty || match.3.contains(listShape), let list = PageList(String(match.3)) else { return nil }
+        return match.1 == nil ? .pages(list) : .dropPages(list)
+      },
+      { $0.wholeMatch(of: syncShape).flatMap { Int($0.1) }.flatMap { $0 != 0 ? .sync($0) : nil } },
+      { word in
+        guard let match = word.wholeMatch(of: adjustShape), let what = Adjustment(rawValue: String(match.1)), let much = Int(match.2),
+              // Signed, or it reads as one of several: `blur5` is a size and `contrast2` a second try.
+              what == .blur || match.2.hasPrefix("+") || match.2.hasPrefix("-"), much != 0, what.range.contains(much) else { return nil }
+        return .adjust(what, much)
+      },
+      { $0.wholeMatch(of: borderShape).flatMap { match in
+        Int(match.1).flatMap { $0 > 0 ? .border($0, isBlack: match.2 != nil) : nil }
+      } },
+      { Digest(rawValue: $0).map(Tool.digest) },
+      { Without(rawValue: $0).map(Tool.without) },
+      { $0 == "roughgps" ? .roughGPS(roughly) : count($0, gpsShape, in: 1...1000).map(Tool.roughGPS) },
+      { $0.wholeMatch(of: framesShape).flatMap { seconds($0.1) }.flatMap { $0 > 0 ? .frames(every: $0) : nil } },
+    ]
+  }()
+
+  private static let markShape = #/(?i)mark\((.{1,200})\)/#
+  private static let numberShape = #/\d{1,7}(\.\d+)?/#
+  private static let lengthShape = #/(?:(\d{1,3})h)?(?:(\d{1,4})m)?(?:([\d.,]+)s?)?/#
 
   init?(word: String) {
     // What is written on it is written as it was written.
-    if let mark = word.wholeMatch(of: #/(?i)mark\((.{1,200})\)/#) {
+    if let mark = word.wholeMatch(of: Self.markShape) {
       self = .mark(String(mark.1))
       return
     }
     let word = word.lowercased()
-    guard let tool = Self.readers.lazy.compactMap({ $0(word) }).first else { return nil }
+    guard let tool = Self.known(word) else { return nil }
     self = tool
+  }
+
+  // ponytail: one table for the whole app, emptied when it is full. A name's
+  // last word is tried a few hundred ways to find a slip in it, each way
+  // twice, and a folder off a camera says the same word in every name.
+  private static let read = OSAllocatedUnfairLock(initialState: [String: Tool?]())
+  private static let mostRead = 4096
+
+  private static func known(_ word: String) -> Tool? {
+    if let was = read.withLock({ $0[word] }) { return was }
+    let tool = readers.lazy.compactMap { $0(word) }.first
+    read.withLock { if $0.count >= mostRead { $0.removeAll(keepingCapacity: true) }; $0[word] = tool }
+    return tool
   }
 
   var word: String {
@@ -374,7 +428,7 @@ extension Tool {
 
   static func number(_ text: some StringProtocol) -> Double? {
     let tidy = text.replacingOccurrences(of: ",", with: ".")
-    guard tidy.wholeMatch(of: #/\d{1,7}(\.\d+)?/#) != nil else { return nil }
+    guard tidy.wholeMatch(of: numberShape) != nil else { return nil }
     return Double(tidy)
   }
 
@@ -386,7 +440,7 @@ extension Tool {
       guard (2...3).contains(pieces.count), !pieces.contains(where: { $0 == nil }) else { return nil }
       return pieces.compactMap { $0 }.reduce(0) { $0 * 60 + $1 }
     }
-    guard let match = text.wholeMatch(of: #/(?:(\d{1,3})h)?(?:(\d{1,4})m)?(?:([\d.,]+)s?)?/#), !text.isEmpty else { return nil }
+    guard let match = text.wholeMatch(of: lengthShape), !text.isEmpty else { return nil }
     let last = match.3.map { number($0) }
     if let last, last == nil { return nil }
     return (match.1.flatMap { Double($0) } ?? 0) * 3600 + (match.2.flatMap { Double($0) } ?? 0) * 60 + ((last ?? 0) ?? 0)
