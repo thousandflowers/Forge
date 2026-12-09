@@ -262,6 +262,10 @@ actor ProcessingCoordinator {
     // What is written into the file's own name beats the preset, because
     // somebody typed it onto that file for this conversion.
     var chains: [(branch: String?, actions: [Operation])] = []
+    // Pages are counted in what it becomes: an RTF made into a PDF is divided
+    // by the PDF's pages.
+    let counting = FileManager.default.temporaryDirectory.appendingPathComponent("forge-count-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: counting) }
     // `_800px_1600px`: one of each.
     let widths = NameTokens.widths(file.fileName)
     let wanted: [(branch: String?, actions: [Operation])] = widths.count < 2 ? resolution.chains : resolution.chains.flatMap { chain in
@@ -280,7 +284,11 @@ actor ProcessingCoordinator {
         actions = try Lighter.settled(actions, for: file)
       }
       try Self.refuseToolsThatDoNotSuit(file, in: actions)
-      guard let parts = try await Division.chains(for: actions, of: file) else {
+      // ponytail: each page is made from the file again; one made copy for all
+      // of them if a long document divided this way is ever slow.
+      let byPages = actions.tools.contains { if case .divide(let division) = $0, case .pages = division { return true } else { return false } }
+      let counted = byPages ? try await madeFirst(file.url, of: file, for: actions, in: counting) : nil
+      guard let parts = try await Division.chains(for: actions, of: counted ?? file) else {
         chains.append((chain.branch, actions))
         continue
       }
@@ -390,9 +398,32 @@ actor ProcessingCoordinator {
     )
   }
 
+  /// The file made into the format asked for, where a change asked for is
+  /// one for that format and not for the file as it is. Nil where none is.
+  private func madeFirst(_ source: URL, of file: ProcessableFile, for operations: [Operation], in folder: URL) async throws -> ProcessableFile? {
+    guard let target = operations.lazy.compactMap({ if case .convertFormat(let to) = $0 { return to } else { return nil } }).first,
+          operations.tools.contains(where: { !$0.suits(file.fileType) && $0.suits(target) }) else { return nil }
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let made = folder.appendingPathComponent((file.fileName as NSString).deletingPathExtension)
+      .appendingPathExtension(Conversions.fileExtension(of: target))
+    let converting = operations.filter { if case .tool = $0 { return false } else { return true } }
+    for candidate in processors where candidate.canProcess(file) {
+      do {
+        _ = try await candidate.process(source, to: made, with: converting) { _ in }
+        return try ProcessableFile(url: made)
+      } catch let error as ProcessingError {
+        guard case .unsupportedConversion = error else { throw error }
+        try? FileManager.default.removeItem(at: made)
+      }
+    }
+    throw ProcessingError.unsupportedConversion(from: file.fileType, to: target)
+  }
+
   /// A tool that does nothing to a file is said, not skipped.
   private static func refuseToolsThatDoNotSuit(_ file: ProcessableFile, in actions: [Operation]) throws {
-    guard let tool = actions.tools.first(where: { !$0.suits(file.fileType) }) else { return }
+    // A change for what it becomes is made once it is that.
+    let becomes = actions.compactMap { if case .convertFormat(let to) = $0 { return to } else { return nil } }
+    guard let tool = actions.tools.first(where: { tool in !tool.suits(file.fileType) && !becomes.contains(where: tool.suits) }) else { return }
     let what = ConvertKind(fileType: file.fileType)?.plural ?? "this kind of file"
     throw ProcessingError.conversionFailed(reason: "“\(tool.title)” does not work on \(file.fileType.conforms(to: .pdf) ? "PDFs" : what).")
   }
@@ -645,18 +676,27 @@ actor ProcessingCoordinator {
     if operations.tools.contains(.lock), UTType(filenameExtension: plan.workURL.pathExtension) != .pdf {
       throw ProcessingError.conversionFailed(reason: "Only a PDF can have a password put on it.")
     }
-    let note = try await PartAsked.note(for: operations, on: source)
-    attempt = try await WholeFileTools.attempt(operations, on: source, of: file.fileType, to: plan.workURL, progress: progress)
-    // Asked for nothing its pixels show, a picture keeps them as they are.
-    if attempt == nil, FormatCatalog.isReadableImage(file.fileType) {
-      attempt = KeptPixels.attempt(asked: preset.actions, operations: operations, on: source, to: plan.workURL)
+    // A change for what it becomes and not what it is - Divide page by page
+    // on an RTF made into a PDF: made into that first, out of sight, and the
+    // change is made to that.
+    var reading = file, asked = operations
+    if let made = try await madeFirst(source, of: file, for: operations, in: opened) {
+      source = made.url
+      reading = made
+      asked = operations.filter { if case .tool = $0 { return true } else { return false } }
     }
-    for candidate in processors where attempt == nil && candidate.canProcess(file) {
+    let note = try await PartAsked.note(for: asked, on: source)
+    attempt = try await WholeFileTools.attempt(asked, on: source, of: reading.fileType, to: plan.workURL, progress: progress)
+    // Asked for nothing its pixels show, a picture keeps them as they are.
+    if attempt == nil, FormatCatalog.isReadableImage(reading.fileType) {
+      attempt = KeptPixels.attempt(asked: preset.actions, operations: asked, on: source, to: plan.workURL)
+    }
+    for candidate in processors where attempt == nil && candidate.canProcess(reading) {
       do {
         attempt = try await candidate.process(
           source,
           to: plan.workURL,
-          with: operations,
+          with: asked,
           progress: progress
         )
         break

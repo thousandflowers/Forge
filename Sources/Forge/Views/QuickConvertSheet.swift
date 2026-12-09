@@ -309,7 +309,9 @@ struct QuickConvertSheet: View {
   private static let fewTools = 6
 
   @ViewBuilder private var toolCard: some View {
-    let all = Tool.all(for: shown)
+    // What can be done follows what they become: an RTF made into a PDF can
+    // be divided page by page.
+    let all = Tool.all(for: shown, becoming: choice.formats.first)
     let few = Array(all.prefix(Self.fewTools))
     // What was chosen stays on show once the rest is folded away.
     let visible = showsAllTools ? all : few + all.dropFirst(Self.fewTools).filter(isChosen)
@@ -336,11 +338,20 @@ struct QuickConvertSheet: View {
 
   private func isChosen(_ tool: Tool) -> Bool { choice.draft.actions.contains(.tool(tool)) }
 
+  /// Without a change the new format has no use for: Divide page by page goes
+  /// when an RTF is to be an RTF after all.
+  private func fitting(_ chosen: ConvertChoice) -> ConvertChoice {
+    let offered = Set(Tool.all(for: shown, becoming: chosen.formats.first).map(\.kind))
+    var kept = chosen
+    kept.draft.actions = chosen.draft.actions.filter { if case .tool(let tool) = $0 { return offered.contains(tool.kind) } else { return true } }
+    return kept
+  }
+
   private func formatChips(_ formats: [OutputFormat]) -> some View {
     FlowLayout(spacing: 6) {
       ForEach(formats) { format in
         Button {
-          if let type = format.type { choice = choice.choosing(type) }
+          if let type = format.type { choice = fitting(choice.choosing(type)) }
         } label: {
           HStack(spacing: 6) {
             Text(format.label)

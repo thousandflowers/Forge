@@ -300,6 +300,12 @@ the commits; this is what somebody using it would notice.
 
 ### Fixed
 
+- **A document was offered nothing to do but SHA-256.** What the Convert
+  window offers to do now follows the format chosen: an RTF to be a PDF can
+  be divided page by page, turned, cut down to some pages or locked, and the
+  conversion makes the PDF first and then does it, from the command line too
+  (`--to pdf --do splitpages`). A change the new format has no use for is let
+  go when the format changes.
 - **Copies did not say what was done to them.** `photo_flip.jpg` and
   `photo_mute.mov` in one folder came out as `photo.jpg` and `photo 2.mov`.
   A copy now keeps the word with a dash, `photo-flip.jpg`, `clip-mute.mov`,

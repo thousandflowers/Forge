@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 
 /// Each thing Forge does to a file, as a preset that is ready: installed, it is in
 /// the Convert window, in the menu over a file, in folders, in Shortcuts and in
@@ -35,9 +36,15 @@ extension Tool.Kind {
 
 extension Tool {
   /// Everything that can be done to all of these, what people reach for first.
-  static func all(for files: [ProcessableFile]) -> [Tool] {
+  /// - Parameter format: what they are made into, whose changes are offered
+  ///   as well: an RTF made into a PDF can be divided page by page.
+  static func all(for files: [ProcessableFile], becoming format: UTType? = nil) -> [Tool] {
     let kinds = Set(files.compactMap { ConvertKind(fileType: $0.fileType) })
     guard kinds.count == 1, let kind = kinds.first else { return [] }
-    return offered(handy(for: kind) + Kind.allCases.map(\.blank), for: files)
+    let candidates = handy(for: kind) + Kind.allCases.map(\.blank)
+    let own = offered(candidates, for: files)
+    guard let format else { return own }
+    let made = candidates.filter { tool in tool.suits(format) && !own.contains { $0.kind == tool.kind } }
+    return own + made.reduce(into: [Tool]()) { kept, tool in if !kept.contains(where: { $0.kind == tool.kind }) { kept.append(tool) } }
   }
 }
