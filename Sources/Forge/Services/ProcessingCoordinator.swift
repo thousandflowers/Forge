@@ -628,6 +628,10 @@ actor ProcessingCoordinator {
       throw ProcessingError.conversionFailed(reason: "Only a PDF can have a password put on it.")
     }
     attempt = try await WholeFileTools.attempt(operations, on: source, of: file.fileType, to: plan.workURL, progress: progress)
+    // Asked for nothing its pixels show, a picture keeps them as they are.
+    if attempt == nil, FormatCatalog.isReadableImage(file.fileType) {
+      attempt = KeptPixels.attempt(asked: preset.actions, operations: operations, on: source, to: plan.workURL)
+    }
     for candidate in processors where attempt == nil && candidate.canProcess(file) {
       do {
         attempt = try await candidate.process(

@@ -358,20 +358,9 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
     var options: [CFString: Any] = [:]
 
     if let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] {
-      // The pixel dimensions belong to the source; a resize makes them wrong,
-      // and ImageIO fills in the real ones anyway.
-      options = properties
-      options.removeValue(forKey: kCGImagePropertyPixelWidth)
-      options.removeValue(forKey: kCGImagePropertyPixelHeight)
       // The pixels were turned upright on the way through, so the note that
       // said to turn them has been spent. Left in, the picture is turned twice.
-      options[kCGImagePropertyOrientation] = 1
-      if var tiff = options[kCGImagePropertyTIFFDictionary] as? [CFString: Any] {
-        tiff[kCGImagePropertyTIFFOrientation] = 1
-        options[kCGImagePropertyTIFFDictionary] = tiff
-      }
-      // Depth and colour model describe the source's pixels, not these.
-      options.removeValue(forKey: kCGImagePropertyDepth)
+      options = Self.carried(properties, turned: 1)
       if isResized, let dpi = Density.dpi(after: (properties[kCGImagePropertyDPIWidth] as? NSNumber)?.doubleValue, density: density) {
         Self.say(dpi, in: &options)
       }
@@ -380,12 +369,23 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
     if isLossy(uti) {
       options[kCGImageDestinationLossyCompressionQuality] = quality(from: operations)
     }
-    // Whatever the chain says to leave behind, minus the two things that are
-    // never left behind: the orientation and the colour profile.
-    options = PrivacyFilter.filter(options, to: PrivacyFilter.policy(in: operations))
-    // And the one thing each word of its own says to leave behind.
-    options = PrivacyFilter.filter(options, toWithin: PrivacyFilter.roughness(in: operations))
-    return PrivacyFilter.filter(options, without: PrivacyFilter.parts(in: operations))
+    return PrivacyFilter.filter(options, by: operations)
+  }
+
+  /// What is said about the source, to be said about what is written: with
+  /// the note that says which way up the pixels go.
+  static func carried(_ properties: [CFString: Any], turned orientation: Int) -> [CFString: Any] {
+    // The pixel dimensions belong to the source; a resize makes them wrong,
+    // and ImageIO fills in the real ones anyway. Depth and colour model
+    // describe the source's pixels, not these.
+    var options = properties
+    for key in [kCGImagePropertyPixelWidth, kCGImagePropertyPixelHeight, kCGImagePropertyDepth] { options.removeValue(forKey: key) }
+    options[kCGImagePropertyOrientation] = orientation
+    if var tiff = options[kCGImagePropertyTIFFDictionary] as? [CFString: Any] {
+      tiff[kCGImagePropertyTIFFOrientation] = orientation
+      options[kCGImagePropertyTIFFDictionary] = tiff
+    }
+    return options
   }
 
   /// The DPI, in every place a format keeps it: left in one of them, the old
