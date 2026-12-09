@@ -220,6 +220,12 @@ enum NameTokens {
     return read
   }
 
+  /// What a word says before there is a file to ask: `--do` is given one on
+  /// its own. A name's own reading, with a tool taken whatever it is for.
+  static func word(_ piece: String) -> Read? {
+    word(piece, for: nil) ?? Tool(word: piece).map { Read(tools: [$0]) }
+  }
+
   /// The chain with the name's instructions in it.
   ///
   /// They beat what the preset says, because they were typed onto that one file

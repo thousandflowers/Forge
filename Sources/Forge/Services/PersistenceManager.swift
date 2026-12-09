@@ -45,6 +45,22 @@ actor PersistenceManager {
   /// Copies of files taken before an in-place conversion replaces them.
   nonisolated var backupsDirectory: URL { root.appendingPathComponent("Backups") }
 
+  /// Where an original that a move takes away is put: nil for the Trash. A
+  /// store kept anywhere but Forge's own folder is a test's, and keeps a
+  /// trash of its own beside it, so that a test run never fills the real one.
+  nonisolated var trashFolder: URL? {
+    root.standardizedFileURL == Self.supportDirectory.standardizedFileURL ? nil : root.appendingPathComponent("Trash")
+  }
+
+  /// Put where it can be found and put back. - Returns: where it is now.
+  nonisolated func trash(_ url: URL) throws -> URL? {
+    guard let trashFolder else { return try Undo.trash(url) }
+    try FileManager.default.createDirectory(at: trashFolder, withIntermediateDirectories: true)
+    let kept = try ProcessingCoordinator.freeURL(trashFolder.appendingPathComponent(url.lastPathComponent))
+    try FileManager.default.moveItem(at: url, to: kept)
+    return kept
+  }
+
   // MARK: - Presets
 
   func savePreset(_ preset: RulePreset) async throws {

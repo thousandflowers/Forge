@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Runs a set of conversions with a bound on how many happen at once.
 ///
@@ -22,6 +23,10 @@ enum Batch {
     var failed = 0
     var cancelled = 0
     var skipped = 0
+    /// Files written: a PDF made into PNG is one converted and a file a page.
+    var written = 0
+    /// Where each original that was replaced is kept, by the name it had.
+    var backups: [(file: String, to: URL)] = []
   }
 
   /// Convert `files`, reporting each step through `onEvent`.
@@ -72,6 +77,8 @@ enum Batch {
     var report = Report()
     let ceiling = max(1, limit)
 
+    let kept = OSAllocatedUnfairLock<[(file: String, to: URL)]>(initialState: [])
+
     await withTaskGroup(of: Event?.self) { group in
       for (index, job) in jobs.enumerated() {
         let file = job.file, preset = job.preset, destination = job.destination
@@ -102,6 +109,7 @@ enum Batch {
             ) { fraction in
               onEvent(.progress(id: file.id, fraction: fraction))
             }
+            if let backup = entry.backupURL { kept.withLock { $0.append((file.fileName, backup)) } }
             return .finished(
               id: file.id,
               status: entry.status,
@@ -124,9 +132,11 @@ enum Batch {
       for await event in group {
         guard let event else { continue }
         onEvent(event)
-        if case .finished(_, let status, _, _, _) = event {
+        if case .finished(_, let status, let output, let outputs, _) = event {
           switch status {
-          case .completed: report.converted += 1
+          case .completed:
+            report.converted += 1
+            report.written += Reporter.made(output, outputs).count
           case .cancelled: report.cancelled += 1
           case .skipped: report.skipped += 1
           default: report.failed += 1
@@ -135,6 +145,7 @@ enum Batch {
       }
     }
 
+    report.backups = kept.withLock { $0 }
     return report
   }
 }

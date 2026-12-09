@@ -25,7 +25,7 @@ struct DestinationOptions: ParsableArguments {
   @Option(name: [.customShort("o"), .long], help: "Folder to write converted files into.")
   var out: String?
 
-  @Flag(help: "Move the originals instead of copying them.")
+  @Flag(help: "Remove the originals after converting (they go to the Trash).")
   var move = false
 
   @Flag(help: "Replace the originals in place. Keeps a backup unless --no-backup.")
@@ -59,6 +59,24 @@ struct DestinationOptions: ParsableArguments {
     }
   }
 
+  /// The folder to write into, made where it is not there yet. What is wrong
+  /// with it is met while working, and said as that: exit 1, no usage line,
+  /// and not the system's own sentence.
+  static func ready(_ folder: URL) throws {
+    var isFolder: ObjCBool = false
+    if FileManager.default.fileExists(atPath: folder.path, isDirectory: &isFolder), !isFolder.boolValue {
+      throw CLIError("--out must be a folder, and \(folder.path) is a file.")
+    }
+    do {
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    } catch {
+      throw CLIError("Cannot make the folder \(folder.path): \(error.localizedDescription)")
+    }
+    guard FileManager.default.isWritableFile(atPath: folder.path) else {
+      throw CLIError("Cannot write to \(folder.path): the folder is read-only.")
+    }
+  }
+
   var settings: AppSettings {
     var settings = AppSettings.load()
     if overwrite { settings.createBackupBeforeOverwrite = !noBackup }
@@ -80,13 +98,13 @@ struct RecipeOptions: ParsableArguments {
   @Option(help: "Quality, 1 to 100.")
   var quality: Int?
 
-  @Option(help: "Fit mode when resizing: proportional, cropCenter, stretch, pad.")
+  @Option(help: "How a new size is fitted when resizing.")
   /// No default of its own: unset means "whatever the app is set to", so
   /// changing "Resizing means" in Settings changes what `forge` does too. A
   /// fixed default here made that setting mean nothing outside the window.
   var fit: ResizeFitMode?
 
-  @Option(help: "Filter to apply: grayscale, sepia, blur, sharpen, invert. Repeat it for more than one.")
+  @Option(help: "Filter to apply. Repeat it for more than one.")
   var filter: [FilterType] = []
 
   // One value at a time: taking everything up to the next option took the
@@ -100,15 +118,18 @@ struct RecipeOptions: ParsableArguments {
   @Option(help: "Answer a question the preset asks, as key=value, e.g. width=640. Unanswered questions take their default.")
   var answer: [String] = []
 
-  @Option(name: .customLong("do"), help: "Something to do to it: mute, speed2x, trim10-45, rotate90, crop1x1, half, 1x, nobg, pages2-5, split4… The same words work in a file's name. Repeat it for more than one.")
-  var tools: [Tool] = []
+  // Read as a file's name is read, and refused in Forge's own words: the
+  // parser's own refusal could say neither where the words are nor what was
+  // meant.
+  @Option(name: .customLong("do"), help: "A word that works in a file's name: 800px, max2MB, q80, privacy, mute, speed2x, trim10-45, rotate90, crop1x1, half, 1x, nobg, pages2-5… Repeat it for more than one.")
+  var tools: [String] = []
 
   /// The languages asked for, whether given one option each or in one list.
   var languages: [String] {
     ocrLanguages.flatMap { $0.split(separator: ",") }.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
   }
 
-  @Option(help: "Encoder to use where the container allows more than one: h264, hevc, proRes422, aac, appleLossless, flac, opus.")
+  @Option(help: "Encoder to use where the container allows more than one.")
   var codec: Codec?
 
   /// Build the preset this run should use, from a saved one or from the flags.
@@ -117,6 +138,12 @@ struct RecipeOptions: ParsableArguments {
   var asksSomething: Bool {
     preset != nil || format != nil || resize != nil || quality != nil || !filter.isEmpty || !ocrLanguages.isEmpty || codec != nil || !tools.isEmpty
   }
+
+  /// Whether any of it was given, a fit or an answer included: those are
+  /// refused on their own, rather than dropped for the names to speak.
+  var anythingGiven: Bool { asksSomething || fit != nil || !answer.isEmpty }
+
+  static let nothingToDo = "Nothing to do: pass --preset, or one of --to, --do, --resize, --quality, --filter, --codec, --ocr-language"
 
   func resolve(saved: [RulePreset]) throws -> RulePreset {
     if let preset {
@@ -152,9 +179,7 @@ struct RecipeOptions: ParsableArguments {
       throw ValidationError("--fit says how to fit a new size, and no --resize was given.")
     }
 
-    guard asksSomething else {
-      throw ValidationError("Nothing to do: pass --preset, or one of --to, --do, --resize, --quality, --filter.")
-    }
+    guard asksSomething else { throw ValidationError("\(Self.nothingToDo).") }
 
     var preset = RulePreset(
       name: "command line",
@@ -166,7 +191,13 @@ struct RecipeOptions: ParsableArguments {
       category: .custom,
       ocrLanguages: languages
     )
-    for tool in tools { preset.actions = preset.actions.adding(tool) }
+    // What is not a tool takes the place of the step of its kind, as in a
+    // name; a tool is added as it always was, under a format given by --to.
+    var said = NameTokens.Read.resolving(try tools.map(Self.word))
+    let added = said.tools
+    said.tools = []
+    preset.actions = NameTokens.applying(said, to: preset.actions, of: nil)
+    for tool in added { preset.actions = preset.actions.adding(tool) }
     // The extension as typed, where the format goes by more than one.
     if let format { preset.outputExtension = format.lowercased() }
     if let codec {
@@ -176,6 +207,21 @@ struct RecipeOptions: ParsableArguments {
       preset.actions.append(.encode(codec: codec))
     }
     return preset
+  }
+
+  /// One word given to --do, read by the reader of names.
+  private static func word(_ text: String) throws -> NameTokens.Read {
+    guard let read = NameTokens.word(text) else {
+      let meant = NameReport.slips(of: text) { NameTokens.word($0) != nil }.prefix(2)
+      let guess = meant.isEmpty ? "" : " Did you mean \(meant.joined(separator: " or "))?"
+      throw ValidationError(
+        "--do \(text): not a word Forge knows.\(guess) The words are in the README, under “What it does to a file”, and in Forge's menu bar, under Words."
+      )
+    }
+    guard read.ask == nil else {
+      throw ValidationError("--do \(text) asks in a menu beside the pointer, and only the app has one. Say what to do instead, e.g. --do 800px.")
+    }
+    return read
   }
 
   private func targetType() throws -> UTType? {
@@ -228,7 +274,12 @@ struct RecipeOptions: ParsableArguments {
   private func resizeSpec() throws -> ResizeSpec? {
     guard let resize else { return nil }
     if resize.hasSuffix("%") {
-      guard let percent = Int(resize.dropLast()), Tool.shares.contains(percent), percent != 100 else {
+      // Within the range, and still nothing to do: said as that, and not as
+      // a number outside "1 to 400".
+      guard resize != "100%" else {
+        throw ValidationError("--resize 100% is the size it has, so there is nothing to resize. Leave it out, or give another, e.g. 50%.")
+      }
+      guard let percent = Int(resize.dropLast()), Tool.shares.contains(percent) else {
         throw ValidationError("--resize takes a percentage from \(Tool.shares.lowerBound) to \(Tool.shares.upperBound), e.g. 50%. Got “\(resize)”.")
       }
       return ResizeSpec(percent: percent)
@@ -267,9 +318,6 @@ struct RecipeOptions: ParsableArguments {
 
 extension ResizeFitMode: ExpressibleByArgument {}
 extension FilterType: ExpressibleByArgument {}
-extension Tool: ExpressibleByArgument {
-  init?(argument: String) { self.init(word: argument) }
-}
 
 /// Entry point for the command-line side.
 ///
@@ -302,7 +350,15 @@ enum CLI {
         if Task.isCancelled { exit(interruptedStatus) }
       } catch {
         if Task.isCancelled { exit(interruptedStatus) }
-        ForgeCommand.exit(withError: error)
+        let code = ForgeCommand.exitCode(for: error)
+        let message = ForgeCommand.fullMessage(for: error)
+        // Help and the version are what was asked for, and go to stdout.
+        if code == .success {
+          print(message)
+        } else if !message.isEmpty {
+          FileHandle.standardError.write(Data((curled(message) + "\n").utf8))
+        }
+        exit(code.rawValue)
       }
     }
     // Ctrl-C or a kill used to end the process mid-file, leaving the empty
@@ -321,6 +377,15 @@ enum CLI {
     }
     await work.value
     stops.forEach { $0.cancel() }
+  }
+
+  /// The argument parser's own refusals quote with ' ', and everything Forge
+  /// says quotes with “ ”: one way, for a person reading both. Only a quoted
+  /// value, option or command is turned, never an apostrophe: `a file's
+  /// name` stays.
+  static func curled(_ message: String) -> String {
+    let quoted = #"'(\#(LaunchMode.toolName) [^'\n]+|[^'\s]+(?: <[^'>]+>)?(?: \.\.\.)?)'"#
+    return message.replacingOccurrences(of: quoted, with: "“$1”", options: .regularExpression)
   }
 
   private static func typedPassword(_ question: PDFLock.Question) -> String? {

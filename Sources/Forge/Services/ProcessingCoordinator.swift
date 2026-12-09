@@ -122,6 +122,7 @@ actor ProcessingCoordinator {
         }
         return history
       } catch {
+        let error = Unreadable.explained(error, for: file)
         let history = ProcessingHistory(
           fileURL: file.url,
           ruleId: preset.id,
@@ -505,9 +506,11 @@ actor ProcessingCoordinator {
   /// The end of a move: the original goes, unless one of the files just
   /// written took its place.
   ///
-  /// The one place an original is deleted, and it asks first: every file that
-  /// replaces it has to be there and whole. A full disk used to leave an empty
-  /// file in its place, and the original went all the same.
+  /// The one place an original is taken away, and it asks first: every file
+  /// that replaces it has to be there and whole. A full disk used to leave an
+  /// empty file in its place, and the original went all the same. It goes to
+  /// the Trash: deleted outright, a move was the one thing Forge did that
+  /// could not be taken back.
   private func removeSource(of file: ProcessableFile, unlessAmong written: [URL]) throws {
     let source = file.url.standardizedFileURL
     guard !written.contains(where: { $0.standardizedFileURL == source }),
@@ -522,7 +525,13 @@ actor ProcessingCoordinator {
         at: folder, for: file.fileName
       )
     }
-    try FileManager.default.removeItem(at: source)
+    do {
+      _ = try persistence.trash(source)
+    } catch {
+      throw ProcessingError.conversionFailed(
+        reason: "\(file.fileName) could not be put in the Trash, so it was left where it was: \(error.localizedDescription)"
+      )
+    }
   }
 
   /// Every format the preset asks for, in the order it asks.
@@ -1113,7 +1122,9 @@ actor ProcessingCoordinator {
   private static let backupStamp: DateFormatter = {
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.timeZone = TimeZone(secondsFromGMT: 0)
+    // The clock on the wall, which is the one somebody looks for a backup
+    // by: in UTC, one made at 03:33 in Venice was called 02:33.
+    formatter.timeZone = .current
     formatter.dateFormat = "yyyyMMdd-HHmmss"
     return formatter
   }()
