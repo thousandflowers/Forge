@@ -60,7 +60,8 @@ struct ConversionBar: View {
 
   var body: some View {
     HStack(spacing: 16) {
-      Button(action: back) { Label("Convert", systemImage: "chevron.left") }
+      // "Convert" at both ends of one bar read as the same button twice.
+      Button(action: back) { Label("Back", systemImage: "chevron.left") }
         .keyboardShortcut(escGoesBack ? .cancelAction : nil)
         .accessibilityLabel(Text("Back to Convert"))
       Spacer()

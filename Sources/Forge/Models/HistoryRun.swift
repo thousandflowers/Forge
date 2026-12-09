@@ -110,6 +110,11 @@ struct HistorySentence: Equatable {
   /// The rest of the sentence, starting with its space: ` became JPEG`.
   let rest: String
   let line: String
+  /// The line without what it weighed, and what it weighed, for a row wide
+  /// enough to say them apart: the weight at the far end, where the eye
+  /// compares one row with the next.
+  var about = ""
+  var weight: String?
   /// One sentence for each thing not done, each beside an orange dot.
   let problems: [String]
 }
@@ -122,7 +127,11 @@ extension HistoryRun {
     let told = done.isEmpty ? entries : done
     let subject = told.count == 1 ? told[0].fileURL.lastPathComponent : "\(told.count) \(Self.noun(for: told))"
     let rest = done.isEmpty ? Self.ending(of: entries) : Self.becoming(done)
-    return HistorySentence(subject: subject, rest: rest, line: line(done: done, before: before, after: after), problems: problems)
+    let weight = isUndone ? nil : Self.weight(before: before, after: after)
+    return HistorySentence(
+      subject: subject, rest: rest, line: line(done: done, before: before, after: after),
+      about: line(done: done, before: nil, after: nil), weight: weight, problems: problems
+    )
   }
 
   /// One for each thing not done; in a group, each says which file.
