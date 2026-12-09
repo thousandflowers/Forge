@@ -5,6 +5,8 @@ the commits; this is what somebody using it would notice.
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-09
+
 ### Added
 
 - **Forge updates itself.** The app looks in its releases on GitHub for a
