@@ -57,6 +57,13 @@ enum Grid {
     return text
   }
 
+  /// A cell as a value: a number where `number` says it is one, as it is
+  /// written, and otherwise the words.
+  static func typed(_ text: String) -> Any {
+    guard let number = number(text) else { return text }
+    return number.contains(".") ? NSDecimalNumber(string: number) : Int(number) ?? text
+  }
+
   /// What a sheet may be called, once each.
   static func names(_ wanted: [String]) -> [String] {
     wanted.reduce(into: []) { names, name in

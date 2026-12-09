@@ -242,7 +242,7 @@ final class CommandParsingTests: BaseTestCase {
       with: .make(format: .jpeg, category: .image),
       destinationMode: .copyTo, destinationURL: try folder("out2")
     ) { _ in }
-    XCTAssertEqual(changed.outputURL?.lastPathComponent, "photo.jpeg", "a new format takes the format's own name")
+    XCTAssertEqual(changed.outputURL?.lastPathComponent, "photo.jpg", "a new format takes the format's own name")
   }
 
   /// `--to jpg` wrote `.jpeg`, and `--to tif` `.tiff`.
@@ -262,7 +262,7 @@ final class CommandParsingTests: BaseTestCase {
   func test_markdownIsCalledMd() throws {
     let markdown = try XCTUnwrap(UTType(filenameExtension: "md"))
     XCTAssertEqual(FormatCatalog.fileExtension(for: markdown), "md")
-    XCTAssertEqual(FormatCatalog.fileExtension(for: .jpeg), "jpeg")
+    XCTAssertEqual(FormatCatalog.fileExtension(for: .jpeg), "jpg")
     if let toml = UTType("public.toml") { XCTAssertEqual(FormatCatalog.fileExtension(for: toml), "toml") }
   }
 

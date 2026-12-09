@@ -150,7 +150,7 @@ final class NameTemplateTests: BaseTestCase {
       .contentsOfDirectory(at: destination, includingPropertiesForKeys: nil)
       .map(\.lastPathComponent)
       .sorted()
-    XCTAssertEqual(written, ["Photos_001.jpeg", "Photos_002.jpeg", "Photos_003.jpeg"])
+    XCTAssertEqual(written, ["Photos_001.jpg", "Photos_002.jpg", "Photos_003.jpg"])
   }
 
   /// The dynamic half, measured rather than promised: the file is named after
@@ -174,7 +174,7 @@ final class NameTemplateTests: BaseTestCase {
     ) { _ in }
 
     let output = try XCTUnwrap(entry.outputURL)
-    XCTAssertEqual(output.lastPathComponent, "holiday_400x300.jpeg")
+    XCTAssertEqual(output.lastPathComponent, "holiday_400x300.jpg")
     XCTAssertTrue(exists(output), "the file is where its name says it is")
   }
 }

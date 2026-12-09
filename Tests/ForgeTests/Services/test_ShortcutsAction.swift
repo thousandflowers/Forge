@@ -23,7 +23,7 @@ final class ShortcutsActionTests: BaseTestCase {
       [(url: one, name: "one.png"), (url: two, name: "two.png")], with: "web jpeg", into: out, persistence: store
     )
 
-    XCTAssertEqual(Set(written.map(\.lastPathComponent)), ["one.jpeg", "two.jpeg"])
+    XCTAssertEqual(Set(written.map(\.lastPathComponent)), ["one.jpg", "two.jpg"])
     XCTAssertTrue(written.allSatisfy { OutputCheck.problem(with: $0, named: $0.lastPathComponent) == nil })
     XCTAssertTrue(exists(one) && exists(two), "the action works on copies")
   }

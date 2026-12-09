@@ -219,7 +219,7 @@ final class CloudTests: BaseTestCase {
       try ProcessableFile(url: file), with: .make(format: .jpeg, category: .image), destinationMode: .copyTo, destinationURL: out
     ) { _ in }
     XCTAssertEqual(entry.status, .completed)
-    XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: out.path), ["a.jpeg"])
+    XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: out.path), ["a.jpg"])
   }
 }
 

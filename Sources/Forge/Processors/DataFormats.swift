@@ -85,6 +85,16 @@ enum DataFormats {
     }
   }
 
+  /// The same, with a table's numbers as numbers, read the way a spreadsheet
+  /// reads them: for the formats that tell a number from words.
+  static func typed(_ value: Any) -> Any {
+    switch value {
+    case let table as Separated.Table: return table.rows.map { $0.mapValues(Grid.typed) }
+    case let book as Book: return Dictionary(book.sheets.map { ($0.name, typed($0.table)) }, uniquingKeysWith: { first, _ in first })
+    default: return plain(value)
+    }
+  }
+
   /// - Returns: every table there is in it, or nothing where it is no table.
   static func tables(in value: Any) -> [(name: String, table: Separated.Table)]? {
     switch value {
@@ -94,7 +104,7 @@ enum DataFormats {
       return [("Places", Geo.table(of: record))]
     case let rows as [[String: Any]]:
       var columns: [String] = []
-      for row in rows { for key in row.keys.sorted() where !columns.contains(key) { columns.append(key) } }
+      for row in rows { for key in KeyOrder.sorted(row.keys) where !columns.contains(key) { columns.append(key) } }
       return [("Sheet1", Separated.Table(columns: columns, rows: rows.map { $0.mapValues(Separated.describe) }))]
     case let record as [String: [[String: Any]]]:
       return record.sorted { $0.key < $1.key }.flatMap { name, rows in (tables(in: rows) ?? []).map { (name, $0.table) } }

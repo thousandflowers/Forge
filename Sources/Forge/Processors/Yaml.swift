@@ -323,14 +323,15 @@ enum Yaml {
   // MARK: - Writing
 
   @Sendable static func write(_ value: Any) throws -> String {
-    let lines = lines(try DataProcessor.jsonSafe(DataFormats.plain(value)))
+    let lines = lines(try DataProcessor.jsonSafe(DataFormats.typed(value)))
     return lines.joined(separator: "\n") + "\n"
   }
 
   private static func lines(_ value: Any) -> [String] {
     switch value {
     case let record as [String: Any] where !record.isEmpty:
-      return record.sorted { $0.key < $1.key }.flatMap { key, inside -> [String] in
+      return KeyOrder.sorted(record.keys).flatMap { key -> [String] in
+        let inside = record[key] ?? NSNull()
         let name = quotedIfNeeded(key)
         if isEmpty(inside) || !(inside is [String: Any] || inside is [Any]) { return [name + ": " + scalar(inside)] }
         return [name + ":"] + lines(inside).map { "  " + $0 }

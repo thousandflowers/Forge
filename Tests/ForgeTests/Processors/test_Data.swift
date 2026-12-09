@@ -39,8 +39,8 @@ final class DataConversionTests: BaseTestCase {
 
     let csv = try XCTUnwrap(DataProcessor.csv)
     let text = try String(contentsOf: try await convert(source, to: csv), encoding: .utf8)
-    XCTAssertTrue(text.hasPrefix("city,name"), text)
-    XCTAssertTrue(text.contains("London,Ada"), text)
+    XCTAssertTrue(text.hasPrefix("name,city"), text)
+    XCTAssertTrue(text.contains("Ada,London"), text)
   }
 
   /// The awkward parts of the format: quotes, separators inside fields, and
@@ -247,7 +247,7 @@ final class DataConversionTests: BaseTestCase {
       XCTAssertEqual(FormatCatalog.fileExtension(for: yaml), "yaml")
     }
     // Everything else keeps the system's own answer.
-    XCTAssertEqual(FormatCatalog.fileExtension(for: .jpeg), "jpeg")
+    XCTAssertEqual(FormatCatalog.fileExtension(for: .jpeg), "jpg")
     XCTAssertEqual(
       FormatCatalog.fileExtension(for: try XCTUnwrap(UTType("com.apple.m4a-audio"))), "m4a"
     )

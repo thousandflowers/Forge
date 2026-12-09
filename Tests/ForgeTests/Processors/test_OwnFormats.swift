@@ -76,8 +76,8 @@ final class OwnFormatTests: BaseTestCase {
     let made = try XCTUnwrap(entry.outputURL)
     XCTAssertEqual(contents(of: made.deletingLastPathComponent()).count, 2)
     let asJSON = try await convert(book, to: "json")
-    let both = try XCTUnwrap(try json(asJSON) as? [String: [[String: String]]])
-    XCTAssertEqual(both["Two"]?.first?["b"], "2")
+    let both = try XCTUnwrap(try json(asJSON) as? [String: [[String: Any]]])
+    XCTAssertEqual(both["Two"]?.first?["b"] as? Int, 2, "a number is a number")
   }
 
   func test_datesInASheetAreDates() throws {

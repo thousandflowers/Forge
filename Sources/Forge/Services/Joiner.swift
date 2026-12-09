@@ -58,7 +58,7 @@ enum Joiner {
   static func join(_ files: [ProcessableFile], as kind: Kind, to output: URL, privacy: PrivacyPolicy = .keepAll) async throws {
     switch kind {
     case .pdf:
-      for file in files {
+      for file in files where file.fileType.conforms(to: .pdf) {
         if let pdf = PDFDocument(url: file.url) { try SimpleDocProcessor.refuseIfLocked(pdf, named: file.fileName) }
       }
       try Merger.pdf(from: files.map(\.url), to: output)
@@ -292,7 +292,7 @@ enum Joiner {
       let input = try AVAudioFile(forReading: source)
       let written = try target ?? AVAudioFile(forWriting: whole, settings: [
         AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: input.processingFormat.sampleRate,
-        AVNumberOfChannelsKey: min(2, Int(input.processingFormat.channelCount)), AVLinearPCMBitDepthKey: 24, AVLinearPCMIsFloatKey: false,
+        AVNumberOfChannelsKey: min(2, Int(input.processingFormat.channelCount)), AVLinearPCMBitDepthKey: min(SampleDepth.of(input), 24), AVLinearPCMIsFloatKey: false,
       ])
       target = written
       try append(input, named: file.fileName, to: written)

@@ -47,7 +47,7 @@ final class PreviewRunnerTests: BaseTestCase {
     XCTAssertEqual(steps[0].url, source.standardizedFileURL)
     XCTAssertEqual(steps[1].width, 200)
     XCTAssertEqual(steps[1].height, 150)
-    XCTAssertEqual(steps[2].url.pathExtension, "jpeg")
+    XCTAssertEqual(steps[2].url.pathExtension, "jpg")
     XCTAssertTrue(steps.allSatisfy { $0.bytes > 0 })
     // Nothing lands beside the original.
     XCTAssertEqual(contents(of: source.deletingLastPathComponent()).filter { $0.hasPrefix("photo") }, ["photo.png"])

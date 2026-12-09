@@ -765,9 +765,9 @@ final class SubfoldersInTheAppTests: BaseTestCase {
     try await Task.sleep(nanoseconds: 800_000_000)
 
     _ = try drop("deep.png", into: home.appendingPathComponent("Trip"))
-    try await waitFor { self.contents(of: self.home.appendingPathComponent("Trip")).contains("deep.jpeg") }
-    XCTAssertEqual(contents(of: home.appendingPathComponent("Trip")), ["deep.jpeg", "deep.png"])
-    XCTAssertFalse(contents(of: home).contains("deep.jpeg"), "not at the top of the watched folder")
+    try await waitFor { self.contents(of: self.home.appendingPathComponent("Trip")).contains("deep.jpg") }
+    XCTAssertEqual(contents(of: home.appendingPathComponent("Trip")), ["deep.jpg", "deep.png"])
+    XCTAssertFalse(contents(of: home).contains("deep.jpg"), "not at the top of the watched folder")
     XCTAssertNil(model.lastError)
   }
 

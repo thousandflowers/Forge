@@ -17,6 +17,8 @@ struct ProcessingResult: Sendable {
   let appliedQuality: Int?
   /// Where the original was copied before it was replaced.
   let backupURL: URL?
+  /// What was done otherwise than asked, where it still worked.
+  var note: String?
 
   init(
     outputURL: URL,
@@ -25,7 +27,8 @@ struct ProcessingResult: Sendable {
     duration: TimeInterval,
     additionalOutputs: [URL] = [],
     appliedQuality: Int? = nil,
-    backupURL: URL? = nil
+    backupURL: URL? = nil,
+    note: String? = nil
   ) {
     self.outputURL = outputURL
     self.outputSize = outputSize
@@ -34,6 +37,7 @@ struct ProcessingResult: Sendable {
     self.additionalOutputs = additionalOutputs
     self.appliedQuality = appliedQuality
     self.backupURL = backupURL
+    self.note = note
   }
 }
 
