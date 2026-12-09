@@ -139,7 +139,9 @@ struct QuickConvertSheet: View {
     let size = shown.reduce(Int64(0)) { $0 + $1.fileSize }.sizeText
     if shown.count == 1 {
       let file = shown[0]
-      return ([file.fileName, size] + [file.dimensions.map { "\($0.width) × \($0.height)" }].compactMap { $0 }).joined(separator: " · ")
+      // A film has both: how large and how long.
+      let length = file.dimensions == nil ? nil : file.duration.map { Tool.clock($0.rounded()) }
+      return ([file.fileName, size, file.measure, length].compactMap { $0 }).joined(separator: " · ")
     }
     guard kind != nil else { return "\(Counting.kinds(of: shown)) · \(size) in all" }
     return "\(size) in all · \(shown.map(\.fileName).joined(separator: ", "))"

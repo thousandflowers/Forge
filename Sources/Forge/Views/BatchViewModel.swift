@@ -184,9 +184,13 @@ final class BatchViewModel: ObservableObject {
   private func loadVideoDimensions(for added: [ProcessableFile]) {
     for file in added where file.dimensions == nil {
       Task { [weak self] in
-        guard let size = await ProcessableFile.videoDimensions(url: file.url, type: file.fileType) else { return }
+        async let size = ProcessableFile.videoDimensions(url: file.url, type: file.fileType)
+        async let length = ProcessableFile.duration(url: file.url, type: file.fileType)
+        let (dimensions, duration) = await (size, length)
+        guard dimensions != nil || duration != nil else { return }
         guard let self, let index = self.files.firstIndex(where: { $0.id == file.id }) else { return }
-        self.files[index].dimensions = size
+        if let dimensions { self.files[index].dimensions = dimensions }
+        self.files[index].duration = duration
       }
     }
   }

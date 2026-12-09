@@ -20,6 +20,16 @@ struct ProcessableFile: Identifiable, Hashable, Sendable {
   /// Video dimensions arrive later: reading them opens the asset, and doing
   /// that for every file as it is added froze the window on a large batch.
   var dimensions: Dimensions?
+  /// How long a sound or a film lasts, in seconds. Read later, as a film's
+  /// dimensions are.
+  var duration: Double?
+
+  /// What it measures, where the list and the sheet say it: `1200 × 800`, or
+  /// for a sound, which has no dimensions, how long it lasts: `1:23`.
+  var measure: String? {
+    if let dimensions { return "\(dimensions.width) × \(dimensions.height)" }
+    return duration.map { Tool.clock($0.rounded()) }
+  }
 
   init(url: URL, cloud: Cloud = .real) throws {
     // Absolute, always. A command line hands over `photo.png` relative to the
@@ -128,6 +138,15 @@ struct ProcessableFile: Identifiable, Hashable, Sendable {
 
   /// Video size, including the rotation the track carries, loaded off the
   /// caller's thread.
+  /// How long it lasts, for a sound or a film. Nil for anything else, and
+  /// for one that says nothing of it.
+  static func duration(url: URL, type: UTType) async -> Double? {
+    guard type.conforms(to: .audiovisualContent) else { return nil }
+    guard let time = try? await AVURLAsset(url: url).load(.duration), time.isNumeric else { return nil }
+    let seconds = time.seconds
+    return seconds > 0 ? seconds : nil
+  }
+
   static func videoDimensions(url: URL, type: UTType) async -> Dimensions? {
     guard type.conforms(to: .movie) || type.conforms(to: .video) else { return nil }
     let asset = AVURLAsset(url: url)

@@ -45,4 +45,27 @@ final class SbavatureConvertTests: BaseTestCase {
     XCTAssertEqual(vm.convertTitle(), "Convert 1 image…")
     XCTAssertEqual(vm.pendingScope, [vm.files[1].id])
   }
+
+  // MARK: - 23. A sound says how long it is
+
+  func test_aSound_isMeasuredInMinutesAndSeconds() async throws {
+    let song = try Fixture.audio(at: path("song.wav"), seconds: 3)
+    let measured = await ProcessableFile.duration(url: song, type: .wav)
+    let seconds = try XCTUnwrap(measured)
+    XCTAssertEqual(seconds, 3, accuracy: 0.1)
+
+    var file = try ProcessableFile(url: song)
+    XCTAssertNil(file.measure)
+    file.duration = 83
+    XCTAssertEqual(file.measure, "1:23")
+    file.dimensions = Dimensions(width: 640, height: 360)
+    XCTAssertEqual(file.measure, "640 × 360", "where there are dimensions, they are the measure")
+  }
+
+  func test_theList_learnsHowLongASoundIs() async throws {
+    let vm = BatchViewModel()
+    vm.add([try Fixture.audio(at: path("song.wav"), seconds: 3)])
+    for _ in 0..<50 where vm.files.first?.duration == nil { try await Task.sleep(nanoseconds: 100_000_000) }
+    XCTAssertEqual(vm.files.first?.measure, "0:03")
+  }
 }
