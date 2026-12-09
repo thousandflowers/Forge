@@ -274,6 +274,19 @@ final class SbavatureCLITests: BaseTestCase {
     XCTAssertEqual(CLI.curled("The same words work in a file's name, and a preset's."), "The same words work in a file's name, and a preset's.")
   }
 
+  // MARK: - 15: a folder's plan says what was asked
+
+  /// `--to png` on a folder said "1 image → command line", the name the
+  /// options are given inside.
+  func test_aFolderGivenOptionsSaysWhatTheyDo() throws {
+    let root = try folder("shoot")
+    try Fixture.image(at: root.appendingPathComponent("a.jpg"), width: 40, height: 30)
+    let plan = try FolderPlan.make(root, preset: try recipe(["--to", "png"]), presets: [])
+    XCTAssertEqual(plan.summary, "1 file: 1 image → PNG")
+    let saved = RulePreset(name: "Web JPEG", description: "", targetFormat: .jpeg, category: .image)
+    XCTAssertEqual(try FolderPlan.make(root, preset: saved, presets: [saved]).summary, "1 file: 1 image → Web JPEG", "a saved one goes by its name")
+  }
+
   /// The help as one line: it is wrapped to the width of a terminal.
   private var help: String {
     ForgeCommand.Convert.helpMessage(columns: 10_000).split(whereSeparator: \.isWhitespace).joined(separator: " ")

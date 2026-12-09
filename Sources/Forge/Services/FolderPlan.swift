@@ -57,7 +57,7 @@ struct FolderPlan: Sendable {
     var mirror = Mirror(root: root, output: output, presets: presets)
     let items = try files(in: root).map { url in
       let arrival = Arrival.of(url, folderPreset: preset, presets: presets, onlyWhenRenamed: false, in: PathWords(file: url, root: top))
-      return item(url, arrival: arrival, folder: mirror.folder(for: url.deletingLastPathComponent()))
+      return item(url, arrival: arrival, folder: mirror.folder(for: url.deletingLastPathComponent()), presets: presets)
     }
     return FolderPlan(root: root, output: output, items: items)
   }
@@ -85,7 +85,7 @@ struct FolderPlan: Sendable {
     return found.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
   }
 
-  private static func item(_ url: URL, arrival: Arrival, folder: URL) -> Item {
+  private static func item(_ url: URL, arrival: Arrival, folder: URL, presets: [RulePreset]) -> Item {
     let isPackage = (try? url.resourceValues(forKeys: [.isPackageKey]))?.isPackage == true
     let file = isPackage ? nil : try? ProcessableFile(url: url)
     let kind = file.flatMap { ConvertKind(fileType: $0.fileType) }.map { Noun(one: $0.title, many: $0.plural) }
@@ -97,7 +97,10 @@ struct FolderPlan: Sendable {
     if !preset.readsTools { own.tools = [] }
     let read = NameTokens.Read.resolving([preset.inherited, own])
     let said = read.words
-    let named = preset.name == Arrival.fromItsName ? [] : [preset.triggerWord ?? preset.name]
+    // A preset somebody saved goes by its name; one made of options for
+    // this run by what it does: it was "→ command line".
+    let saved = presets.contains { $0.id == preset.id }
+    let named = preset.name == Arrival.fromItsName ? [] : saved ? [preset.triggerWord ?? preset.name] : PresetChip.said(preset.actions)
     // Asked by a word along the way, or by the preset itself.
     let ceiling = read.ceiling ?? ImageProcessor.sizeCeiling(from: preset.actions)
     return Item(source: url, folder: folder, action: .convert(preset), kind: kind, words: named + said, ceiling: ceiling)
