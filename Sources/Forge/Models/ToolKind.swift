@@ -378,8 +378,15 @@ extension Tool {
   /// each kind, the first in the order given. Speed 1.5× and Speed 2× side by
   /// side was one choice offered twice.
   static func offered(_ tools: [Tool], for files: [ProcessableFile]) -> [Tool] {
-    var seen: Set<Kind> = []
-    return tools.filter { tool in files.allSatisfy { tool.suits($0.fileType) && tool.fits($0) } && seen.insert(tool.kind).inserted }
+    var seen: Set<String> = []
+    return tools.filter { tool in files.allSatisfy { tool.suits($0.fileType) && tool.fits($0) } && seen.insert(tool.offeredOnce).inserted }
+  }
+
+  /// What counts as offering the same thing twice: two speeds are one change
+  /// in two amounts, two crop shapes are two results.
+  private var offeredOnce: String {
+    if case .crop(.shape(let across, let down)) = self { return "\(kind) \(across):\(down)" }
+    return "\(kind)"
   }
 
   /// What it makes is about the file, and not the file.

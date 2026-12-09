@@ -300,6 +300,9 @@ the commits; this is what somebody using it would notice.
 
 ### Fixed
 
+- **Crop 9:16 was gone from what a video is offered.** One change of each
+  kind is offered, but each crop shape counts as its own: a film has Crop 1:1
+  and Crop 9:16 again, here and in the menu over a file, and still one speed.
 - **A document was offered nothing to do but SHA-256.** What the Convert
   window offers to do now follows the format chosen: an RTF to be a PDF can
   be divided page by page, turned, cut down to some pages or locked, and the
