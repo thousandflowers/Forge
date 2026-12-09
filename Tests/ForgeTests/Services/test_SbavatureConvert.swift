@@ -109,12 +109,16 @@ final class SbavatureConvertTests: BaseTestCase {
     XCTAssertTrue(Tool.all(for: [clip]).contains { $0.kind == .trim })
   }
 
+  /// One of each kind, but each crop shape is its own: a square and an
+  /// upright frame are two results.
   func test_theMenuOverAFilm_offersOneOfEachKind() throws {
     let film = ProcessableFile(url: path("a.mov"), fileType: .quickTimeMovie, fileName: "a.mov", fileSize: 1, dimensions: nil)
     let tools = AskOptions.choices(for: .tool, files: [film]).compactMap { choice -> Tool? in
       if case .tool(let tool) = choice.value { return tool } else { return nil }
     }
-    XCTAssertEqual(tools.count, Set(tools.map(\.kind)).count, "\(tools.map(\.title))")
+    let others = tools.filter { $0.kind != .crop }
+    XCTAssertEqual(others.count, Set(others.map(\.kind)).count, "\(tools.map(\.title))")
+    XCTAssertEqual(Set(tools.filter { $0.kind == .crop }.map(\.word)), ["crop1x1", "crop9x16"])
   }
 
   // MARK: - 30. The File menu says what the bar under the list says
