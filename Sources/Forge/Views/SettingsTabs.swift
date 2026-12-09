@@ -108,11 +108,18 @@ struct ConversionsTab: View {
     TilePair(
       Tile(symbol: "dial.medium", title: "Quality", line: "When a preset doesn’t say.") {
         VStack(alignment: .leading, spacing: 2) {
-          Slider(value: Binding(get: { Double(model.settings.defaultQuality) }, set: { model.settings.defaultQuality = Int($0.rounded()) }),
-                 in: 1...100)
-            .controlSize(.small)
-            .accessibilityValue(Text("\(model.settings.defaultQuality)"))
-            .help("\(model.settings.defaultQuality)")
+          HStack(spacing: 8) {
+            Slider(value: Binding(get: { Double(model.settings.defaultQuality) }, set: { model.settings.defaultQuality = Int($0.rounded()) }),
+                   in: 1...100)
+              .controlSize(.small)
+              .accessibilityValue(Text("\(model.settings.defaultQuality)"))
+            // The number it is at, beside it: the slider alone said nothing of 80.
+            Text("\(model.settings.defaultQuality)")
+              .font(.callout.monospacedDigit())
+              .foregroundStyle(.secondary)
+              .frame(minWidth: Metrics.hitTarget, alignment: .trailing)
+              .accessibilityHidden(true)
+          }
           HStack { SettingsCaption("Smaller file"); Spacer(); SettingsCaption("Better picture") }
         }
       },
