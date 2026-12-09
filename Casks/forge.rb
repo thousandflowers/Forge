@@ -20,6 +20,9 @@ cask "forge" do
 
   depends_on macos: :ventura
 
+  # Forge brings its own updates (Sparkle), so `brew upgrade` leaves it be.
+  auto_updates true
+
   # The tool and the app are one binary, which decides from argv which to be.
   app "Forge.app"
   binary "#{appdir}/Forge.app/Contents/MacOS/Forge", target: "forge"

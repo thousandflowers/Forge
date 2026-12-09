@@ -77,7 +77,20 @@ struct GeneralTab: View {
         }
       }
     )
+    if let updates = Updates.shared { UpdatesTile(updates: updates) }
     Text("Forge \(Bundle.main.shortVersion)").font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+  }
+}
+
+/// Whether Forge looks for a newer Forge by itself, and a way to look now.
+private struct UpdatesTile: View {
+  @ObservedObject var updates: Updates
+
+  var body: some View {
+    Tile(symbol: "arrow.down.circle", title: "Check for updates automatically", line: "Once a day, in Forge’s releases on GitHub.", isOn: $updates.checksAutomatically) {
+      CheckForUpdates(updates: updates, title: "Check now").buttonStyle(.link)
+    }
+    .fixedSize(horizontal: false, vertical: true)
   }
 }
 
