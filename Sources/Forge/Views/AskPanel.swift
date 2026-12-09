@@ -435,7 +435,7 @@ struct AskView: View {
     if session.makesSomethingElse { return Text(after.sizeText) }
     let percent = ResultCard.percent(from: whole, to: after).map { "  \($0)" } ?? ""
     return Text(before.map { "\($0.sizeText) → " } ?? "").foregroundColor(.secondary)
-      + Text(after.sizeText).foregroundColor(isHeavier ? .heavier : .primary)
+      + Text(SizeWords.said(after.sizeText, isBigger: isHeavier)).foregroundColor(isHeavier ? .heavier : .primary)
       + Text(percent).foregroundColor(.lighter)
   }
 
@@ -725,8 +725,9 @@ private struct ChoiceFace: View {
 
   private var weight: some View {
     ViewThatFits(in: .horizontal) {
-      Text(says?.full ?? " ")
-      Text(says?.short ?? " ")
+      Text(says.map { SizeWords.said($0.full, isBigger: isHeavier) } ?? " ")
+      Text(says.map { SizeWords.said($0.short, isBigger: isHeavier) } ?? " ")
+      Text(says.map { isHeavier ? "\($0.short) ↑" : $0.short } ?? " ")
     }
     .font(.caption.monospacedDigit()).lineLimit(1)
     .foregroundColor(weightColor)
@@ -876,4 +877,10 @@ struct Unfold: Layout {
   private func whole(_ proposal: ProposedViewSize, _ subviews: Subviews) -> CGSize {
     subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)) ?? .zero
   }
+}
+
+/// A weight as said where it can be orange: the orange is never all that
+/// says it is more than the original.
+enum SizeWords {
+  static func said(_ size: String, isBigger: Bool) -> String { isBigger ? "\(size), bigger" : size }
 }

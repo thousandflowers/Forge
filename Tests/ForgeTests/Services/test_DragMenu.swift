@@ -360,3 +360,11 @@ final class HeldFile: NSObject, NSDraggingInfo {
   func enumerateDraggingItems(options: NSDraggingItemEnumerationOptions, for view: NSView?, classes: [AnyClass], searchOptions: [NSPasteboard.ReadingOptionKey: Any], using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {}
   func resetSpringLoading() {}
 }
+
+/// Orange is never all that says a size is more than the original.
+final class BiggerSaidTests: XCTestCase {
+  func test_aBiggerSize_saysSoInWords() {
+    XCTAssertEqual(SizeWords.said("3.8 MB", isBigger: true), "3.8 MB, bigger")
+    XCTAssertEqual(SizeWords.said("120 kB", isBigger: false), "120 kB")
+  }
+}

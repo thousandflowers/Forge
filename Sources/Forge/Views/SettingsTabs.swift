@@ -265,7 +265,10 @@ private struct SignInName: View {
       }
       .font(.system(size: Self.size, weight: .medium))
       SettingsCaption("is made 800 px wide")
-      if let refused { Text(refused).font(.caption).foregroundStyle(ResultInk.notDone) }
+      if let refused {
+        // Said with the sign the result tags use, not by the orange alone.
+        Label(refused, systemImage: "xmark").font(.caption).foregroundStyle(ResultInk.notDone)
+      }
     }
   }
 
