@@ -74,3 +74,9 @@ it with. The first signed release is the test. What is most likely to need a
 second look is the hardened runtime: Forge asks for no entitlements, and if
 something it does turns out to need one (speech recognition has not, on an
 ad-hoc build), `Scripts/build_app.sh` is where `--entitlements` goes.
+
+Nor has Sparkle been signed with a Developer ID. `Scripts/build_app.sh` signs
+the app with `--deep`, which signs the framework's helpers too and gives them
+the app's one entitlement. Ad-hoc, an update was fetched, checked and
+installed that way; Sparkle's own instructions sign each helper by itself,
+and that is the first thing to try if the notary or an update objects.

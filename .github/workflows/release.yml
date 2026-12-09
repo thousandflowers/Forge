@@ -86,6 +86,7 @@ jobs:
           VERSION="$(./Scripts/version.sh)"
           hdiutil attach "build/Forge-$VERSION.dmg" -nobrowse -readonly -mountpoint /tmp/forge
           test -f "/tmp/forge/Forge.app/Contents/MacOS/Forge"
+          test -f "/tmp/forge/Forge.app/Contents/Frameworks/Sparkle.framework/Versions/Current/Sparkle"
           test -f "/tmp/forge/Open Me First.txt"
           grep -q ConvertFilesIntent "/tmp/forge/Forge.app/Contents/Resources/Metadata.appintents/extract.actionsdata"
           test -L "/tmp/forge/Applications"

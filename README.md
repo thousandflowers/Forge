@@ -181,7 +181,7 @@ Three things, and none is a file of yours:
 
 - Opening the **Store** fetches the list of presets from this repository on GitHub.
 - Pressing **Download** on a tool fetches that tool from whoever makes it, or for ffmpeg from the Jellyfin project, which builds it for the Mac.
-- Once a day the app asks this repository's releases on GitHub whether there is a newer Forge, and fetches it when you say so. Settings, General turns the asking off, and the `forge` command never asks.
+- Once you have said it may, which it asks the second time it is opened, the app asks this repository's releases on GitHub once a day whether there is a newer Forge, and fetches it when you say so. Settings, General turns the asking off, and the `forge` command never asks.
 
 That is all. There is no account, no analytics and no crash reporting.
 
