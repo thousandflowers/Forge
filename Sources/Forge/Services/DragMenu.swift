@@ -40,6 +40,9 @@ final class DragMenu {
   var join: AskCenter.Join?
   var suggest: (([ProcessableFile]) -> [RulePreset])?
   var cut: (@MainActor (ProcessableFile) -> Void)?
+  /// Told when a conversion went wrong after its menu was put away: nobody
+  /// was looking at the panel that would have said so.
+  var failed: (@MainActor (URL, String) -> Void)?
 
   /// The menu this drag brought up, until the drag is over.
   private(set) var session: AskSession?
@@ -118,9 +121,10 @@ final class DragMenu {
     guard finishing[id] == nil else { return }
     if self.session === session { self.session = nil }
     panel(of: session)?.close()
-    finishing[id] = session.$state.first { if case .working = $0 { return false } else { return true } }.sink { [weak self, weak session] _ in
+    finishing[id] = session.$state.first { if case .working = $0 { return false } else { return true } }.sink { [weak self, weak session] state in
       MainActor.assumeIsolated {
         self?.finishing[id] = nil
+        if case .failed(let reason) = state, let file = session?.files.first { self?.failed?(file.url, reason) }
         if let session { self?.close(session) }
       }
     }
@@ -154,7 +158,12 @@ final class DragMenu {
     case .shift: return keys.areHeld(hand.flags())
     case .shake:
       shake = shake.adding(hand.mouse(), at: now())
-      return shake.didShake
+      guard shake.didShake else { return false }
+      // Answered once. It stayed shaken for the rest of the drag: a menu
+      // closed came straight back, and a hand holding nothing Forge can use
+      // was read again at every look.
+      shake = ShakeDetector()
+      return true
     }
   }
 

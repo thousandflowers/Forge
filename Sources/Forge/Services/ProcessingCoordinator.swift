@@ -567,11 +567,22 @@ actor ProcessingCoordinator {
       return
     }
     do {
-      _ = try persistence.trash(source)
+      try Self.takeAway(source, trash: persistence.trash)
     } catch {
       throw ProcessingError.conversionFailed(
         reason: "\(file.fileName) could not be put in the Trash, so it was left where it was: \(error.localizedDescription)"
       )
+    }
+  }
+
+  /// Into the Trash. A disk that has none, a share or some cards, is where
+  /// the Finder deletes at once, and so does a move there: failing instead
+  /// took what had just been made away with it.
+  static func takeAway(_ source: URL, trash: (URL) throws -> URL?) throws {
+    do {
+      _ = try trash(source)
+    } catch let error as CocoaError where error.code == .featureUnsupported {
+      try FileManager.default.removeItem(at: source)
     }
   }
 

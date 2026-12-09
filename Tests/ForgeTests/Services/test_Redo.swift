@@ -99,6 +99,30 @@ final class RedoTests: BaseTestCase {
     XCTAssertTrue(model.history.allSatisfy { !$0.isUndone })
   }
 
+  /// A Redo that cannot finish leaves the row as Undo left it, to be tried again.
+  @MainActor
+  func test_aRedoThatFailsHalfway_putsBackWhatItMoved() async throws {
+    let out = try folder("out")
+    let entry = try await convert(try Fixture.image(at: path("a.png")), .copyTo, to: out)
+    let model = try await model()
+    let undoneRows = try await undone([entry], by: model)
+    let back = try XCTUnwrap(undoneRows.first)
+    let record = try XCTUnwrap(back.undoneTo), first = try XCTUnwrap(record.trashed.first)
+    // A second thing to bring back, to a place that cannot be made: under a file.
+    let wall = path("wall")
+    try Data("x".utf8).write(to: wall)
+    let stray = try folder("Trash").appendingPathComponent("stray.jpg")
+    try Data("y".utf8).write(to: stray)
+    var broken = back
+    broken.undoneTo = Undone(trashed: record.trashed + [.init(from: wall.appendingPathComponent("in/stray.jpg"), to: stray)], restored: record.restored)
+
+    XCTAssertThrowsError(try Redo.run(broken, discard: try trash()))
+    XCTAssertFalse(exists(first.from), "what had come back went where Undo left it")
+    XCTAssertTrue(exists(first.to))
+    XCTAssertTrue(exists(stray))
+    XCTAssertTrue(Redo.isPossible(for: back), "and the row can be done again")
+  }
+
   /// Emptied, the Trash has nothing to give back: only Run again is left.
   @MainActor
   func test_afterTheTrashIsEmptied_thereIsNoRedo() async throws {

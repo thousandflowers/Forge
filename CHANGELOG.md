@@ -316,6 +316,19 @@ the commits; this is what somebody using it would notice.
 
 ### Fixed
 
+- A move on a disk that has no Trash, a network share or some cards, failed
+  and took what it had just made away with it. The original is deleted
+  there, as the Finder does and as Forge did before.
+- A Redo that could not finish left the row with neither Undo nor Redo and
+  the original in the Trash. What it had moved goes back, and the row can be
+  tried again.
+- A conversion from the drag menu that failed after the menu was put away
+  said nothing. It now says so on a card.
+- With shaking as the way to bring the menu up, one shake kept asking for the
+  rest of the drag: a menu closed came straight back.
+- A 20-bit lossless recording made into WAV or AIFF asked for 20-bit samples,
+  which cannot be written. It comes out at 24.
+
 - **A WebP lost everything the photo said about itself.** Camera, moment and
   place came through into a PNG or a HEIC and not into a WebP. They come
   through now, and taking the place or everything out works the same way.
