@@ -7,6 +7,10 @@ the commits; this is what somebody using it would notice.
 
 ### Added
 
+- **Each its usual way.** Files of several kinds in the Convert window can
+  go in one run, each made into what its kind most often becomes: *1 image →
+  JPEG · 1 audio file → M4A · 1 document → PDF · 1 stays as it is*. A file
+  already in that format is left as it is, and Convert counts only the rest.
 - **Shake a file to open the drag menu.** Settings › Dragging › "Open the
   menu with": Shift (the keys chosen) or "Shaking the file", one or the
   other. A shake is three quick turns left and right, each stroke at least

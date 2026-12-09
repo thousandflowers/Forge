@@ -518,12 +518,16 @@ struct BatchProcessingView: View {
   }
 
   private func start() {
-    guard let preset else { return }
+    // Several kinds, each made into what its kind most often becomes.
+    let each = vm.adhoc == nil && vm.choice.isUsual
+    guard let preset = each ? ConvertKind.eachUsual : preset else { return }
     let only = scope
-    LastConversions.record(
-      LastConversion(preset: preset, mode: vm.choice.destinationMode, destination: vm.choice.destinationURL),
-      for: kinds
-    )
+    if !each {
+      LastConversions.record(
+        LastConversion(preset: preset, mode: vm.choice.destinationMode, destination: vm.choice.destinationURL),
+        for: kinds
+      )
+    }
     scope = nil
     Task {
       await vm.convert(
@@ -531,7 +535,8 @@ struct BatchProcessingView: View {
         preset: preset,
         mode: vm.choice.destinationMode,
         destination: vm.choice.destinationURL,
-        only: only
+        only: only,
+        each: each ? ConvertKind.usualPreset : nil
       )
     }
   }

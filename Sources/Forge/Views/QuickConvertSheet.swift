@@ -65,6 +65,12 @@ struct QuickConvertSheet: View {
   /// the button.
   private var noun: String { Counting.noun(for: shown) }
 
+  /// What Convert runs on: each its usual way leaves out a file already in
+  /// its usual format, which has nothing to become.
+  private var converting: [ProcessableFile] {
+    choice.isUsual ? shown.filter { ConvertKind.usual(for: $0) != nil } : shown
+  }
+
   /// The presets that take at least one of these files, and whose format every
   /// one of them can become.
   private var offered: [RulePreset] {
@@ -96,7 +102,7 @@ struct QuickConvertSheet: View {
   private var sameAsLast: LastConversion? { LastConversions.offer(for: shown) }
 
   private var canConvert: Bool {
-    choice.resolved(against: presets) != nil && choice.hasDestination
+    choice.isRunnable(against: presets) && choice.hasDestination
   }
 
   var body: some View {
@@ -187,9 +193,14 @@ struct QuickConvertSheet: View {
   /// More than one kind: what works on all of them, and a way to take one kind
   /// at a time.
   @ViewBuilder private var mixed: some View {
-    if !forAll.isEmpty {
+    let usual = ConvertKind.usualSummary(of: shown)
+    if !forAll.isEmpty || usual != nil {
       card(title: "Works on all of them", symbol: "square.stack.3d.up", tint: .gray) {
         VStack(spacing: 6) {
+          // Each kind what it most often becomes, in one go.
+          if let usual {
+            PresetPickRow(preset: ConvertKind.eachUsual, isChosen: choice.isUsual, note: usual) { choice = choice.eachUsual() }
+          }
           ForEach(forAll) { preset in
             PresetPickRow(preset: preset, isChosen: choice.presetID == preset.id) { choice = choice.adopting(preset) }
           }
@@ -207,9 +218,9 @@ struct QuickConvertSheet: View {
         }
       }
     }
-    card(title: forAll.isEmpty ? "One kind at a time" : "Or one kind at a time", symbol: "square.split.2x1", tint: .gray) {
+    card(title: forAll.isEmpty && usual == nil ? "One kind at a time" : "Or one kind at a time", symbol: "square.split.2x1", tint: .gray) {
       VStack(alignment: .leading, spacing: 10) {
-        if forAll.isEmpty {
+        if forAll.isEmpty, usual == nil {
           Text(forSome.isEmpty ? "No preset works on all of them, so pick one kind to convert first." : "No preset works on all of them.")
             .font(.callout)
             .foregroundStyle(.secondary)
@@ -456,9 +467,9 @@ struct QuickConvertSheet: View {
           .keyboardShortcut(.cancelAction)
         Button {
           dismiss()
-          onConvert(shown)
+          onConvert(converting)
         } label: {
-          Text("Convert \(noun)").frame(minWidth: 76)
+          Text("Convert \(Counting.noun(for: converting))").frame(minWidth: 76)
         }
         .buttonStyle(.borderedProminent)
         .keyboardShortcut(.defaultAction)
@@ -485,12 +496,13 @@ struct QuickConvertSheet: View {
   /// What Convert will do, said once in the order it matters: how much, what
   /// changes, where it lands.
   private var plan: String {
-    guard let preset = choice.resolved(against: presets) else {
+    let preset = choice.resolved(against: presets)
+    guard preset != nil || choice.isUsual else {
       return shown.count == 1 ? "Choose what it should become." : "Choose what they should become."
     }
 
-    var parts = [noun]
-    let chain = PresetChip.said(preset.actions).joined(separator: " · ")
+    var parts = [Counting.noun(for: converting)]
+    let chain = preset.map { PresetChip.said($0.actions).joined(separator: " · ") } ?? "each its usual way"
     if !chain.isEmpty { parts.append(chain) }
 
     switch choice.destinationMode {

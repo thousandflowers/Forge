@@ -14,6 +14,9 @@ struct ConvertChoice: Equatable {
   var answers: [String: Double] = [:]
   var destinationMode: DestinationMode = .copyTo
   var destinationURL: URL?
+  /// Several kinds at once, each made into what its kind most often becomes
+  /// (`ConvertKind.usual(for:)`) instead of one chain for all of them.
+  var isUsual = false
 
   /// Only a move has to be told where. A copy with nowhere said goes beside
   /// its original, under a new name; Convert used to stay grey until a folder
@@ -35,6 +38,17 @@ struct ConvertChoice: Equatable {
     updated.destinationMode = destinationMode
     updated.destinationURL = destinationURL
     return updated
+  }
+
+  func eachUsual() -> ConvertChoice {
+    var updated = cleared()
+    updated.isUsual = true
+    return updated
+  }
+
+  /// Something Convert can start.
+  func isRunnable(against presets: [RulePreset]) -> Bool {
+    isUsual || resolved(against: presets) != nil
   }
 
   func adopting(_ preset: RulePreset) -> ConvertChoice {

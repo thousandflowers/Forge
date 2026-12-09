@@ -240,7 +240,10 @@ final class BatchViewModel: ObservableObject {
   /// Convert the files on the list.
   /// - Parameter only: the rows to convert, where it is not all of them. What
   ///   the others said after an earlier batch is left as it was.
-  func convert(model: AppModel, preset: RulePreset, mode: DestinationMode, destination: URL?, only: Set<UUID>? = nil) async {
+  /// - Parameter each: a preset of its own for each file, where the batch is
+  ///   several kinds run each its own way; nil runs `preset` on all of them.
+  func convert(model: AppModel, preset: RulePreset, mode: DestinationMode, destination: URL?, only: Set<UUID>? = nil,
+               each: ((ProcessableFile) -> RulePreset?)? = nil) async {
     // Two batches over one list would race for the same output names, and the
     // second would report files the first is still writing.
     guard !files.isEmpty, !isProcessing else { return }
@@ -270,7 +273,7 @@ final class BatchViewModel: ObservableObject {
     self.startsAt = nil
     guard !cancellation.withLock({ $0 }) else { return }
 
-    let outputs = await run(model: model, preset: preset, mode: mode, destination: destination)
+    let outputs = await run(model: model, preset: preset, mode: mode, destination: destination, each: each)
 
     throttle = nil
     hasConverted = files.allSatisfy { statusMap[$0.id] != nil }
@@ -316,7 +319,8 @@ final class BatchViewModel: ObservableObject {
 
   /// The batch itself: every file, and what is added while it works.
   /// - Returns: every file written.
-  private func run(model: AppModel, preset: RulePreset, mode: DestinationMode, destination: URL?) async -> [URL] {
+  private func run(model: AppModel, preset: RulePreset, mode: DestinationMode, destination: URL?,
+                   each: ((ProcessableFile) -> RulePreset?)?) async -> [URL] {
     let cancellation = self.cancellation
     let stopped = self.stopped
     let coordinator = model.coordinator
@@ -348,10 +352,8 @@ final class BatchViewModel: ObservableObject {
       guard !next.isEmpty else { break }
       begun.formUnion(next.map(\.id))
       _ = await Batch.run(
-        next,
-        preset: preset.from(.convert),
+        next.map { Batch.Job(file: $0, preset: (each?($0) ?? preset).from(.convert), destination: destination) },
         mode: mode,
-        destination: destination,
         limit: limit,
         coordinator: coordinator,
         shouldContinue: { !cancellation.withLock { $0 } },
