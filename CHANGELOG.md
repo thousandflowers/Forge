@@ -7,6 +7,10 @@ the commits; this is what somebody using it would notice.
 
 ### Added
 
+- **Next to the file, when the file cannot be found.** With the Finder not
+  in front, no Accessibility, or the file not on show, the card goes to the
+  corner with its Undo, unless Settings › What you see says "Beside the
+  pointer". With the Finder in front and the file found, it stays beside it.
 - **Redo in History.** An undone row offers Redo under the pointer: what
   Undo sent to the Trash comes back to where it was, and an original that
   Undo put back from Backups is replaced again the way the conversion did

@@ -16,8 +16,8 @@ private func floatingPanel(title: String) -> NSPanel {
 
 // MARK: - Next to the file
 
-/// What came of a conversion, in a small label beside the file in the Finder;
-/// where the Finder does not say where it is, beside the pointer.
+/// What came of a conversion, in a small label beside the file in the Finder,
+/// or beside the pointer where it is asked to go there when the file is not found.
 @MainActor
 final class ResultNearFile {
   private let center: ResultCenter
@@ -33,10 +33,10 @@ final class ResultNearFile {
     }
   }
 
-  func appear(for card: ResultCard) {
+  func appear(at spot: AppSettings.NearFileSpot) {
     let mouse = NSEvent.mouseLocation
-    let anchor = FinderIcon.frame(named: card.file.lastPathComponent).map { NSPoint(x: $0.midX, y: $0.minY - 6) }
-      ?? NSPoint(x: mouse.x, y: mouse.y - 28)
+    let anchor: NSPoint
+    if case .file(let icon) = spot { anchor = NSPoint(x: icon.midX, y: icon.minY - 6) } else { anchor = NSPoint(x: mouse.x, y: mouse.y - 28) }
     let frame = NSRect(x: anchor.x - Self.size.width / 2, y: anchor.y - Self.size.height, width: Self.size.width, height: Self.size.height)
     let screen = (NSScreen.screens.first { $0.frame.contains(anchor) } ?? NSScreen.main)?.visibleFrame ?? frame
     panel.setFrame(Self.inside(frame, screen), display: true)

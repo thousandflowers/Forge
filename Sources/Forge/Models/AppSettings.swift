@@ -137,6 +137,25 @@ struct AppSettings: Codable, Sendable, Equatable {
     }
   }
 
+  /// Where a card meant for beside the file goes when the Finder cannot say
+  /// where the file is: not in front, not allowed to be asked, or not showing it.
+  enum NearFileFallback: String, Codable, CaseIterable, Sendable {
+    case corner, pointer
+
+    var title: String { self == .corner ? "In the corner" : "Beside the pointer" }
+
+    /// Beside the file where the Finder is in front and shows it; anywhere
+    /// else, where this says.
+    func spot(finderInFront: Bool, icon: NSRect?) -> NearFileSpot {
+      guard finderInFront, let icon else { return self == .corner ? .corner : .pointer }
+      return .file(icon)
+    }
+  }
+
+  enum NearFileSpot: Equatable { case file(NSRect), corner, pointer }
+
+  var nearFileFallback: NearFileFallback = .corner
+
   /// Apps the menu keeps out of, by bundle identifier.
   var dragMenuIgnored: [String] = []
   /// The presets in the menu, where they were chosen. None, and the menu goes by
@@ -244,7 +263,7 @@ extension AppSettings {
     case defaultFitMode, defaultQuality, privacy, nameTemplate, appearance, hidesDockIcon
     case lighterClipboard, lighterRecordings, friendlyDownloads, convertsRenames
     case dragMenu, dragMenuKeys, dragMenuIgnored, menuPresets, spokenLanguage, notchZone, workSign, wordMark, resultStyle
-    case habitsSetAside, historyPictures
+    case habitsSetAside, historyPictures, nearFileFallback
   }
 
   /// Every key is optional on the way in. A setting added in a later version
@@ -278,6 +297,7 @@ extension AppSettings {
     // from before, who saw a line in the corner: kept. Only a Mac with no
     // settings at all starts quiet, with what `AppSettings()` says.
     resultStyle = (try? c.decodeIfPresent(ResultStyle.self, forKey: .resultStyle)).flatMap { $0 } ?? .corner
+    nearFileFallback = (try? c.decodeIfPresent(NearFileFallback.self, forKey: .nearFileFallback)).flatMap { $0 } ?? fresh.nearFileFallback
     menuPresets = try c.decodeIfPresent([UUID].self, forKey: .menuPresets) ?? fresh.menuPresets
     spokenLanguage = try c.decodeIfPresent(String.self, forKey: .spokenLanguage) ?? fresh.spokenLanguage
     // A chain written by a later version is not worth every other setting.

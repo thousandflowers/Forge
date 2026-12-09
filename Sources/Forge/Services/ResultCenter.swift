@@ -118,7 +118,20 @@ final class ResultCenter: ObservableObject {
   /// ⌘Z in Forge still reaches them, and they go in their time.
   @Published private(set) var tucked: Set<UUID> = []
   /// Those on screen in one place.
-  func shown(in place: AppSettings.ResultStyle.Place) -> [ResultCard] { shown.filter { style.place(of: $0) == place } }
+  func shown(in place: AppSettings.ResultStyle.Place) -> [ResultCard] { shown.filter { self.place(of: $0) == place } }
+  /// Where the Finder cannot say where the file is, the card goes where this says.
+  @Published var nearFileFallback: AppSettings.NearFileFallback = .corner
+  /// Where a card meant for beside its file was put, decided as it came.
+  private var spots: [UUID: AppSettings.NearFileSpot] = [:]
+  /// Whether the Finder is in front, and where it shows a file.
+  var finderInFront: () -> Bool
+  var findInFinder: (URL) -> NSRect?
+
+  /// Where a card is drawn: beside its file only where it was found.
+  func place(of card: ResultCard) -> AppSettings.ResultStyle.Place {
+    let place = style.place(of: card)
+    return place == .nearFile && spots[card.id] == .corner ? .corner : place
+  }
   /// How many newer cards pushed out while these were up: said on one card,
   /// "+N more", that opens History. Counted again from nothing when the
   /// corner is empty.
@@ -136,6 +149,9 @@ final class ResultCenter: ObservableObject {
   init(shows: Bool = true, linger: UInt64 = 7_000_000_000) {
     self.shows = shows
     self.linger = linger
+    // Shown nowhere, nothing is asked of the Finder: every file is found.
+    finderInFront = shows ? { NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder" } : { true }
+    findInFinder = shows ? { FinderIcon.frame(named: $0.lastPathComponent) } : { _ in .zero }
   }
 
   /// One of the answers on a card that asks: the card goes, and it is done.
@@ -148,6 +164,9 @@ final class ResultCenter: ObservableObject {
   func show(_ card: ResultCard) {
     if card.hasUndo { remember(card) }
     cards.append(card)
+    if style.shows(card), style.place(of: card) == .nearFile {
+      spots[card.id] = nearFileFallback.spot(finderInFront: finderInFront(), icon: findInFinder(card.file))
+    }
     makeRoom(for: card)
     isLeaving = false
     if shows, style.shows(card) { present(card) }
@@ -159,13 +178,13 @@ final class ResultCenter: ObservableObject {
 
   /// In the place it is drawn.
   private func present(_ card: ResultCard) {
-    switch style.place(of: card) {
+    switch place(of: card) {
     case .corner:
       if panel == nil { panel = ResultPanel(center: self) }
       panel?.appear()
     case .nearFile:
       if near == nil { near = ResultNearFile(center: self) }
-      near?.appear(for: card)
+      near?.appear(at: spots[card.id] ?? .pointer)
     case .notch:
       if notch == nil { notch = ResultNotch(center: self) }
       notch?.appear()
@@ -181,7 +200,7 @@ final class ResultCenter: ObservableObject {
   /// its card is the only way back.
   private func makeRoom(for card: ResultCard) {
     guard style.shows(card) else { return }
-    let place = style.place(of: card)
+    let place = place(of: card)
     guard place == .corner else {
       for older in shown(in: place) where older.id != card.id {
         guard mayGo(older) else { tuck(older.id); continue }

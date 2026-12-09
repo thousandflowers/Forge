@@ -116,6 +116,7 @@ final class AppModel: ObservableObject {
     self.results.open = { [weak self] entry in self?.showHistory(at: entry) }
     self.results.isBeingUndone = { [weak self] in self?.undoing.contains($0) == true }
     self.results.style = loaded.resultStyle
+    self.results.nearFileFallback = loaded.nearFileFallback
     self.results.$next.assign(to: &$nextUndo)
   }
 
@@ -849,6 +850,7 @@ final class AppModel: ObservableObject {
     Task { await coordinator.update(settings: snapshot) }
     DockIcon.show(hidden: settings.hidesDockIcon)
     results.style = settings.resultStyle
+    results.nearFileFallback = settings.nearFileFallback
     startAutomatic()
     startDragMenu()
   }

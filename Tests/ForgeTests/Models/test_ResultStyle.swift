@@ -142,4 +142,48 @@ final class ResultStyleTests: XCTestCase {
     let kept = card("Kept as a.png", note: "A picture can't become a PDF.")
     XCTAssertEqual(kept.notDone.map(\.reason), ["A picture can't become a PDF."])
   }
+
+  // MARK: - Next to the file, when the file is not found
+
+  func test_whereTheFileIsNotFound_theCornerUnlessThePointerIsAskedFor() throws {
+    XCTAssertEqual(AppSettings().nearFileFallback, .corner)
+    let old = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+    XCTAssertEqual(old.nearFileFallback, .corner, "settings from before say nothing of it")
+    var settings = AppSettings()
+    settings.nearFileFallback = .pointer
+    XCTAssertEqual(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings)).nearFileFallback, .pointer)
+  }
+
+  func test_theSpot_isTheFileOnlyWithTheFinderInFrontAndTheFileFound() {
+    let icon = NSRect(x: 10, y: 20, width: 64, height: 64)
+    for fallback in AppSettings.NearFileFallback.allCases {
+      XCTAssertEqual(fallback.spot(finderInFront: true, icon: icon), .file(icon))
+      let elsewhere: AppSettings.NearFileSpot = fallback == .corner ? .corner : .pointer
+      XCTAssertEqual(fallback.spot(finderInFront: false, icon: nil), elsewhere, "the Finder not in front")
+      XCTAssertEqual(fallback.spot(finderInFront: true, icon: nil), elsewhere, "the icon not found, or no Accessibility")
+      XCTAssertEqual(fallback.spot(finderInFront: false, icon: icon), elsewhere)
+    }
+  }
+
+  func test_notFound_theCardGoesToTheCornerWithItsUndo_orBesideThePointer() {
+    let center = ResultCenter(shows: false)
+    center.style = .nearFile
+    center.finderInFront = { false }
+    let cornered = card(words: [done])
+    center.show(cornered)
+    XCTAssertEqual(center.shown(in: .corner).map(\.id), [cornered.id])
+    XCTAssertTrue(center.shown(in: .nearFile).isEmpty)
+    XCTAssertTrue(cornered.hasUndo)
+
+    center.nearFileFallback = .pointer
+    let besidePointer = card("b_800px.jpg", words: [done])
+    center.show(besidePointer)
+    XCTAssertEqual(center.shown(in: .nearFile).map(\.id), [besidePointer.id])
+    XCTAssertEqual(center.shown(in: .corner).map(\.id), [cornered.id], "the one before stays where it went")
+
+    center.finderInFront = { true }
+    let found = card("c_800px.jpg", words: [done])
+    center.show(found)
+    XCTAssertEqual(center.shown(in: .nearFile).last?.id, found.id)
+  }
 }

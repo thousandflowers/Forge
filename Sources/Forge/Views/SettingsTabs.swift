@@ -27,6 +27,15 @@ struct GeneralTab: View {
             FittedPicker(title: "Result", selection: $model.settings.resultStyle, options: AppSettings.ResultStyle.allCases.map { ($0, $0.title) })
               .fixedSize().help(model.settings.resultStyle.caption)
           }
+          if model.settings.resultStyle == .nearFile {
+            HStack(spacing: 8) {
+              Text("When the Finder is not in front:").font(.callout).foregroundStyle(.secondary)
+              Picker("When the Finder is not in front", selection: $model.settings.nearFileFallback) {
+                ForEach(AppSettings.NearFileFallback.allCases, id: \.self) { Text($0.title).tag($0) }
+              }
+              .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
+            }
+          }
         }
       }
     }
