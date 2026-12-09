@@ -105,9 +105,14 @@ final class SubfolderModeTests: BaseTestCase {
     XCTAssertEqual(folder.url.path, "/tmp/in")
   }
 
-  func test_aFolderSavedWithSubfoldersOff_orBeforeThereWereAny_watchesNone() throws {
-    XCTAssertEqual(try decode(#","includeSubfolders":false"#).subfolders, .none)
-    XCTAssertEqual(try decode("").subfolders, .none)
+  /// Off, or saved before there were any: a folder whose names ask hears
+  /// the subfolders that ask, as Its name asks does; one that converts
+  /// anything arriving hears none.
+  func test_aFolderSavedWithSubfoldersOff_orBeforeThereWereAny_watchesWhatItsWhenNeeds() throws {
+    XCTAssertEqual(try decode(#","includeSubfolders":false"#).subfolders, .named)
+    XCTAssertEqual(try decode("").subfolders, .named)
+    let anything = #"{"id":"7144E204-662E-4E7A-A990-3DCEF7916560","url":"file:///tmp/in","ruleId":"7144E204-662E-4E7A-A990-3DCEF7916561","destinationMode":"copy_to","includeSubfolders":false}"#
+    XCTAssertEqual(try JSONDecoder().decode(MonitoredFolder.self, from: Data(anything.utf8)).subfolders, .none)
   }
 
   func test_theChoiceIsKept() throws {
@@ -140,7 +145,7 @@ final class SubfolderModeTests: BaseTestCase {
   /// folder is still there, watching what the older setting says.
   func test_aChoiceFromLater_doesNotLoseTheFolder() throws {
     XCTAssertEqual(try decode(#","includeSubfolders":true,"subfolders":"siblings""#).subfolders, .all)
-    XCTAssertEqual(try decode(#","subfolders":"siblings""#).subfolders, .none)
+    XCTAssertEqual(try decode(#","subfolders":"siblings""#).subfolders, .named, "none, and its name asks")
   }
 
   // MARK: - What a name in a named subfolder is taken to say
@@ -295,20 +300,24 @@ final class WhenAFileIsConvertedTests: BaseTestCase {
     return try JSONDecoder().decode(MonitoredFolder.self, from: Data(json.utf8))
   }
 
+  /// Kept as the Folders pane says it: a rename alone, or a subfolder
+  /// alone, is read back as Its name asks.
   func test_theChoiceIsKept() throws {
     for converts in every {
       let folder = watched(converts)
       let back = try JSONDecoder().decode(MonitoredFolder.self, from: JSONEncoder().encode(folder))
-      XCTAssertEqual(back.converts, converts)
-      XCTAssertEqual(back, folder)
+      XCTAssertEqual(back.converts, converts.isEmpty ? .everything : .renamedOrPlaced)
+      XCTAssertEqual(back, folder.asTheyAskNow)
     }
   }
 
-  /// Saved before there was the choice, a folder goes on doing what it did.
-  /// With all its subfolders watched and only renames counting, a file put
-  /// into `Trip_800px` was left alone: it still is.
-  func test_aFolderThatWatchedAllItsSubfoldersForRenames_stillWantsARename() throws {
-    XCTAssertEqual(try decode(#","onlyWhenRenamed":true,"includeSubfolders":true"#).converts, .renamed)
+  /// Saved before there was the choice, with all its subfolders watched and
+  /// only renames counting: read as Its name asks, a file put into
+  /// `Trip_800px` is converted too.
+  func test_aFolderThatWatchedAllItsSubfoldersForRenames_nowHearsBothWays() throws {
+    let read = try decode(#","onlyWhenRenamed":true,"includeSubfolders":true"#)
+    XCTAssertEqual(read.converts, .renamedOrPlaced)
+    XCTAssertEqual(read.subfolders, .all)
   }
 
   /// With no subfolder watched there was nothing to be put into: the Desktop
@@ -322,8 +331,8 @@ final class WhenAFileIsConvertedTests: BaseTestCase {
 
   func test_whatIsChosenNow_winsOverWhatWasSavedBefore() throws {
     XCTAssertEqual(try decode(#","onlyWhenRenamed":true,"includeSubfolders":true,"namedSubfoldersAsk":true"#).converts, .renamedOrPlaced)
-    XCTAssertEqual(try decode(#","onlyWhenRenamed":true,"namedSubfoldersAsk":false"#).converts, .renamed)
-    XCTAssertEqual(try decode(#","subfolders":"named","onlyWhenRenamed":true,"namedSubfoldersAsk":true,"namesAsk":false"#).converts, .placed)
+    XCTAssertEqual(try decode(#","onlyWhenRenamed":true,"namedSubfoldersAsk":false"#).converts, .renamedOrPlaced, "a rename alone is Its name asks")
+    XCTAssertEqual(try decode(#","subfolders":"named","onlyWhenRenamed":true,"namedSubfoldersAsk":true,"namesAsk":false"#).converts, .renamedOrPlaced, "and a subfolder alone")
   }
 
   /// The version before this one reads the yes or no it always read.
@@ -395,7 +404,7 @@ final class WhenAFileIsConvertedTests: BaseTestCase {
   /// is converted, would convert nothing and show as Everything: a name asks.
   func test_aSavedFolderWhereNothingAsks_isReadAsRenamedFiles() throws {
     let read = try decode(#","onlyWhenRenamed":true,"namedSubfoldersAsk":false,"namesAsk":false"#)
-    XCTAssertEqual(read.converts, .renamed)
+    XCTAssertEqual(read.converts, .renamedOrPlaced)
     XCTAssertTrue(read.namesAsk)
   }
 
@@ -439,7 +448,7 @@ final class WhenAFileIsConvertedTests: BaseTestCase {
   func test_aSavedFolderForPlacedOnly_withNoSubfoldersWatched_isReadWithNamesAskingToo() throws {
     let read = try decode(#","subfolders":"none","onlyWhenRenamed":true,"namedSubfoldersAsk":true,"namesAsk":false"#)
     XCTAssertEqual(read.converts, .renamedOrPlaced)
-    XCTAssertEqual(read.subfolders, .none)
+    XCTAssertEqual(read.subfolders, .named, "and the subfolders that ask are heard, as Its name asks says")
   }
 
   /// Reading a folder that needs nothing put right changes nothing in it.
@@ -881,8 +890,9 @@ final class SubfoldersInTheAppTests: BaseTestCase {
     let first = try drop("first.png", into: place)
     try await Task.sleep(nanoseconds: 2_500_000_000)
     XCTAssertEqual(width(of: first), 400, "nobody renamed it")
+    // Read back as the Folders pane says it: a rename alone is Its name asks.
     let kept = try await store.loadMonitoredFolders().first?.converts
-    XCTAssertEqual(kept, .renamed)
+    XCTAssertEqual(kept, .renamedOrPlaced)
 
     model.setConverts(folder, .renamedOrPlaced)
     let second = try drop("second.png", into: place)
@@ -961,17 +971,18 @@ final class SubfoldersInTheAppTests: BaseTestCase {
     XCTAssertEqual(width(of: put), 100)
     let kept = try await store.loadMonitoredFolders().first
     XCTAssertEqual(kept?.subfolders, .named)
-    XCTAssertEqual(kept?.converts, .placed)
+    XCTAssertEqual(kept?.converts, .renamedOrPlaced, "read back as Its name asks")
 
     model.setSubfolders(try XCTUnwrap(model.folders.first), .none)
     XCTAssertEqual(model.folders.first?.converts, .renamedOrPlaced)
-    var keptAfter: MonitoredFolder?
+    // Written as it is; read back, a name asking hears the subfolders that ask.
+    let file = store.root.appendingPathComponent("MonitoredFolders.json")
     let end = Date().addingTimeInterval(5)
-    while keptAfter?.subfolders != MonitoredFolder.Subfolders.none, Date() < end {
-      keptAfter = try await store.loadMonitoredFolders().first
+    while !((try? String(contentsOf: file, encoding: .utf8)) ?? "").contains(#""subfolders":"none""#), Date() < end {
       try await Task.sleep(nanoseconds: 100_000_000)
     }
-    XCTAssertEqual(keptAfter?.subfolders, MonitoredFolder.Subfolders.none)
+    let keptAfter = try await store.loadMonitoredFolders().first
+    XCTAssertEqual(keptAfter?.subfolders, .named)
     XCTAssertEqual(keptAfter?.converts, .renamedOrPlaced)
   }
 
