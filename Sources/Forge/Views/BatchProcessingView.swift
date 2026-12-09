@@ -139,6 +139,9 @@ struct BatchProcessingView: View {
           onConvert: { files in
             narrow(to: files)
             convert()
+          },
+          weigh: { [coordinator = model.coordinator] file, preset, folder in
+            try await coordinator.preview(file, with: preset, into: folder)
           }
         )
       },

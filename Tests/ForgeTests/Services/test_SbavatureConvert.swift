@@ -68,4 +68,26 @@ final class SbavatureConvertTests: BaseTestCase {
     for _ in 0..<50 where vm.files.first?.duration == nil { try await Task.sleep(nanoseconds: 100_000_000) }
     XCTAssertEqual(vm.files.first?.measure, "0:03")
   }
+
+  // MARK: - 24. The sheet weighs the formats for one picture
+
+  func test_onePicture_isWeighed_andNothingElse() throws {
+    let picture = try ProcessableFile(url: try Fixture.image(at: path("a.png")))
+    let other = try ProcessableFile(url: try Fixture.image(at: path("b.png")))
+    let song = try ProcessableFile(url: try Fixture.audio(at: path("s.wav")))
+    XCTAssertEqual(FormatWeights.file(among: [picture])?.url, picture.url)
+    XCTAssertNil(FormatWeights.file(among: [picture, other]), "a batch would take as long to weigh as to convert")
+    XCTAssertNil(FormatWeights.file(among: [song]))
+  }
+
+  func test_eachFormat_isWeighedByMakingIt() async throws {
+    let picture = try ProcessableFile(url: try Fixture.image(at: path("a.png"), width: 200, height: 100))
+    let coordinator = coordinator()
+    let weights = await FormatWeights.measure([.jpeg, .png, .tiff], with: [], of: picture) { file, preset, folder in
+      try await coordinator.preview(file, with: preset, into: folder)
+    }
+    XCTAssertEqual(Set(weights.keys), [.jpeg, .png, .tiff])
+    XCTAssertTrue(weights.values.allSatisfy { $0 > 0 }, "\(weights)")
+    XCTAssertTrue(contents(of: path("")).filter { $0.hasSuffix(".jpeg") }.isEmpty, "nothing is left beside the picture")
+  }
 }
