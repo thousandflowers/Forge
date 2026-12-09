@@ -256,6 +256,9 @@ struct AskView: View {
   /// A choice with nothing said under it.
   fileprivate static let plain: CGFloat = 34
   private static let weighed: CGFloat = 44
+  /// Round controls to a row, and between their rows.
+  private static let controlsAcross = 4
+  private static let controlsGap: CGFloat = 6
   /// What a choice is measured in: the chips' size, as wide as when chosen.
   fileprivate static let labelFont = NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: .callout).pointSize, weight: .semibold)
   /// How long a finished one stays up.
@@ -582,7 +585,7 @@ struct AskView: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .help("Tools, file size, author and location")
+    .help("File size, author and location")
     .onHover { isOverMore = $0 }
     .background(GeometryReader { Color.clear.preference(key: MoreFrame.self, value: $0.frame(in: .global)) })
     .padding([.horizontal, .bottom], -Self.padding)
@@ -632,11 +635,16 @@ struct AskView: View {
     let columns = Self.columns(for: offers.map(\.choice.label), shapes: shapes, in: width)
     let cell = Self.cell(of: columns, in: width)
     let height: CGFloat = session.weighs && question != .join || offers.contains { $0.choice.isDefault } ? Self.weighed : Self.plain
-    let rows = stride(from: 0, to: offers.count, by: columns).map { Array(offers[$0..<min($0 + columns, offers.count)]) }
-    return VStack(alignment: .leading, spacing: Self.gap) {
+    // What is done to it is reached for, not read: round controls, four to
+    // a row, the way a phone's Control Centre has them. The notch is low and
+    // keeps its row of words.
+    let isRound = question == .tool && notch == nil
+    let across = isRound ? Self.controlsAcross : columns
+    let rows = stride(from: 0, to: offers.count, by: across).map { Array(offers[$0..<min($0 + across, offers.count)]) }
+    return VStack(alignment: .leading, spacing: isRound ? Self.controlsGap : Self.gap) {
       ForEach(rows, id: \.first?.id) { row in
-        HStack(spacing: Self.gap) {
-          ForEach(row) { offer in button(offer, width: cell, height: height) }
+        HStack(alignment: .top, spacing: Self.gap) {
+          ForEach(row) { offer in button(offer, width: isRound ? Self.cell(of: across, in: width) : cell, height: height, isRound: isRound) }
           if fillsRow, let byHand, row.count < columns {
             button(
               Offer(question: .cut, choice: byHand, number: nil),
@@ -662,7 +670,7 @@ struct AskView: View {
     }
   }
 
-  private func button(_ offer: Offer, width: CGFloat, height: CGFloat) -> some View {
+  private func button(_ offer: Offer, width: CGFloat, height: CGFloat, isRound: Bool = false) -> some View {
     let choice = offer.choice, question = offer.question
     let tile = DropTiles.Tile(question: question, answer: choice.value)
     let isAimed = tiles.over == tile
@@ -678,7 +686,13 @@ struct AskView: View {
       isHeavier: isHeavier, isWeighed: isWeighed, isFaint: !isLit && (tiles.over != nil || weight.map { $0.bytes == nil } ?? false), isHovered: hovered == tile && !tiles.isLive, isCommand: question == .cut,
       isStill: isStill, isOnBlack: notch != nil, width: width, height: height
     )
-    return Button { pick(choice.value, for: question) } label: { face.animation(isStill ? nil : Self.quick, value: tiles.over) }
+    let control = ControlFace(
+      label: choice.label, symbol: Self.symbol(of: choice.value), isLit: isLit, isAimed: isAimed,
+      isFaint: face.isFaint, isHovered: face.isHovered, isStill: isStill, isOnBlack: notch != nil, width: width
+    )
+    return Button { pick(choice.value, for: question) } label: {
+      Group { if isRound { control } else { face } }.animation(isStill ? nil : Self.quick, value: tiles.over)
+    }
     .buttonStyle(.plain)
     .zIndex(isAimed ? 1 : 0)
     .onHover { hovered = $0 ? tile : hovered == tile ? nil : hovered }
@@ -689,6 +703,12 @@ struct AskView: View {
     .accessibilityLabel(Text(choice.label))
     .accessibilityValue(Text([seen?.tileSpoken ?? says, armed ? offer.number.map { "key \($0)" } : nil].compactMap { $0 }.joined(separator: ", ")))
     .accessibilityAddTraits(isLit ? [.isButton, .isSelected] : .isButton)
+  }
+
+  /// The drawing in a round control: the tool's own, as its block has it.
+  static func symbol(of answer: AskRequest.Answer) -> String {
+    if case .tool(let tool) = answer { return tool.kind.symbol }
+    return "scissors"
   }
 
   private func pick(_ answer: AskRequest.Answer, for question: AskRequest.Question) {
@@ -814,6 +834,51 @@ private struct ChoiceFace: View {
   private var weight: some View {
     Text(says ?? " ").font(.caption.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
       .foregroundColor(weightColor)
+  }
+}
+
+/// Something done to the file, as a round control with its name under it.
+private struct ControlFace: View {
+  let label: String
+  let symbol: String
+  let isLit: Bool
+  let isAimed: Bool
+  let isFaint: Bool
+  let isHovered: Bool
+  let isStill: Bool
+  let isOnBlack: Bool
+  let width: CGFloat
+
+  private static let disc: CGFloat = 46
+  private static let name: CGFloat = 28
+
+  private var ground: Color {
+    if isLit { return .accentColor }
+    return Color.primary.opacity(isHovered ? 0.92 : isOnBlack ? 0.22 : 0.13)
+  }
+  /// Under the pointer the disc takes the ink's colour, and the drawing the ground's.
+  private var ink: Color { isLit ? .white : isHovered ? Color(nsColor: .windowBackgroundColor) : Color.primary.opacity(0.95) }
+
+  var body: some View {
+    VStack(spacing: 6) {
+      ZStack {
+        Circle().fill(ground)
+        Circle().strokeBorder(
+          LinearGradient(colors: [Color.primary.opacity(0.22), Color.primary.opacity(0.04)], startPoint: .top, endPoint: .bottom), lineWidth: 0.75
+        )
+        Image(systemName: symbol).font(.system(size: 18, weight: .medium)).foregroundStyle(ink)
+      }
+      .frame(width: Self.disc, height: Self.disc)
+      .scaleEffect(isAimed && !isStill ? 1.1 : 1)
+      .shadow(color: Color.accentColor.opacity(isAimed ? 0.35 : 0), radius: 8, y: 3)
+      Text(label)
+        .font(.system(size: 11, weight: .medium)).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.85)
+        .foregroundColor(isLit ? .primary : .secondary)
+        .frame(width: width, height: Self.name, alignment: .top)
+    }
+    .frame(width: width)
+    .contentShape(Rectangle())
+    .opacity(isFaint ? isOnBlack ? 0.7 : 0.55 : 1)
   }
 }
 

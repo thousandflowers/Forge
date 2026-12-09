@@ -148,7 +148,9 @@ struct AskRequest: Equatable {
     case parameter(PresetParameter)
 
     /// Wanted now and then: kept under More, so that the rest is close at hand.
-    var isSecondary: Bool { [.tool, .cut, .size, .privacy].contains(self) }
+    /// What is done to it is not: its round controls are reached for as often
+    /// as a format is.
+    var isSecondary: Bool { [.cut, .size, .privacy].contains(self) }
 
     /// What is being chosen, whoever asks.
     var kind: PresetParameter.Kind? {
