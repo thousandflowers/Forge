@@ -86,7 +86,13 @@ final class Lesson: ObservableObject {
     going?.cancel()
     score.play(step == .end ? .finale : .latch)
     // From here to the end: somebody may want to drag something else.
-    if step == .drag { lendDragMenu() }
+    if step == .drag {
+      lendDragMenu()
+      // The recording was just renamed and is still selected. Shift held
+      // before the click adds the picture to it, and two kinds of file in
+      // the hand have no format to be let go on.
+      if let picture = files?.picture { panel?.select(picture) }
+    }
     withAnimation(Motion.move) {
       self.step = step
       isDone = false

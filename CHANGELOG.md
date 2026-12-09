@@ -316,6 +316,11 @@ the commits; this is what somebody using it would notice.
 
 ### Fixed
 
+- **The first lesson's drag, with Shift held first.** The Finder adds to what
+  is selected when Shift is down before the click, so the recording renamed
+  a step earlier came along with the picture and the menu had no formats to
+  let go on. The lesson now selects the picture alone when it asks for the
+  drag.
 - A move on a disk that has no Trash, a network share or some cards, failed
   and took what it had just made away with it. The original is deleted
   there, as the Finder does and as Forge did before.
