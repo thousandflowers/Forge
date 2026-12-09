@@ -262,8 +262,8 @@ enum DocumentText {
   /// Going through the print system would work too, but it needs a print
   /// dialogue's worth of state for something that is really just typesetting.
   private static func writePDF(_ document: NSAttributedString, to output: URL, details: Details = [:]) throws {
-    // US Letter at 72 dpi, with a margin wide enough to read.
-    let page = CGRect(x: 0, y: 0, width: 612, height: 792)
+    // The paper this Mac prints on, with a margin wide enough to read.
+    let page = CGRect(origin: .zero, size: Paper.size)
     let margin: CGFloat = 54
     let textArea = page.insetBy(dx: margin, dy: margin)
 

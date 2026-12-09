@@ -44,4 +44,23 @@ final class SbavaturePagesTests: BaseTestCase {
     XCTAssertLessThanOrEqual(max(size.width, size.height), Paper.largestSide + 0.5)
     XCTAssertEqual(size.width / size.height, 40, accuracy: 0.1, "and the same shape")
   }
+
+  /// On a Mac that prints on A4 a letter came out on US Letter.
+  func test_aDocumentIsLaidOutOnThisMacsPaper() async throws {
+    let source = path("note.rtf")
+    let text = NSAttributedString(string: "Una lettera su carta A4.")
+    let data = try text.data(from: NSRange(location: 0, length: text.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
+    try data.write(to: source)
+
+    let made = try await convert(source, to: .pdf, category: .document)
+    let size = try XCTUnwrap(try pageSizes(of: made).first)
+    XCTAssertEqual(size.width, NSPrintInfo.shared.paperSize.width, accuracy: 0.5)
+    XCTAssertEqual(size.height, NSPrintInfo.shared.paperSize.height, accuracy: 0.5)
+  }
+
+  func test_thePaperIsThePrintersOrTheLocalesOne() {
+    XCTAssertEqual(Paper.size(printer: CGSize(width: 595, height: 842), locale: Locale(identifier: "en_US")), CGSize(width: 595, height: 842))
+    XCTAssertEqual(Paper.size(printer: .zero, locale: Locale(identifier: "en_US")), Paper.letter)
+    XCTAssertEqual(Paper.size(printer: .zero, locale: Locale(identifier: "it_IT")), Paper.a4)
+  }
 }
