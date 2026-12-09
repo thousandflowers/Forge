@@ -68,14 +68,16 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
     let orientation = Self.orientation(of: source)
     let lies = orientation.rawValue > 4
     let upright = CGSize(width: lies ? frames[0].image.height : frames[0].image.width, height: lies ? frames[0].image.width : frames[0].image.height)
-    // A density is a share of its size, once the DPI has been read: refused
-    // with a sentence where the DPI is no Retina screen's.
+    // A density is a share of its size, once the DPI has been read: where the
+    // DPI is no Retina screen's, or it is there already, the picture is left
+    // as it is, with a sentence. Nothing went wrong: it was a failure, and
+    // the run exited 1, where a lighter file that could not be made was a skip.
     let density = operations.tools.lazy.compactMap { tool -> Int? in if case .density(let times) = tool { return times } else { return nil } }.first
     let share: Double?
     do {
       share = try density.map { try Density.factor(dpi: Self.dpi(of: source), to: $0) }
     } catch {
-      throw ProcessingError.conversionFailed(reason: error.localizedDescription)
+      throw ProcessingError.leftAlone(reason: error.localizedDescription)
     }
 
     // An image asked for text is a reading job, not a conversion.

@@ -110,6 +110,25 @@ final class SbavatureCLITests: BaseTestCase {
     }
   }
 
+  // MARK: - 39: nothing to do for a file is a skip
+
+  /// `--do 1x` on a picture at 72 DPI failed, and the run exited 1, where
+  /// `--do lighter` that could not help was a skip: both are a file left as
+  /// it is, as WORDS.md says.
+  func test_aPictureAt1xAlreadyIsLeftAsItIs() async throws {
+    let photo = try Fixture.image(at: path("photo.jpg"), width: 64, height: 64,
+                                  metadata: [kCGImagePropertyDPIWidth: 72, kCGImagePropertyDPIHeight: 72])
+    let entry = try? await coordinator().processFile(
+      try ProcessableFile(url: photo), with: try recipe(["--do", "1x"]), destinationMode: .copyTo, destinationURL: try folder("out")
+    ) { _ in }
+    XCTAssertNil(entry, "nothing is made")
+    let written = try await store.loadHistory()
+    XCTAssertEqual(written.map(\.status), [.skipped])
+    XCTAssertEqual(written.first?.errorMessage, "It is 1x already.")
+    let failed = try await run([photo.path, "--do", "1x", "--out", path("cli").path], files: [photo.path])
+    XCTAssertEqual(failed, 0, "and the run did not fail")
+  }
+
   /// The help as one line: it is wrapped to the width of a terminal.
   private var help: String {
     ForgeCommand.Convert.helpMessage(columns: 10_000).split(whereSeparator: \.isWhitespace).joined(separator: " ")
