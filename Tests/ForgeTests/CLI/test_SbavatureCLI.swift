@@ -163,6 +163,30 @@ final class SbavatureCLITests: BaseTestCase {
     XCTAssertEqual(Reporter.backedUp(backup), "a.png was kept in Backups: \(backup.to.path)")
   }
 
+  // MARK: - 43: the help says what is taken, from what takes it
+
+  /// `--codec` listed seven encoders of nine, `--as` three kinds of seven:
+  /// the values are listed once, from the enums that read them.
+  func test_theHelpListsEachValueOnceFromTheEnum() {
+    for value in [Codec.h264.rawValue, ResizeFitMode.proportional.rawValue, FilterType.grayscale.rawValue] {
+      XCTAssertEqual(help.components(separatedBy: value).count - 1, 1, value)
+    }
+    let join = ForgeCommand.Join.helpMessage(columns: 10_000).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    XCTAssertFalse(join.contains("What to make: pdf, film, sound."), join)
+    XCTAssertTrue(Joiner.Kind.allCases.allSatisfy { join.contains($0.rawValue) }, join)
+  }
+
+  /// The presets list said `cropCenter`, which is the code's word for it.
+  func test_thePresetListSaysHowItFitsInWords() {
+    let said = ForgeCommand.Presets.describe(.resize(width: 1080, height: 1080, fitMode: .cropCenter))
+    XCTAssertEqual(said, "1080×1080 \(ResizeFitMode.cropCenter.title.lowercased())")
+  }
+
+  /// "Nothing to do" left out two of the options that are something to do.
+  func test_nothingToDoNamesEveryOptionThatIsSomething() {
+    for option in ["--codec", "--ocr-language"] { XCTAssertTrue(RecipeOptions.nothingToDo.contains(option), option) }
+  }
+
   /// The help as one line: it is wrapped to the width of a terminal.
   private var help: String {
     ForgeCommand.Convert.helpMessage(columns: 10_000).split(whereSeparator: \.isWhitespace).joined(separator: " ")

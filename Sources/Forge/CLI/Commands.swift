@@ -209,7 +209,7 @@ extension ForgeCommand {
     @Argument(help: "Files to join.", completion: .file())
     var files: [String]
 
-    @Option(name: .customLong("as"), help: "What to make: pdf, film, sound. Without it, what the files suggest.")
+    @Option(name: .customLong("as"), help: "What to make. Without it, what the files suggest.")
     var kind: Joiner.Kind?
 
     @Option(name: [.customShort("o"), .long], help: "Folder to write into. Without it, beside the first file.")
@@ -288,7 +288,7 @@ struct Presets: AsyncParsableCommand {
         return FormatCatalog.name(for: to) ?? to.identifier.uppercased()
       case .resize(let width, let height, let mode):
         let size = "\(width.map(String.init) ?? "auto")×\(height.map(String.init) ?? "auto")"
-        return "\(size) \(mode.rawValue)"
+        return "\(size) \(mode.title.lowercased())"
       case .quality(let level):
         return "q\(level)"
       case .filter(let type):

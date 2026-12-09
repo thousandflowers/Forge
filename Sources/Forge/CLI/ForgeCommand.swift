@@ -80,13 +80,13 @@ struct RecipeOptions: ParsableArguments {
   @Option(help: "Quality, 1 to 100.")
   var quality: Int?
 
-  @Option(help: "Fit mode when resizing: proportional, cropCenter, stretch, pad.")
+  @Option(help: "How a new size is fitted when resizing.")
   /// No default of its own: unset means "whatever the app is set to", so
   /// changing "Resizing means" in Settings changes what `forge` does too. A
   /// fixed default here made that setting mean nothing outside the window.
   var fit: ResizeFitMode?
 
-  @Option(help: "Filter to apply: grayscale, sepia, blur, sharpen, invert. Repeat it for more than one.")
+  @Option(help: "Filter to apply. Repeat it for more than one.")
   var filter: [FilterType] = []
 
   // One value at a time: taking everything up to the next option took the
@@ -111,7 +111,7 @@ struct RecipeOptions: ParsableArguments {
     ocrLanguages.flatMap { $0.split(separator: ",") }.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
   }
 
-  @Option(help: "Encoder to use where the container allows more than one: h264, hevc, proRes422, aac, appleLossless, flac, opus.")
+  @Option(help: "Encoder to use where the container allows more than one.")
   var codec: Codec?
 
   /// Build the preset this run should use, from a saved one or from the flags.
@@ -125,7 +125,7 @@ struct RecipeOptions: ParsableArguments {
   /// refused on their own, rather than dropped for the names to speak.
   var anythingGiven: Bool { asksSomething || fit != nil || !answer.isEmpty }
 
-  static let nothingToDo = "Nothing to do: pass --preset, or one of --to, --do, --resize, --quality, --filter"
+  static let nothingToDo = "Nothing to do: pass --preset, or one of --to, --do, --resize, --quality, --filter, --codec, --ocr-language"
 
   func resolve(saved: [RulePreset]) throws -> RulePreset {
     if let preset {
