@@ -187,6 +187,53 @@ final class SbavatureCLITests: BaseTestCase {
     for option in ["--codec", "--ocr-language"] { XCTAssertTrue(RecipeOptions.nothingToDo.contains(option), option) }
   }
 
+  // MARK: - 44: a problem met while working is not a wrong option
+
+  /// Said plainly, exit 1, and without the usage line that says the command
+  /// was typed wrong.
+  private func assertWorkProblem(_ error: Error, says text: String, file: StaticString = #filePath, line: UInt = #line) {
+    XCTAssertEqual(ForgeCommand.exitCode(for: error), .failure, "\(error)", file: file, line: line)
+    let message = ForgeCommand.fullMessage(for: error)
+    XCTAssertFalse(message.contains("Usage"), message, file: file, line: line)
+    XCTAssertTrue(message.contains(text), message, file: file, line: line)
+  }
+
+  /// A read-only folder and an --out that is a file were exit 64, with a
+  /// usage line and Cocoa's own sentence.
+  func test_anOutThatCannotBeWrittenIsAProblemNotAUsage() async throws {
+    let source = try Fixture.image(at: path("a.png"), width: 40, height: 30)
+    let file = path("notes.txt")
+    try Data("x".utf8).write(to: file)
+    do {
+      _ = try await run([source.path, "--to", "jpeg", "--out", file.path], files: [source.path])
+      XCTFail("a file is not a folder")
+    } catch {
+      assertWorkProblem(error, says: "--out must be a folder")
+    }
+
+    let locked = try folder("locked")
+    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked.path)
+    addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
+    do {
+      _ = try await run([source.path, "--to", "jpeg", "--out", locked.path], files: [source.path])
+      XCTFail("nothing can be written there")
+    } catch {
+      assertWorkProblem(error, says: "Cannot write to \(locked.path): the folder is read-only")
+    }
+  }
+
+  /// A folder to watch that is not there was "not a folder".
+  func test_watchingWhatIsNotThereSaysSo() async throws {
+    let missing = path("gone")
+    do {
+      var watch = try ForgeCommand.Watch.parse([missing.path, "--to", "png", "--out", path("out").path])
+      try await watch.run()
+      XCTFail("there is nothing to watch")
+    } catch {
+      assertWorkProblem(error, says: "\(missing.path) does not exist")
+    }
+  }
+
   /// The help as one line: it is wrapped to the width of a terminal.
   private var help: String {
     ForgeCommand.Convert.helpMessage(columns: 10_000).split(whereSeparator: \.isWhitespace).joined(separator: " ")

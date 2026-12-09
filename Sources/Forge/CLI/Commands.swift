@@ -94,7 +94,7 @@ struct Convert: AsyncParsableCommand {
           failed += 1
           continue
         }
-        if let into { try FileManager.default.createDirectory(at: into, withIntermediateDirectories: true) }
+        if let into { try DestinationOptions.ready(into) }
         let outcome = await plan.run(coordinator: ProcessingCoordinator(settings: settings, persistence: persistence), limit: settings.maxConcurrentNative,
                                      presetId: recipe.preset == nil ? nil : base?.id)
         // stdout is what was made, as it is for files.
@@ -149,16 +149,7 @@ struct Convert: AsyncParsableCommand {
         return turnedAway
       }
 
-      if let outputURL {
-        do {
-          try FileManager.default.createDirectory(at: outputURL, withIntermediateDirectories: true)
-        } catch {
-          throw ValidationError("Cannot use \(outputURL.path) as the destination: \(error.localizedDescription)")
-        }
-        guard FileManager.default.isWritableFile(atPath: outputURL.path) else {
-          throw ValidationError("Cannot write into \(outputURL.path): it is read-only.")
-        }
-      }
+      if let outputURL { try DestinationOptions.ready(outputURL) }
 
       let reporter = Reporter(names: sources, quiet: quiet)
       var report = await Batch.run(
@@ -418,10 +409,10 @@ struct Watch: AsyncParsableCommand {
     func run() async throws {
       let watched = URL(fileURLWithPath: folder)
       var isDirectory: ObjCBool = false
-      guard FileManager.default.fileExists(atPath: watched.path, isDirectory: &isDirectory),
-            isDirectory.boolValue else {
-        throw CLIError("\(folder) is not a folder.")
+      guard FileManager.default.fileExists(atPath: watched.path, isDirectory: &isDirectory) else {
+        throw CLIError("\(folder) does not exist.")
       }
+      guard isDirectory.boolValue else { throw CLIError("\(folder) is not a folder.") }
 
       let (mode, outputURL) = try destination.resolve()
       // A file converted by hand can land beside its original. A folder that
@@ -433,9 +424,7 @@ struct Watch: AsyncParsableCommand {
       _ = ExternalBridge.pandocFormats
       let saved = try await ForgeCommand.presets()
       let preset = try recipe.resolve(saved: saved)
-      if let outputURL {
-        try FileManager.default.createDirectory(at: outputURL, withIntermediateDirectories: true)
-      }
+      if let outputURL { try DestinationOptions.ready(outputURL) }
 
       let runner = WatchRunner(
         preset: preset,

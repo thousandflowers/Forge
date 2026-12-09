@@ -59,6 +59,24 @@ struct DestinationOptions: ParsableArguments {
     }
   }
 
+  /// The folder to write into, made where it is not there yet. What is wrong
+  /// with it is met while working, and said as that: exit 1, no usage line,
+  /// and not the system's own sentence.
+  static func ready(_ folder: URL) throws {
+    var isFolder: ObjCBool = false
+    if FileManager.default.fileExists(atPath: folder.path, isDirectory: &isFolder), !isFolder.boolValue {
+      throw CLIError("--out must be a folder, and \(folder.path) is a file.")
+    }
+    do {
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    } catch {
+      throw CLIError("Cannot make the folder \(folder.path): \(error.localizedDescription)")
+    }
+    guard FileManager.default.isWritableFile(atPath: folder.path) else {
+      throw CLIError("Cannot write to \(folder.path): the folder is read-only.")
+    }
+  }
+
   var settings: AppSettings {
     var settings = AppSettings.load()
     if overwrite { settings.createBackupBeforeOverwrite = !noBackup }
