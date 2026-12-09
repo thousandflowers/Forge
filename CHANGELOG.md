@@ -294,6 +294,56 @@ the commits; this is what somebody using it would notice.
 
 ### Fixed
 
+- **`--move` deleted the originals.** They now go to the Trash, from the
+  command line and from a folder set to remove them, and the help says so.
+- **A picture at 1 DPI made a PDF page 1,600 inches wide.** A density under
+  36 counts as 72, and no page goes past the PDF limit. Documents become PDF
+  on the paper this Mac prints on (A4 in Italy, not Letter), and photos joined
+  to a PDF fit its pages, without CoreGraphics errors on the screen.
+- **History said what the folder's preset would do, not what was done.** A
+  file put into `Trip_500px` came out 500 px wide and History said 1080 × 1080;
+  Run again made 1080 × 1080. History now keeps what the words made of it.
+- **A name was not enough from the command line.** `forge convert
+  holiday_800px.jpg` said "Nothing to do"; the words in a name now count on
+  their own, and `--do` takes every word a name takes, with "Did you mean"
+  for one it does not know. In a folder, a word Forge does not know is said,
+  not passed over.
+- **`--dry-run` said things a run then did not do.** It now does the work on
+  copies out of sight, says where each file would go, and fails and skips the
+  way a run would. Every file a conversion writes is listed, so a PDF made
+  into pages says three files, not one.
+- **Files grew when nothing asked them to.** A JPEG made into JPEG, a PNG
+  into PNG, or a photo already under `_max2MB` keeps its bytes; `_nogps`,
+  `_privacy` and the other words that only take metadata out keep every pixel
+  of a JPEG. A 720p video made 720p keeps about its own size instead of
+  doubling, and audio quality grows from 1 to 100 instead of stopping at 50.
+  A 16-bit sound stays 16-bit.
+- **Names said the wrong thing.** A new JPEG ends in `.jpg`, as Settings
+  showed; a size already in the name is not added again (`photo_600px.jpg`,
+  not `photo_600px-600.jpeg`); a resize is named for the width it made.
+- **CSV to JSON sorted the columns and wrote numbers as text.** Columns and
+  keys keep their order and numbers stay numbers; `00184` stays text.
+- **A trim past the end made a 1-second clip without a word.** It keeps what
+  there is and says so; a start past the end is refused with the clip's length.
+- **The command line told problems in many ways.** A folder that cannot be
+  written is said plainly with exit 1; an empty file says it is empty; a text
+  file named `.png` says it holds text; `--overwrite` says where each original
+  was kept, named by local time; `--resize 100%`, `--jobs 0`, a file given
+  twice and "It is 1x already" are told as what they are; the help lists every
+  value an option takes; `formats` lists MP3 where it can be written.
+- **The Convert window counted files already done.** With one of three done
+  it says "Convert 2 files…" and offers only those. A sound shows its length,
+  a single picture shows what each format would weigh, "14 kB written,
+  32412% larger" is now "bigger", and the Type column is in one case.
+- **The Store and Settings said things a little wrong.** "Up to 1280 px", not
+  "1280 × 1280 px", for a box a picture fits inside; `_compress` instead of
+  `_lighter` (still read); raw formats listed once each; tool lines no longer
+  cut off; "a frame around it"; the Quality slider shows its number; labels in
+  General and Automatic fit. "PNG → JPEG" and "PDF → JPEG" are offered only
+  for PNG and PDF, and suggestions never reach past a clip's end.
+- **"Start Next Conversion" in the File menu** now reads like the bar's
+  "Start now": Start in 15 minutes, in 1 hour.
+
 - **Results came up without moving.** A card in the corner, beside the file
   or out of the notch was already there when its panel came up, so it never
   slid or grew in: it now comes in once the panel is on the screen. Out of the
