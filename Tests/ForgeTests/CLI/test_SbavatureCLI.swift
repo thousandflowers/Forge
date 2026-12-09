@@ -327,6 +327,43 @@ final class SbavatureCLITests: BaseTestCase {
     XCTAssertEqual(Reporter.summary(report), "1 converted into 3 files.")
   }
 
+  // MARK: - 10: a dry run says what a run would do
+
+  /// `--dry-run` said "→ _1x" for a file then copied as it was, said "PNG"
+  /// for a recording that then failed, and never said where a file goes.
+  func test_aDryRunSaysWhatARunWouldDoAndWhere() async throws {
+    let photo = try Fixture.image(at: path("photo.jpg"), width: 64, height: 64,
+                                  metadata: [kCGImagePropertyDPIWidth: 72, kCGImagePropertyDPIHeight: 72])
+    let speech = try Fixture.audio(at: path("speech.wav"))
+    let out = path("out")
+    let job = { (file: URL, args: [String]) in
+      Batch.Job(file: try ProcessableFile(url: file), preset: try self.recipe(args), destination: out)
+    }
+    let said = try await DryRun.files(
+      [try job(photo, ["--to", "png"]), try job(photo, ["--do", "1x"]), try job(speech, ["--to", "png"])],
+      mode: .copyTo, settings: AppSettings()
+    )
+    XCTAssertEqual(said.made, ["photo.jpg → \(out.appendingPathComponent("photo.png").path)"])
+    XCTAssertEqual(said.problems.first, "photo.jpg skipped: It is 1x already.")
+    XCTAssertEqual(said.problems.count, 2, "\(said)")
+    XCTAssertTrue(said.problems.last?.hasPrefix("speech.wav failed: ") == true, "\(said.problems)")
+    XCTAssertEqual(said.failed, 1)
+    XCTAssertFalse(exists(out), "and nothing is written")
+    XCTAssertEqual(contents(of: workspace), ["photo.jpg", "speech.wav"])
+    let written = try await store.loadHistory()
+    XCTAssertTrue(written.isEmpty, "nor kept in History")
+  }
+
+  /// A folder's dry run said "→ _1x" for a file a run copies as it is.
+  func test_aFoldersDryRunSaysWhatARunWouldDo() async throws {
+    let shoot = try folder("shoot_1x")
+    _ = try Fixture.image(at: shoot.appendingPathComponent("a.jpg"), width: 64, height: 64,
+                          metadata: [kCGImagePropertyDPIWidth: 72, kCGImagePropertyDPIHeight: 72])
+    let outcome = try await DryRun.folder(shoot, preset: nil, presets: [], settings: AppSettings())
+    XCTAssertEqual(outcome.summary, "1 file: 1 image copied unchanged")
+    XCTAssertEqual(contents(of: workspace), ["shoot_1x"], "and nothing is written")
+  }
+
   /// The help as one line: it is wrapped to the width of a terminal.
   private var help: String {
     ForgeCommand.Convert.helpMessage(columns: 10_000).split(whereSeparator: \.isWhitespace).joined(separator: " ")

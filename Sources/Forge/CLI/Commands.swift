@@ -43,7 +43,7 @@ struct Convert: AsyncParsableCommand {
     @Flag(name: [.customShort("q"), .long], help: "Only report failures.")
     var quiet = false
 
-    @Flag(name: .customLong("dry-run"), help: "Say what would be done to each folder or file, and do nothing.")
+    @Flag(name: .customLong("dry-run"), help: "Do the work on copies that are thrown away, and say where each file would go or why it would not.")
     var dryRun = false
 
     private static func complain(_ line: String) {
@@ -87,19 +87,22 @@ struct Convert: AsyncParsableCommand {
         // Said before anything is done, in a dry run too: a word that is no
         // word was passed over in silence.
         plan.unread.map(Reporter.note).forEach(Self.complain)
-        if dryRun {
-          print("\(plan.root.path) → \(plan.output.path)")
-          print(plan.summary)
-          continue
-        }
         guard plan.toConvert > 0 else {
           Self.complain(Reporter.failed(path, "nothing in its name or its folders' names asks for anything. Give --preset or --to, or name it for what it wants, like \(plan.root.lastPathComponent)_privacy"))
           failed += 1
           continue
         }
+        let presetId = recipe.preset == nil ? nil : base?.id
+        if dryRun {
+          let outcome = try await DryRun.folder(plan.root, preset: base, presets: saved, settings: settings, presetId: presetId)
+          print("\(plan.root.path) → \(plan.output.path)")
+          print(outcome.said)
+          failed += outcome.failed
+          continue
+        }
         if let into { try DestinationOptions.ready(into) }
         let outcome = await plan.run(coordinator: ProcessingCoordinator(settings: settings, persistence: persistence), limit: settings.maxConcurrentNative,
-                                     presetId: recipe.preset == nil ? nil : base?.id)
+                                     presetId: presetId)
         // stdout is what was made, as it is for files.
         print(plan.output.path)
         if !quiet { Self.complain(outcome.said) }
@@ -148,8 +151,10 @@ struct Convert: AsyncParsableCommand {
       let sources = jobs.map(\.file)
       for note in recipe.notes(for: sources) { Self.complain(Reporter.note(note)) }
       if dryRun {
-        for job in jobs { print("\(job.file.fileName): \(job.preset.words(for: job.file))") }
-        return turnedAway
+        let said = try await DryRun.files(jobs, mode: mode, settings: settings)
+        said.made.forEach { print($0) }
+        said.problems.forEach(Self.complain)
+        return said.failed + turnedAway
       }
 
       if let outputURL { try DestinationOptions.ready(outputURL) }
