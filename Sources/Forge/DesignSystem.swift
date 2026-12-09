@@ -439,11 +439,14 @@ struct ChipStyle: ButtonStyle {
 struct StatusTag: View {
   let text: String
   var color: Color = .secondary
+  /// How many lines it may take before it is cut, the rest in its help.
+  var lines = 1
 
   var body: some View {
-    HStack(spacing: 5) {
+    HStack(alignment: .firstTextBaseline, spacing: 5) {
       Circle().fill(color).frame(width: 7, height: 7).accessibilityHidden(true)
-      Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+      Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(lines)
+        .fixedSize(horizontal: false, vertical: lines > 1)
     }
   }
 }
