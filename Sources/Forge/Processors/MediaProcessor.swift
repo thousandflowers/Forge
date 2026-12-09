@@ -1035,9 +1035,9 @@ final class MediaProcessor: FileProcessor, @unchecked Sendable {
     } else if isLossy {
       // A bit rate means something to an encoder that throws sound away, and
       // was an error to one that does not: "quality 80" on a FLAC failed.
-      var rate = operations.compactMap(Self.qualityLevel).first.map {
-        Self.bitrate(forQuality: $0, channels: Int(sourceFormat.channelCount))
-      }
+      let quality = operations.compactMap(Self.qualityLevel).first, channels = Int(sourceFormat.channelCount)
+      var rate = SoundRate.chosen(quality, format: formatID, sampleRate: settings[AVSampleRateKey] as? Double ?? sourceFormat.sampleRate, channels: channels)
+        ?? quality.map { Self.bitrate(forQuality: $0, channels: channels) }
       // A size that was asked for is a bit rate, once the length is known.
       if let ceiling, seconds > 0 {
         let fits = Int(Double(ceiling) * 8 / seconds * 0.95)
