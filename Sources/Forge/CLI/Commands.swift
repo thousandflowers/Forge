@@ -79,7 +79,7 @@ struct Convert: AsyncParsableCommand {
       guard !destination.overwrite, !destination.move else {
         throw ValidationError("A folder is never converted in place: what comes out goes into “name (Forge)” beside it, or under --out. Leave out --overwrite and --move.")
       }
-      let base = recipe.asksSomething ? try recipe.resolve(saved: saved) : nil
+      let base = recipe.anythingGiven ? try recipe.resolve(saved: saved) : nil
       let into = destination.out.map { URL(fileURLWithPath: $0) }
       var failed = 0
       for path in folders {
@@ -108,32 +108,44 @@ struct Convert: AsyncParsableCommand {
     func convert(files: [String], saved: [RulePreset], persistence: PersistenceManager = .shared) async throws -> Int {
       let (mode, outputURL) = try destination.resolve()
       let settings = settings
-      let preset = try recipe.resolve(saved: saved)
+      // Nothing given: each file's name says what it wants, as it does in a
+      // watched folder and in a folder given words.
+      let preset = recipe.anythingGiven ? try recipe.resolve(saved: saved) : nil
 
       // Each path is taken on its own. One that could not be opened used to
       // stop the whole batch before anything was converted; it is now a
       // failure like any other, said, counted, and gone past.
-      var sources: [ProcessableFile] = []
+      var jobs: [Batch.Job] = []
+      var unasked: [ProcessableFile] = []
       var turnedAway = 0
       for path in files {
         do {
           let file = try ProcessableFile(url: URL(fileURLWithPath: path))
+          guard let wanted = preset ?? Self.asked(by: file, saved: saved) else {
+            unasked.append(file)
+            continue
+          }
           // The preset says which files it is for; the window only offers it
           // for those, and from here it was run on anything.
-          guard preset.accepts(file.url) else {
-            Self.complain("failed     \(file.fileName): “\(preset.name)” is not for this kind of file")
+          guard wanted.accepts(file.url) else {
+            Self.complain("failed     \(file.fileName): “\(wanted.name)” is not for this kind of file")
             turnedAway += 1
             continue
           }
-          sources.append(file)
+          jobs.append(Batch.Job(file: file, preset: wanted, destination: outputURL))
         } catch {
           Self.complain("failed     \(path): \(error.localizedDescription)")
           turnedAway += 1
         }
       }
+      if jobs.isEmpty, turnedAway == 0, !unasked.isEmpty {
+        throw ValidationError("\(RecipeOptions.nothingToDo), or put a word in the file's name, like photo_800px.jpg.")
+      }
+      for file in unasked { Self.complain("skipped    \(file.fileName): nothing in its name asks for anything") }
+      let sources = jobs.map(\.file)
       for note in recipe.notes(for: sources) { Self.complain("note       \(note)") }
       if dryRun {
-        for file in sources { print("\(file.fileName): \(preset.words(for: file))") }
+        for job in jobs { print("\(job.file.fileName): \(job.preset.words(for: job.file))") }
         return turnedAway
       }
 
@@ -150,16 +162,15 @@ struct Convert: AsyncParsableCommand {
 
       let reporter = Reporter(names: sources, quiet: quiet)
       var report = await Batch.run(
-        sources,
-        preset: preset,
+        jobs,
         mode: mode,
-        destination: outputURL,
         limit: settings.maxConcurrentNative,
         coordinator: ProcessingCoordinator(settings: settings, persistence: persistence)
       ) { event in
         reporter.report(event)
       }
       report.failed += turnedAway
+      report.skipped += unasked.count
 
       // To stderr, with the problems: stdout is the converted paths and
       // nothing else, so that `> converted.txt` is a list of files.
@@ -167,6 +178,14 @@ struct Convert: AsyncParsableCommand {
         Self.complain(Reporter.summary(report))
       }
       return report.failed
+    }
+
+    /// What a file's name asks of it, decided as a watched folder decides:
+    /// its words, or a preset's own word. Nil where it asks nothing, or asks
+    /// in a menu, which only the app has.
+    private static func asked(by file: ProcessableFile, saved: [RulePreset]) -> RulePreset? {
+      guard case .run(let preset) = Arrival.of(file.url, folderPreset: nil, presets: saved, onlyWhenRenamed: false) else { return nil }
+      return preset
     }
   }
 }

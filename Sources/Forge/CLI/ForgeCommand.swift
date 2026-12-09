@@ -118,6 +118,12 @@ struct RecipeOptions: ParsableArguments {
     preset != nil || format != nil || resize != nil || quality != nil || !filter.isEmpty || !ocrLanguages.isEmpty || codec != nil || !tools.isEmpty
   }
 
+  /// Whether any of it was given, a fit or an answer included: those are
+  /// refused on their own, rather than dropped for the names to speak.
+  var anythingGiven: Bool { asksSomething || fit != nil || !answer.isEmpty }
+
+  static let nothingToDo = "Nothing to do: pass --preset, or one of --to, --do, --resize, --quality, --filter"
+
   func resolve(saved: [RulePreset]) throws -> RulePreset {
     if let preset {
       // A preset is the whole recipe. The options beside it were dropped
@@ -152,9 +158,7 @@ struct RecipeOptions: ParsableArguments {
       throw ValidationError("--fit says how to fit a new size, and no --resize was given.")
     }
 
-    guard asksSomething else {
-      throw ValidationError("Nothing to do: pass --preset, or one of --to, --do, --resize, --quality, --filter.")
-    }
+    guard asksSomething else { throw ValidationError("\(Self.nothingToDo).") }
 
     var preset = RulePreset(
       name: "command line",
