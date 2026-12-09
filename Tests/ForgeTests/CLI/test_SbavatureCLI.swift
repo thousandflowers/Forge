@@ -129,6 +129,17 @@ final class SbavatureCLITests: BaseTestCase {
     XCTAssertEqual(failed, 0, "and the run did not fail")
   }
 
+  // MARK: - 40: 100% is the size it has
+
+  /// `--resize 100%` was refused as outside "1 to 400", which it is not.
+  func test_aHundredPercentIsSaidToKeepTheSize() throws {
+    XCTAssertThrowsError(try recipe(["--resize", "100%"])) { error in
+      XCTAssertTrue("\(error)".contains("100% is the size it has"), "\(error)")
+      XCTAssertFalse("\(error)".contains("from 1 to"), "\(error)")
+    }
+    XCTAssertNoThrow(try recipe(["--resize", "50%"]))
+  }
+
   /// The help as one line: it is wrapped to the width of a terminal.
   private var help: String {
     ForgeCommand.Convert.helpMessage(columns: 10_000).split(whereSeparator: \.isWhitespace).joined(separator: " ")

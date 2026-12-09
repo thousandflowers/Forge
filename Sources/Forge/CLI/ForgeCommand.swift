@@ -256,7 +256,12 @@ struct RecipeOptions: ParsableArguments {
   private func resizeSpec() throws -> ResizeSpec? {
     guard let resize else { return nil }
     if resize.hasSuffix("%") {
-      guard let percent = Int(resize.dropLast()), Tool.shares.contains(percent), percent != 100 else {
+      // Within the range, and still nothing to do: said as that, and not as
+      // a number outside "1 to 400".
+      guard resize != "100%" else {
+        throw ValidationError("--resize 100% is the size it has, so there is nothing to resize. Leave it out, or give another, e.g. 50%.")
+      }
+      guard let percent = Int(resize.dropLast()), Tool.shares.contains(percent) else {
         throw ValidationError("--resize takes a percentage from \(Tool.shares.lowerBound) to \(Tool.shares.upperBound), e.g. 50%. Got “\(resize)”.")
       }
       return ResizeSpec(percent: percent)
