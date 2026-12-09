@@ -120,6 +120,7 @@ actor ProcessingCoordinator {
         }
         return history
       } catch {
+        let error = Unreadable.explained(error, for: file)
         let history = ProcessingHistory(
           fileURL: file.url,
           ruleId: preset.id,

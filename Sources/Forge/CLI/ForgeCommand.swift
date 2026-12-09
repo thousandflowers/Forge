@@ -350,7 +350,15 @@ enum CLI {
         if Task.isCancelled { exit(interruptedStatus) }
       } catch {
         if Task.isCancelled { exit(interruptedStatus) }
-        ForgeCommand.exit(withError: error)
+        let code = ForgeCommand.exitCode(for: error)
+        let message = ForgeCommand.fullMessage(for: error)
+        // Help and the version are what was asked for, and go to stdout.
+        if code == .success {
+          print(message)
+        } else if !message.isEmpty {
+          FileHandle.standardError.write(Data((curled(message) + "\n").utf8))
+        }
+        exit(code.rawValue)
       }
     }
     // Ctrl-C or a kill used to end the process mid-file, leaving the empty
@@ -369,6 +377,15 @@ enum CLI {
     }
     await work.value
     stops.forEach { $0.cancel() }
+  }
+
+  /// The argument parser's own refusals quote with ' ', and everything Forge
+  /// says quotes with “ ”: one way, for a person reading both. Only a quoted
+  /// value, option or command is turned, never an apostrophe: `a file's
+  /// name` stays.
+  static func curled(_ message: String) -> String {
+    let quoted = #"'(\#(LaunchMode.toolName) [^'\n]+|[^'\s]+(?: <[^'>]+>)?(?: \.\.\.)?)'"#
+    return message.replacingOccurrences(of: quoted, with: "“$1”", options: .regularExpression)
   }
 
   private static func typedPassword(_ question: PDFLock.Question) -> String? {

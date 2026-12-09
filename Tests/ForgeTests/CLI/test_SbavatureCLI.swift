@@ -234,6 +234,46 @@ final class SbavatureCLITests: BaseTestCase {
     }
   }
 
+  // MARK: - 45: what went wrong, said of the file
+
+  private func failure(of source: URL) async throws -> String? {
+    _ = try? await coordinator().processFile(
+      try ProcessableFile(url: source), with: try recipe(["--to", "png"]), destinationMode: .copyTo, destinationURL: try folder("out")
+    ) { _ in }
+    return try await store.loadHistory().last?.errorMessage
+  }
+
+  /// "Cannot read empty.jpg" did not say the file was empty.
+  func test_anEmptyFileIsSaidToBeEmpty() async throws {
+    let empty = path("empty.jpg")
+    try Data().write(to: empty)
+    let said = try await failure(of: empty)
+    XCTAssertEqual(said, "empty.jpg is empty: 0 bytes, with nothing in it to convert.")
+  }
+
+  /// "Cannot decode notreally.png" did not say it was text under a picture's name.
+  func test_textUnderAPicturesNameIsSaidToBeText() async throws {
+    let text = path("notreally.png")
+    try Data("This is not a picture at all.\n".utf8).write(to: text)
+    let said = try await failure(of: text)
+    XCTAssertEqual(said, "notreally.png holds text, and not the PNG its name says.")
+  }
+
+  /// One way of quoting, one spelling of canceled, and no labels padded
+  /// into columns.
+  func test_theLinesAreWrittenOneWay() {
+    XCTAssertEqual(Reporter.line(status: .failed, name: "a.jpg", reason: "It broke."), "a.jpg failed: It broke.")
+    XCTAssertEqual(Reporter.line(status: .skipped, name: "a.jpg", reason: "It is 1x already."), "a.jpg skipped: It is 1x already.")
+    XCTAssertEqual(Reporter.line(status: .cancelled, name: "a.jpg", reason: nil), "a.jpg canceled")
+    var report = Batch.Report()
+    report.cancelled = 2
+    XCTAssertEqual(Reporter.summary(report), "0 converted, 2 canceled.")
+    XCTAssertEqual(CLI.curled("Error: The value 'privacy' is invalid for '--fit <fit>'"), "Error: The value “privacy” is invalid for “--fit <fit>”")
+    XCTAssertEqual(CLI.curled("Missing expected argument '<files> ...'"), "Missing expected argument “<files> ...”")
+    XCTAssertEqual(CLI.curled("See '\(LaunchMode.toolName) convert --help' for more."), "See “\(LaunchMode.toolName) convert --help” for more.")
+    XCTAssertEqual(CLI.curled("The same words work in a file's name, and a preset's."), "The same words work in a file's name, and a preset's.")
+  }
+
   /// The help as one line: it is wrapped to the width of a terminal.
   private var help: String {
     ForgeCommand.Convert.helpMessage(columns: 10_000).split(whereSeparator: \.isWhitespace).joined(separator: " ")

@@ -90,7 +90,7 @@ struct Convert: AsyncParsableCommand {
           continue
         }
         guard plan.toConvert > 0 else {
-          Self.complain("failed     \(path): nothing in its name or its folders' names asks for anything. Give --preset or --to, or name it for what it wants, like \(plan.root.lastPathComponent)_privacy")
+          Self.complain(Reporter.failed(path, "nothing in its name or its folders' names asks for anything. Give --preset or --to, or name it for what it wants, like \(plan.root.lastPathComponent)_privacy"))
           failed += 1
           continue
         }
@@ -128,22 +128,22 @@ struct Convert: AsyncParsableCommand {
           // The preset says which files it is for; the window only offers it
           // for those, and from here it was run on anything.
           guard wanted.accepts(file.url) else {
-            Self.complain("failed     \(file.fileName): “\(wanted.name)” is not for this kind of file")
+            Self.complain(Reporter.failed(file.fileName, "“\(wanted.name)” is not for this kind of file"))
             turnedAway += 1
             continue
           }
           jobs.append(Batch.Job(file: file, preset: wanted, destination: outputURL))
         } catch {
-          Self.complain("failed     \(path): \(error.localizedDescription)")
+          Self.complain(Reporter.failed(path, error.localizedDescription))
           turnedAway += 1
         }
       }
       if jobs.isEmpty, turnedAway == 0, !unasked.isEmpty {
         throw ValidationError("\(RecipeOptions.nothingToDo), or put a word in the file's name, like photo_800px.jpg.")
       }
-      for file in unasked { Self.complain("skipped    \(file.fileName): nothing in its name asks for anything") }
+      for file in unasked { Self.complain(Reporter.skipped(file.fileName, "nothing in its name asks for anything")) }
       let sources = jobs.map(\.file)
-      for note in recipe.notes(for: sources) { Self.complain("note       \(note)") }
+      for note in recipe.notes(for: sources) { Self.complain(Reporter.note(note)) }
       if dryRun {
         for job in jobs { print("\(job.file.fileName): \(job.preset.words(for: job.file))") }
         return turnedAway
@@ -256,7 +256,7 @@ struct Presets: AsyncParsableCommand {
     func run() async throws {
       let presets = try await ForgeCommand.presets().sorted { $0.name < $1.name }
       for file in await PersistenceManager.shared.presetFilesThatDoNotRead() {
-        FileHandle.standardError.write(Data("note       \(file) is in the presets folder and cannot be read as a preset\n".utf8))
+        FileHandle.standardError.write(Data((Reporter.note("\(file) is in the presets folder and cannot be read as a preset") + "\n").utf8))
       }
 
       if namesOnly {

@@ -112,7 +112,7 @@ actor WatchRunner {
       print(plan.output.path)
       FileHandle.standardError.write(Data((outcome.said + "\n").utf8))
     } catch {
-      FileHandle.standardError.write(Data("failed     \(url.lastPathComponent): \(error.localizedDescription)\n".utf8))
+      FileHandle.standardError.write(Data((Reporter.failed(url.lastPathComponent, error.localizedDescription) + "\n").utf8))
     }
   }
 
@@ -123,7 +123,7 @@ actor WatchRunner {
     } catch is CancellationError {
       // Stopped on the way out; it has cleared up after itself.
     } catch {
-      FileHandle.standardError.write(Data("failed     \(url.lastPathComponent): \(error.localizedDescription)\n".utf8))
+      FileHandle.standardError.write(Data((Reporter.failed(url.lastPathComponent, error.localizedDescription) + "\n").utf8))
     }
   }
 
@@ -206,7 +206,7 @@ actor WatchRunner {
       // Stopped on the way out; it has cleared up after itself.
     } catch {
       FileHandle.standardError.write(
-        Data("failed     \(url.lastPathComponent): \(error.localizedDescription)\n".utf8)
+        Data((Reporter.failed(url.lastPathComponent, error.localizedDescription) + "\n").utf8)
       )
     }
   }

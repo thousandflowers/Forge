@@ -21,18 +21,29 @@ final class Reporter: @unchecked Sendable {
     lock.lock()
     defer { lock.unlock() }
 
+    guard status == .completed else {
+      if let line = Self.line(status: status, name: name, reason: error) { write(stderr: line) }
+      return
+    }
+    guard !quiet else { return }
+    print(output?.path ?? name)
+  }
+
+  /// What became of a file that was not converted, one way for all of them:
+  /// `photo.jpg skipped: It is 1x already.` The labels used to be padded
+  /// into columns, `failed     photo.jpg`, which a sentence does not need.
+  static func line(status: ProcessingStatus, name: String, reason: String?) -> String? {
     switch status {
-    case .completed:
-      guard !quiet else { return }
-      print(output?.path ?? name)
-    case .cancelled:
-      write(stderr: "cancelled  \(name)")
-    case .skipped:
-      write(stderr: "skipped    \(name): \(error ?? "")")
-    default:
-      write(stderr: "failed     \(name): \(error ?? "unknown error")")
+    case .completed: return nil
+    case .cancelled: return "\(name) canceled"
+    case .skipped: return skipped(name, reason ?? "")
+    case .failed, .pending, .processing: return failed(name, reason ?? "unknown error")
     }
   }
+
+  static func failed(_ name: String, _ reason: String) -> String { "\(name) failed: \(reason)" }
+  static func skipped(_ name: String, _ reason: String) -> String { "\(name) skipped: \(reason)" }
+  static func note(_ text: String) -> String { "note: \(text)" }
 
   /// Where a replaced original was kept: `--overwrite` used not to say.
   static func backedUp(_ backup: (file: String, to: URL)) -> String {
@@ -43,7 +54,8 @@ final class Reporter: @unchecked Sendable {
     var parts = ["\(report.converted) converted"]
     if report.failed > 0 { parts.append("\(report.failed) failed") }
     if report.skipped > 0 { parts.append("\(report.skipped) skipped") }
-    if report.cancelled > 0 { parts.append("\(report.cancelled) cancelled") }
+    // In American English, as everything else Forge says.
+    if report.cancelled > 0 { parts.append("\(report.cancelled) canceled") }
     return parts.joined(separator: ", ") + "."
   }
 
