@@ -96,4 +96,30 @@ final class SbavatureWindowTests: XCTestCase {
     let saved = Data(#"{"kind":"tool","word":"lighter"}"#.utf8)
     XCTAssertEqual(try JSONDecoder().decode(Forge.Operation.self, from: saved), .tool(.lighter))
   }
+
+  // MARK: - 25. A preset named for a format takes that format
+
+  @MainActor func test_aSeedNamedForAFormat_takesOnlyThatFormat() throws {
+    let png = try XCTUnwrap(AppModel.defaultPresets.first { $0.name == "PNG → JPEG" })
+    XCTAssertTrue(png.accepts(URL(fileURLWithPath: "/tmp/a.png")))
+    XCTAssertFalse(png.accepts(URL(fileURLWithPath: "/tmp/a.heic")))
+    let pdf = try XCTUnwrap(AppModel.defaultPresets.first { $0.name == "PDF → JPEG" })
+    XCTAssertFalse(pdf.accepts(URL(fileURLWithPath: "/tmp/a.rtf")))
+  }
+
+  /// One kept from before takes what new copies take, where it is as it was;
+  /// one somebody changed is left as they made it.
+  @MainActor func test_aStoredSeed_asItWas_isNarrowed_andAChangedOneIsNot() throws {
+    var stored = try XCTUnwrap(AppModel.defaultPresets.first { $0.name == "PNG → JPEG" })
+    stored.inputFormats = nil
+    XCTAssertEqual(AppModel.narrowed(stored).inputFormats, ["png"])
+
+    var changed = stored
+    changed.actions.append(.tool(.gray))
+    XCTAssertNil(AppModel.narrowed(changed).inputFormats)
+
+    var chosen = stored
+    chosen.inputFormats = ["png", "heic"]
+    XCTAssertEqual(AppModel.narrowed(chosen).inputFormats, ["png", "heic"])
+  }
 }
