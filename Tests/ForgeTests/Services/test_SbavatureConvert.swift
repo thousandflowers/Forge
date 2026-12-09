@@ -90,4 +90,30 @@ final class SbavatureConvertTests: BaseTestCase {
     XCTAssertTrue(weights.values.allSatisfy { $0 > 0 }, "\(weights)")
     XCTAssertTrue(contents(of: path("")).filter { $0.hasSuffix(".jpeg") }.isEmpty, "nothing is left beside the picture")
   }
+
+  // MARK: - 29. What is offered to do suits the file in hand
+
+  func test_aShortClip_isNotOfferedATrimLongerThanItself_andOneSpeed() throws {
+    var clip = try ProcessableFile(url: try Fixture.audio(at: path("clip.wav"), seconds: 3))
+    clip.duration = 3
+    let offered = Tool.all(for: [clip])
+    XCTAssertFalse(offered.contains { $0.kind == .trim }, "\(offered.map(\.title))")
+    XCTAssertFalse(offered.contains { $0.kind == .still || $0.kind == .frames }, "\(offered.map(\.title))")
+    XCTAssertEqual(offered.filter { $0.kind == .speed }.count, 1, "\(offered.map(\.title))")
+    XCTAssertEqual(offered.count, Set(offered.map(\.kind)).count, "one chip for each kind of tool")
+  }
+
+  func test_aLongerClip_isStillOfferedATrim() throws {
+    var clip = try ProcessableFile(url: try Fixture.audio(at: path("clip.wav"), seconds: 1))
+    clip.duration = 120
+    XCTAssertTrue(Tool.all(for: [clip]).contains { $0.kind == .trim })
+  }
+
+  func test_theMenuOverAFilm_offersOneOfEachKind() throws {
+    let film = ProcessableFile(url: path("a.mov"), fileType: .quickTimeMovie, fileName: "a.mov", fileSize: 1, dimensions: nil)
+    let tools = AskOptions.choices(for: .tool, files: [film]).compactMap { choice -> Tool? in
+      if case .tool(let tool) = choice.value { return tool } else { return nil }
+    }
+    XCTAssertEqual(tools.count, Set(tools.map(\.kind)).count, "\(tools.map(\.title))")
+  }
 }

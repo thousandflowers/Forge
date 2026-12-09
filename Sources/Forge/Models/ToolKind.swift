@@ -352,6 +352,35 @@ extension Tool {
     return (words[kind] ?? []).compactMap(Tool.init(word:))
   }
 
+  /// How far into a sound or a film it reaches, in seconds: where a trim
+  /// ends, the moment a still is taken, a fade in and out. Nil for what has
+  /// nothing to do with time.
+  var reach: Double? {
+    switch self {
+    case .trim(let span, _): return span.to ?? span.from
+    case .still(let at): return at
+    case .divide(.every(let seconds)): return seconds
+    case .frames(let seconds): return seconds
+    case .fade(let seconds): return 2 * seconds
+    default: return nil
+    }
+  }
+
+  /// Whether it does anything to that file, as far as is known of it: no
+  /// "Keep 0:00 to 0:30" for a clip of three seconds.
+  func fits(_ file: ProcessableFile) -> Bool {
+    guard let reach, let duration = file.duration else { return true }
+    return reach < duration
+  }
+
+  /// What to offer of these, for these files: what suits them all, and one of
+  /// each kind, the first in the order given. Speed 1.5× and Speed 2× side by
+  /// side was one choice offered twice.
+  static func offered(_ tools: [Tool], for files: [ProcessableFile]) -> [Tool] {
+    var seen: Set<Kind> = []
+    return tools.filter { tool in files.allSatisfy { tool.suits($0.fileType) && tool.fits($0) } && seen.insert(tool.kind).inserted }
+  }
+
   /// What it makes is about the file, and not the file.
   /// And a locked copy is beside the document: in its place, what is kept of the
   /// original would be it without its password, out of sight.

@@ -38,8 +38,6 @@ extension Tool {
   static func all(for files: [ProcessableFile]) -> [Tool] {
     let kinds = Set(files.compactMap { ConvertKind(fileType: $0.fileType) })
     guard kinds.count == 1, let kind = kinds.first else { return [] }
-    var seen: Set<String> = []
-    return (handy(for: kind) + Kind.allCases.map(\.blank))
-      .filter { tool in files.allSatisfy { tool.suits($0.fileType) } && seen.insert(tool.word).inserted }
+    return offered(handy(for: kind) + Kind.allCases.map(\.blank), for: files)
   }
 }
