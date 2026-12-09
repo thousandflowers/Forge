@@ -112,6 +112,22 @@ enum NameTokens {
     return pieces.joined(separator: String(WordMark.current))
   }
 
+  /// The tools a name asked for, said after a copy's name with a sign that is
+  /// not the word mark: `photo_rotate.jpg` makes `photo-rotate.jpg`. The copy
+  /// says what was done, and is not taken for an order the next time.
+  static func done(_ fileName: String) -> String {
+    let (said, instructions) = parse(fileName)
+    guard !said.tools.isEmpty else { return "" }
+    let type = UTType(filenameExtension: (fileName as NSString).pathExtension)
+    let sign = WordMark.current == "-" ? "_" : "-"
+    let pieces = (fileName as NSString).deletingPathExtension.split(separator: WordMark.current).map(String.init)
+    // A word that asks (`askpassword`) said what it wanted, not what was done.
+    let asks = Ask.everything.rawValue
+    return pieces.suffix(instructions)
+      .filter { tool($0, for: type) != nil && !$0.lowercased().hasPrefix(asks) }
+      .map { sign + $0 }.joined()
+  }
+
   /// The name once it has asked, and been answered.
   static func answered(_ stem: String, ext: String) -> String {
     let (said, instructions) = parse("\(stem).\(ext)")

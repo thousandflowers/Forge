@@ -300,6 +300,12 @@ the commits; this is what somebody using it would notice.
 
 ### Fixed
 
+- **Copies did not say what was done to them.** `photo_flip.jpg` and
+  `photo_mute.mov` in one folder came out as `photo.jpg` and `photo 2.mov`.
+  A copy now keeps the word with a dash, `photo-flip.jpg`, `clip-mute.mov`,
+  which is not read as an order the next time (with `-` as the sign for
+  words, it is `_flip`). A file renamed in place to ask is still given back
+  its old name, and a word that asks, such as `_askpassword`, is not kept.
 - **The first page sorted last.** A PDF made into pictures, an animation
   or a film taken apart into frames came out as `three.png`, `three-002.png`,
   `three-003.png`, and the Finder put the first after the rest. Every page

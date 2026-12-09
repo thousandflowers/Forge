@@ -163,7 +163,7 @@ final class PictureToolTests: ToolTestCase {
     do { made = try await run([], on: source, to: .jpeg) } catch {
       throw XCTSkip("this machine's Vision finds nothing in a drawing: \(error.localizedDescription)")
     }
-    XCTAssertEqual(made[0].lastPathComponent, "ball.png", "a JPEG has nowhere to be see-through")
+    XCTAssertEqual(made[0].lastPathComponent, "ball-nobg.png", "a JPEG has nowhere to be see-through")
     XCTAssertEqual(try Quarters.read(made[0]), [.clear, .clear, .clear, .clear])
   }
 
@@ -619,7 +619,7 @@ final class PDFToolTests: ToolTestCase {
   func test_aNameWithPages() async throws {
     let source = try document("thesis_pages2-3.pdf", pages: 5)
     let made = try await run([], on: source)[0]
-    XCTAssertEqual(made.lastPathComponent, "thesis.pdf")
+    XCTAssertEqual(made.lastPathComponent, "thesis-pages2-3.pdf")
     XCTAssertEqual(try texts(made), ["Page 2", "Page 3"])
   }
 
@@ -678,7 +678,8 @@ final class LighterToolTests: ToolTestCase {
     let source = try scan("scan_lighter.pdf")
     XCTAssertEqual(PDFDocument(url: source)?.outlineRoot?.child(at: 0)?.label, "Second", "what it is made of")
     let made = try await run([], on: source)[0]
-    XCTAssertEqual(made.lastPathComponent, "scan.pdf")
+    // A copy says what was done to it.
+    XCTAssertEqual(made.lastPathComponent, "scan-lighter.pdf")
     XCTAssertLessThan(size(of: made), size(of: source) / 2)
     let pdf = try XCTUnwrap(PDFDocument(url: made))
     XCTAssertTrue(pdf.string?.contains("Page 2") ?? false, "its words are words")

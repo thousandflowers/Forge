@@ -899,7 +899,8 @@ actor ProcessingCoordinator {
       ?? ((format.tags[.filenameExtension] ?? []).contains(own.lowercased()) ? own : nil)
       ?? FormatCatalog.fileExtension(for: format) ?? own
     let context = Self.nameContext(
-      for: file, preset: preset, operations: operations, extension: outputExtension, counter: counter
+      for: file, preset: preset, operations: operations, extension: outputExtension, counter: counter,
+      saysDone: destinationMode != .overwrite
     )
     let suffix = Self.sizeSuffix(for: preset, file: file, name: context.name)
 
@@ -1048,7 +1049,8 @@ actor ProcessingCoordinator {
     preset: RulePreset,
     operations: [Operation],
     extension ext: String,
-    counter: Int?
+    counter: Int?,
+    saysDone: Bool = false
   ) -> NameTemplate.Static {
     var answers: [String: String] = [:]
     for parameter in preset.parameters {
@@ -1067,7 +1069,9 @@ actor ProcessingCoordinator {
     var stem = preset.readsTools ? NameTokens.spent(file.fileName) : called.deletingPathExtension
     if preset.isAnswered { stem = NameTokens.answered(stem, ext: called.pathExtension) }
     return NameTemplate.Static(
-      name: NameTokens.withoutWidths(preset.untriggered(stem: stem)),
+      // A copy says what its name asked for; a file replaced in place keeps
+      // the name it had before it was renamed to ask.
+      name: NameTokens.withoutWidths(preset.untriggered(stem: stem)) + (saysDone && preset.readsTools ? NameTokens.done(file.fileName) : ""),
       parent: file.url.deletingLastPathComponent().lastPathComponent,
       // The file's own date where the filesystem knows one, since a template
       // asking for a date is asking about the photograph, not about now.

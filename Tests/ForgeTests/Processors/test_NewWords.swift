@@ -734,7 +734,7 @@ final class TidyTests: ToolTestCase {
     let source = path("site_min.css")
     try "a { b : c }".write(to: source, atomically: true, encoding: .utf8)
     let made = try await run([], on: source)[0]
-    XCTAssertEqual(made.lastPathComponent, "site.css")
+    XCTAssertEqual(made.lastPathComponent, "site-min.css")
     XCTAssertEqual(try String(contentsOf: made, encoding: .utf8), "a{b:c}")
   }
 }
