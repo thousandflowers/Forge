@@ -32,6 +32,8 @@ struct FolderPlan: Sendable {
 
     /// The size it was asked to come out under, where it was asked one.
     var ceiling: Int?
+    /// What the end of its own name says that is no word, where it does.
+    var unread: String?
   }
 
   static let copied = "copied unchanged"
@@ -57,7 +59,9 @@ struct FolderPlan: Sendable {
     var mirror = Mirror(root: root, output: output, presets: presets)
     let items = try files(in: root).map { url in
       let arrival = Arrival.of(url, folderPreset: preset, presets: presets, onlyWhenRenamed: false, in: PathWords(file: url, root: top))
-      return item(url, arrival: arrival, folder: mirror.folder(for: url.deletingLastPathComponent()), presets: presets)
+      var made = item(url, arrival: arrival, folder: mirror.folder(for: url.deletingLastPathComponent()), presets: presets)
+      made.unread = NameReport.unread(url.lastPathComponent, presets: presets)
+      return made
     }
     return FolderPlan(root: root, output: output, items: items)
   }
@@ -135,6 +139,17 @@ struct FolderPlan: Sendable {
   var lines: [(item: Item, outcome: String?)] { items.map { ($0, $0.action == .copy ? Self.copied : nil) } }
 
   var toConvert: Int { items.filter { $0.action != .copy }.count }
+
+  /// A line for each file whose name ends in what is no word: it was copied
+  /// in silence, or converted with nothing of its own name read.
+  var unread: [String] {
+    items.compactMap { item in
+      item.unread.map {
+        let name = item.source.path.dropFirst(root.path.count + 1)
+        return "\(name): \($0) " + (item.action == .copy ? "It is copied as it is." : "Nothing in its own name was read.")
+      }
+    }
+  }
 
   /// What happened to every file.
   struct Outcome: Sendable {

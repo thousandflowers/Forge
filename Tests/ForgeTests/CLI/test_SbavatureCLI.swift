@@ -287,6 +287,26 @@ final class SbavatureCLITests: BaseTestCase {
     XCTAssertEqual(try FolderPlan.make(root, preset: saved, presets: [saved]).summary, "1 file: 1 image → Web JPEG", "a saved one goes by its name")
   }
 
+  // MARK: - 12: a word in a folder's file that is no word is said
+
+  /// `_foo`, `_gary`, `_privcy` were copied in silence, though a word one
+  /// slip from a real one is asked about everywhere else. A number is a date
+  /// or a count, and part of the name.
+  func test_aWordInAFolderThatIsNoWordIsSaid() throws {
+    let root = try folder("shoot_100px")
+    for name in ["a_foo.png", "b_gary.png", "c_privcy.png", "d_2024.png", "e.png", "f_help.png"] {
+      try Fixture.image(at: root.appendingPathComponent(name), width: 40, height: 30)
+    }
+    try Data("{}".utf8).write(to: root.appendingPathComponent("notes_foo.json"))
+    let lines = try FolderPlan.make(root, presets: []).unread
+    XCTAssertEqual(lines, [
+      "a_foo.png: _foo is not a word Forge knows. Nothing in its own name was read.",
+      "b_gary.png: _gary is not a word Forge knows. Did you mean _gray? Nothing in its own name was read.",
+      "c_privcy.png: _privcy is not a word Forge knows. Did you mean _privacy? Nothing in its own name was read.",
+      "notes_foo.json: _foo is not a word Forge knows. It is copied as it is.",
+    ])
+  }
+
   /// The help as one line: it is wrapped to the width of a terminal.
   private var help: String {
     ForgeCommand.Convert.helpMessage(columns: 10_000).split(whereSeparator: \.isWhitespace).joined(separator: " ")

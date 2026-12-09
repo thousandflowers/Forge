@@ -84,6 +84,9 @@ struct Convert: AsyncParsableCommand {
       var failed = 0
       for path in folders {
         let plan = try FolderPlan.make(URL(fileURLWithPath: path), preset: base, presets: saved, into: into)
+        // Said before anything is done, in a dry run too: a word that is no
+        // word was passed over in silence.
+        plan.unread.map(Reporter.note).forEach(Self.complain)
         if dryRun {
           print("\(plan.root.path) → \(plan.output.path)")
           print(plan.summary)
