@@ -27,10 +27,7 @@ struct HistoryMoment: View {
   /// From the edge of History to the times, the day's title and the tiles.
   static let edge: CGFloat = 14
   /// Above and below each row: room to breathe, inside its hover ground.
-  static let air: CGFloat = 12
-  /// Past this the weight has a column of its own at the far end.
-  private static let wide: CGFloat = 620
-  @State private var width: CGFloat = 0
+  static let air: CGFloat = 20
 
   var body: some View {
     let said = sentence ?? run.sentence(before: nil, after: nil)
@@ -50,20 +47,14 @@ struct HistoryMoment: View {
           .font(.system(size: 14))
           .foregroundStyle(run.isUndone ? .secondary : .primary)
           .fixedSize(horizontal: false, vertical: true)
-        Text(isWide ? said.about : said.line).font(.system(size: 12)).foregroundStyle(.secondary)
+        Text(said.line).font(.system(size: 12)).foregroundStyle(.secondary)
         ForEach(said.problems, id: \.self) { ProblemLine(text: $0).padding(.top, 4) }
         if isOpen { files }
       }
       Spacer(minLength: 12)
       actions.opacity(isHovered ? 1 : 0).allowsHitTesting(isHovered)
-      if isWide, let weight = said.weight {
-        Text(weight)
-          .font(.system(size: 12.5).monospacedDigit()).foregroundStyle(.secondary)
-          .frame(minWidth: 130, alignment: .trailing).padding(.top, 2)
-      }
     }
     .padding(.horizontal, Self.edge).padding(.vertical, Self.air)
-    .background(GeometryReader { box in Color.clear.onAppear { width = box.size.width }.onChange(of: box.size.width) { width = $0 } })
     .background(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(isHovered ? Surface.fill : .clear))
     .contentShape(Rectangle())
     .onTapGesture { if run.isTogether { toggle() } }
@@ -80,8 +71,6 @@ struct HistoryMoment: View {
     }
     .zIndex(isDeckOpen ? 1 : 0)
   }
-
-  private var isWide: Bool { width >= Self.wide }
 
   /// Who did it, in a grey square. Nothing where it was not written down.
   @ViewBuilder
