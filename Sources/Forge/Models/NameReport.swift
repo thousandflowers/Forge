@@ -203,7 +203,7 @@ struct NameReport: Hashable, Sendable {
   ///
   /// A number is a date or a count and is left as it is, and so is one letter
   /// beside a number: `_v20` is a version, not `_q20` mistyped.
-  private static func slips(of word: String, isWord: (String) -> Bool) -> [String] {
+  static func slips(of word: String, isWord: (String) -> Bool) -> [String] {
     let typed = Array(word.lowercased())
     guard typed.filter(\.isLetter).count >= 2, typed.count <= longest else { return [] }
     let letters = Array("abcdefghijklmnopqrstuvwxyz")

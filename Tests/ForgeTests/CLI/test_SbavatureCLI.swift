@@ -74,6 +74,42 @@ final class SbavatureCLITests: BaseTestCase {
     }
   }
 
+  // MARK: - 6: --do takes every word a name takes
+
+  private func recipe(_ arguments: [String]) throws -> RulePreset {
+    try command(["a.jpg"] + arguments).recipe.resolve(saved: [])
+  }
+
+  /// `--do privacy`, `--do max2MB`, `--do q80` and `--do 800px` were refused
+  /// as invalid, though the help said a name's words work there too.
+  func test_doTakesTheWordsThatAreNotTools() throws {
+    XCTAssertEqual(try recipe(["--do", "privacy"]).actions, [.stripMetadata(policy: .stripAll)])
+    XCTAssertEqual(try recipe(["--do", "max2MB"]).actions, [.limitSize(bytes: try XCTUnwrap(SizeInName.bytes(in: "max2mb")))])
+    XCTAssertEqual(try recipe(["--do", "q80"]).actions, [.quality(level: 80)])
+    XCTAssertEqual(try recipe(["--do", "800px"]).actions, [.resize(width: 800, height: nil, fitMode: .proportional)])
+    XCTAssertEqual(try recipe(["--do", "800px", "--do", "mute"]).actions.count, 2)
+  }
+
+  /// Every word the list of words shows is a word `--do` takes, but the ones
+  /// that open a menu, which only the app has.
+  func test_doTakesEveryWordInTheList() throws {
+    for entry in Vocabulary.all() where NameTokens.Ask(rawValue: entry.word) == nil && entry.word != NameTokens.help {
+      XCTAssertNoThrow(try recipe(["--do", entry.word]), entry.word)
+    }
+  }
+
+  /// A word it does not know is said, with where the words are, and what it
+  /// may have been meant to be.
+  func test_anUnknownWordSaysWhereTheWordsAreAndWhatWasMeant() throws {
+    XCTAssertThrowsError(try recipe(["--do", "privcy"])) { error in
+      XCTAssertTrue("\(error)".contains("Did you mean privacy?"), "\(error)")
+      XCTAssertTrue("\(error)".contains("Words"), "\(error)")
+    }
+    XCTAssertThrowsError(try recipe(["--do", "ask"])) { error in
+      XCTAssertTrue("\(error)".contains("menu"), "\(error)")
+    }
+  }
+
   /// The help as one line: it is wrapped to the width of a terminal.
   private var help: String {
     ForgeCommand.Convert.helpMessage(columns: 10_000).split(whereSeparator: \.isWhitespace).joined(separator: " ")

@@ -100,8 +100,11 @@ struct RecipeOptions: ParsableArguments {
   @Option(help: "Answer a question the preset asks, as key=value, e.g. width=640. Unanswered questions take their default.")
   var answer: [String] = []
 
-  @Option(name: .customLong("do"), help: "Something to do to it: mute, speed2x, trim10-45, rotate90, crop1x1, half, 1x, nobg, pages2-5, split4… The same words work in a file's name. Repeat it for more than one.")
-  var tools: [Tool] = []
+  // Read as a file's name is read, and refused in Forge's own words: the
+  // parser's own refusal could say neither where the words are nor what was
+  // meant.
+  @Option(name: .customLong("do"), help: "A word that works in a file's name: 800px, max2MB, q80, privacy, mute, speed2x, trim10-45, rotate90, crop1x1, half, 1x, nobg, pages2-5… Repeat it for more than one.")
+  var tools: [String] = []
 
   /// The languages asked for, whether given one option each or in one list.
   var languages: [String] {
@@ -170,7 +173,13 @@ struct RecipeOptions: ParsableArguments {
       category: .custom,
       ocrLanguages: languages
     )
-    for tool in tools { preset.actions = preset.actions.adding(tool) }
+    // What is not a tool takes the place of the step of its kind, as in a
+    // name; a tool is added as it always was, under a format given by --to.
+    var said = NameTokens.Read.resolving(try tools.map(Self.word))
+    let added = said.tools
+    said.tools = []
+    preset.actions = NameTokens.applying(said, to: preset.actions, of: nil)
+    for tool in added { preset.actions = preset.actions.adding(tool) }
     // The extension as typed, where the format goes by more than one.
     if let format { preset.outputExtension = format.lowercased() }
     if let codec {
@@ -180,6 +189,21 @@ struct RecipeOptions: ParsableArguments {
       preset.actions.append(.encode(codec: codec))
     }
     return preset
+  }
+
+  /// One word given to --do, read by the reader of names.
+  private static func word(_ text: String) throws -> NameTokens.Read {
+    guard let read = NameTokens.word(text) else {
+      let meant = NameReport.slips(of: text) { NameTokens.word($0) != nil }.prefix(2)
+      let guess = meant.isEmpty ? "" : " Did you mean \(meant.joined(separator: " or "))?"
+      throw ValidationError(
+        "--do \(text): not a word Forge knows.\(guess) The words are in the README, under “What it does to a file”, and in Forge's menu bar, under Words."
+      )
+    }
+    guard read.ask == nil else {
+      throw ValidationError("--do \(text) asks in a menu beside the pointer, and only the app has one. Say what to do instead, e.g. --do 800px.")
+    }
+    return read
   }
 
   private func targetType() throws -> UTType? {
@@ -271,9 +295,6 @@ struct RecipeOptions: ParsableArguments {
 
 extension ResizeFitMode: ExpressibleByArgument {}
 extension FilterType: ExpressibleByArgument {}
-extension Tool: ExpressibleByArgument {
-  init?(argument: String) { self.init(word: argument) }
-}
 
 /// Entry point for the command-line side.
 ///
