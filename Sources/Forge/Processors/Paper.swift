@@ -28,4 +28,11 @@ enum Paper {
     let plausible = said.flatMap { $0 >= leastPlausibleDPI ? $0 : nil } ?? screenDPI
     return max(plausible, Double(max(pixels.width, pixels.height)) * screenDPI / Double(largestSide))
   }
+
+  /// The page a picture of this shape is put on: the reference turned the way
+  /// the picture is, wide for a wide one.
+  static func page(_ reference: CGSize, for picture: CGSize) -> CGSize {
+    let long = max(reference.width, reference.height), short = min(reference.width, reference.height)
+    return picture.width > picture.height ? CGSize(width: long, height: short) : CGSize(width: short, height: long)
+  }
 }

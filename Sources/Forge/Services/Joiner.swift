@@ -58,7 +58,7 @@ enum Joiner {
   static func join(_ files: [ProcessableFile], as kind: Kind, to output: URL, privacy: PrivacyPolicy = .keepAll) async throws {
     switch kind {
     case .pdf:
-      for file in files {
+      for file in files where file.fileType.conforms(to: .pdf) {
         if let pdf = PDFDocument(url: file.url) { try SimpleDocProcessor.refuseIfLocked(pdf, named: file.fileName) }
       }
       try Merger.pdf(from: files.map(\.url), to: output)

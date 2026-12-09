@@ -63,4 +63,32 @@ final class SbavaturePagesTests: BaseTestCase {
     XCTAssertEqual(Paper.size(printer: .zero, locale: Locale(identifier: "en_US")), Paper.letter)
     XCTAssertEqual(Paper.size(printer: .zero, locale: Locale(identifier: "it_IT")), Paper.a4)
   }
+
+  /// A photo joined to a PDF kept its own size, 1600 × 1200 points after pages
+  /// of 300 × 200: it now fits the pages it joins.
+  func test_aPhotoJoinedToAPDF_fitsItsPages() async throws {
+    let pdf = try Fixture.pdf(at: path("one.pdf"), pages: 2)
+    let photo = try Fixture.image(at: path("photo.jpg"), width: 1600, height: 1200)
+    let made = try await coordinator().join([try ProcessableFile(url: pdf), try ProcessableFile(url: photo)], as: .pdf, into: try folder("out"))
+
+    let sizes = try pageSizes(of: made)
+    XCTAssertEqual(sizes.count, 3)
+    for size in sizes {
+      XCTAssertEqual(size.width, 300, accuracy: 0.5)
+      XCTAssertEqual(size.height, 200, accuracy: 0.5)
+    }
+  }
+
+  /// Photos alone make pages of this Mac's paper, turned the way each photo is.
+  func test_photosJoinedAlone_areOnThisMacsPaper() async throws {
+    let wide = try Fixture.image(at: path("a.jpg"), width: 1600, height: 1200)
+    let tall = try Fixture.image(at: path("b.jpg"), width: 900, height: 1600)
+    let made = try await coordinator().join([try ProcessableFile(url: wide), try ProcessableFile(url: tall)], as: .pdf, into: try folder("out"))
+
+    let paper = Paper.size
+    let sizes = try pageSizes(of: made)
+    XCTAssertEqual(sizes.count, 2)
+    XCTAssertEqual(sizes[0].width, max(paper.width, paper.height), accuracy: 0.5, "a wide photo on a page turned on its side")
+    XCTAssertEqual(sizes[1].height, max(paper.width, paper.height), accuracy: 0.5)
+  }
 }
