@@ -144,4 +144,13 @@ final class SbavatureWindowTests: XCTestCase {
     ]
     for (macOS, shown) in said { XCTAssertEqual(ProcessableFile.sentenceCase(macOS), shown, macOS) }
   }
+
+  // MARK: - 33. The Store says it in US English, and says it truly
+
+  func test_theStoreCards_sayAround_andDoNotCallBase64AFingerprint() {
+    XCTAssertEqual(Tool.Kind.border.summary, "A frame around it, in white or black")
+    XCTAssertFalse(Tool.Kind.digest.title == "Fingerprint", "Base64 is not a fingerprint")
+    XCTAssertTrue(Tool.Kind.digest.title.contains("Base64"), Tool.Kind.digest.title)
+    XCTAssertTrue(Tool.Kind.digest.summary.contains("fingerprint"), Tool.Kind.digest.summary)
+  }
 }
