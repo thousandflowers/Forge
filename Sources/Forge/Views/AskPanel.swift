@@ -564,7 +564,12 @@ struct AskView: View {
     } else {
       VStack(alignment: .leading, spacing: Self.titleGap) {
         HStack {
-          question.heading
+          // Being changed, they say whose they are: each kind of file has its own.
+          if question == .tool, isEditing, let kind {
+            QuestionTitle(title: "Do this to \(kind.plural)", symbol: question.symbol, tint: question.tint)
+          } else {
+            question.heading
+          }
           Spacer()
           if question == .tool, isEditing {
             Button("Done") { withAnimation(isStill ? nil : Self.quick) { isEditing = false; isAdding = false; sought = "" } }
