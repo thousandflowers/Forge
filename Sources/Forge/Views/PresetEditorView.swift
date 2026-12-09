@@ -143,6 +143,13 @@ struct PresetEditorView: View {
       }
       HStack(spacing: 0) {
         VStack(spacing: 0) {
+          // Under the traffic lights, where a window says what it is, and with
+          // it the way out: Close and Save sat small in the far corner, over
+          // the library, and were looked for.
+          if conversion == nil {
+            header
+            Divider()
+          }
           let habits = startingHabits
           if !habits.isEmpty {
             HabitStrip(habits: habits, pick: start(from:))
@@ -170,13 +177,6 @@ struct PresetEditorView: View {
     .background(Color(nsColor: .windowBackgroundColor))
     .background(keyboardMoves)
     .navigationTitle(windowTitle)
-    .toolbar {
-      // Converting once, the bar above the canvas has its own: back, keep it,
-      // convert.
-      if conversion == nil {
-        ToolbarItemGroup(placement: .primaryAction) { toolbarActions }
-      }
-    }
     // On the root, not on a button of one bar: Quick convert has the other
     // bar, and the × on a busy fork did nothing there.
     .confirmationDialog("Remove this fork and everything in its arms?", isPresented: Binding(get: { removingFork != nil }, set: { if !$0 { removingFork = nil } })) {
@@ -244,6 +244,22 @@ struct PresetEditorView: View {
     if let conversion { return "Convert \(conversion.title)" }
     let trimmed = name.trimmingCharacters(in: .whitespaces)
     return trimmed.isEmpty ? "New preset" : trimmed
+  }
+
+  // MARK: - Header
+
+  private var header: some View {
+    HStack(spacing: 10) {
+      Text(windowTitle)
+        .font(.title2.weight(.semibold))
+        .lineLimit(1)
+        .truncationMode(.tail)
+      Spacer(minLength: 16)
+      toolbarActions
+    }
+    .controlSize(.large)
+    .padding(.horizontal, 20)
+    .padding(.vertical, 12)
   }
 
   // MARK: - Toolbar

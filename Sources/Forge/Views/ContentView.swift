@@ -9,6 +9,8 @@ struct ContentView: View {
   var body: some View {
     NavigationSplitView {
       Sidebar(section: $model.section, batch: batch)
+      // Said from inside the sidebar, or the button stays.
+      .modifier(EditorTakesTheBar(isOn: model.presetEditor != nil))
       .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 260)
       .navigationTitle("Forge")
     } detail: {
@@ -26,6 +28,7 @@ struct ContentView: View {
     // could still be walked and pressed by VoiceOver, and by anything else
     // that reads the window that way.
     .accessibilityHidden(model.presetEditor != nil)
+    .modifier(EditorTakesTheBar(isOn: model.presetEditor != nil))
     .task { await model.bootstrap() }
     .onAppear { model.showWindow = { openWindow(id: MenuBarView.windowID) } }
     .preferredColorScheme(model.settings.appearance.colorScheme)
@@ -135,5 +138,25 @@ private struct Sidebar: View {
     }
     .buttonStyle(.plain)
     .accessibilityAddTraits(isChosen ? .isSelected : [])
+  }
+}
+
+/// While the editor has the window, the bar over it keeps nothing of the
+/// screens under it: the sidebar button folded a sidebar the editor covers,
+/// so it moved the title and showed nothing, and the title was said again,
+/// away from the traffic lights, where the editor says it under them.
+private struct EditorTakesTheBar: ViewModifier {
+  let isOn: Bool
+
+  func body(content: Content) -> some View {
+    if #available(macOS 15, *) {
+      content
+        .toolbar(removing: isOn ? .sidebarToggle : nil)
+        .toolbar(removing: isOn ? .title : nil)
+    } else if #available(macOS 14, *) {
+      content.toolbar(removing: isOn ? .sidebarToggle : nil)
+    } else {
+      content
+    }
   }
 }
