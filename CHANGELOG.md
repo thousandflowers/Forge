@@ -283,6 +283,11 @@ the commits; this is what somebody using it would notice.
 
 ### Fixed
 
+- **The menu brought up while dragging did not always go**. Dropped on the
+  menu, Esc did nothing, because the app the file came from took the keyboard
+  back as its drag ended; the menu now takes it again. And a click elsewhere
+  left a menu that was converting on the screen until it was done: it now goes
+  at once, and the conversion finishes out of sight.
 - **The finished menu stayed only 5 seconds**, even with the pointer on it
   while its result was being looked at. It now stays while the pointer is on
   it and goes 5 seconds after it leaves, as a card in the corner does.

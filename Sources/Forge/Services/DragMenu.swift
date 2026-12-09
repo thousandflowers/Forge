@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 /// The menu over a file that is being dragged, wherever it is dragged from.
@@ -89,11 +90,36 @@ final class DragMenu {
   }
 
   /// What the pasteboard holds before anything is dragged is an old drag's.
-  /// And a menu left waiting goes when the click is somewhere else.
+  /// And every menu that is up goes when the click is somewhere else: one
+  /// still converting leaves the screen and finishes out of sight, since
+  /// stopping it is said with the ✕, not by clicking on something.
   func pressed(in window: NSWindow? = nil) {
-    for menu in open where !menu.session.isWorking && !(window.map { menu.panel?.owns($0) ?? false } ?? false) { close(menu.session) }
+    for menu in open where !(window.map { menu.panel?.owns($0) ?? false } ?? false) {
+      menu.session.isWorking ? putAway(menu.session) : close(menu.session)
+    }
     guard timer == nil else { return }
     seen = hand.changeCount()
+  }
+
+  /// Converting out of sight, until it is done.
+  private var finishing: [ObjectIdentifier: AnyCancellable] = [:]
+
+  /// Whether a menu that is up is on the screen.
+  func isShown(_ session: AskSession) -> Bool {
+    open.contains { $0.session === session } && finishing[ObjectIdentifier(session)] == nil
+  }
+
+  private func putAway(_ session: AskSession) {
+    let id = ObjectIdentifier(session)
+    guard finishing[id] == nil else { return }
+    if self.session === session { self.session = nil }
+    panel(of: session)?.close()
+    finishing[id] = session.$state.first { if case .working = $0 { return false } else { return true } }.sink { [weak self, weak session] _ in
+      MainActor.assumeIsolated {
+        self?.finishing[id] = nil
+        if let session { self?.close(session) }
+      }
+    }
   }
 
   func dragged() {
@@ -215,7 +241,7 @@ final class DragMenu {
       guard let self, let session, self.dropped(on: tile, of: session) else { return false }
       tiles?.isLive = false
       if tile != nil { panel?.gather() }
-      panel?.takeKeys()
+      panel?.takeKeysOnceDropped()
       return true
     }
     open.append((session, panel))

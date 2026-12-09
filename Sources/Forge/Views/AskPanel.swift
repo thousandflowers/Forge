@@ -79,6 +79,15 @@ final class AskPanel {
     takeKeys()
   }
 
+  /// Dropped on: the app the file came from takes the keys back as its drag
+  /// ends, after the drop. Taken again once it has, Esc reaches the menu.
+  func takeKeysOnceDropped() {
+    takeKeys()
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.dragEnding) { [weak self] in self?.takeKeys() }
+  }
+
+  private static let dragEnding: TimeInterval = 0.3
+
   func takeKeys() {
     panel.makeKeyAndOrderFront(nil)
     // Not in the field: the numbers are there to be pressed, and in a field

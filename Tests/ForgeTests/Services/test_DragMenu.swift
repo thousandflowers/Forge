@@ -162,7 +162,8 @@ final class DragMenuTests: BaseTestCase {
     XCTAssertEqual(menu.open.count, 0)
   }
 
-  /// Stopping a conversion is said with the ✕, not by clicking on something.
+  /// Stopping a conversion is said with the ✕, not by clicking on something:
+  /// a click elsewhere only takes it off the screen.
   func test_aClickElsewhereStopsNothingThatIsRunning() async throws {
     let menu = menu()
     var finished = false
@@ -175,9 +176,26 @@ final class DragMenuTests: BaseTestCase {
     fake.isDown = false
     try await settle(0.2)
     menu.pressed()
-    XCTAssertEqual(menu.open.count, 1)
+    XCTAssertFalse(menu.isShown(session), "a click elsewhere puts it away")
+    XCTAssertEqual(menu.open.count, 1, "and it goes on converting, out of sight")
     try await settle(0.8)
     XCTAssertTrue(finished)
+    XCTAssertEqual(menu.open.count, 0, "done, it is gone for good")
+  }
+
+  /// Done, it goes with a click elsewhere as well.
+  func test_doneItGoesWithAClickElsewhere() async throws {
+    let menu = menu()
+    menu.convert = { file, _ in [file.url] }
+    fake.flags = .shift
+    pickUp([try Fixture.image(at: path("a.png"))], with: menu)
+    try await settle()
+    let session = try XCTUnwrap(menu.session)
+    XCTAssertTrue(menu.dropped(on: .init(question: .format, answer: .format(.jpeg)), of: session))
+    fake.isDown = false
+    try await settle(0.5)
+    guard case .done = session.state else { return XCTFail("\(session.state)") }
+    XCTAssertTrue(menu.isShown(session))
     menu.pressed()
     XCTAssertEqual(menu.open.count, 0)
   }
