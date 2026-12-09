@@ -325,7 +325,12 @@ final class AskSession: ObservableObject {
   ) async -> Weight {
     let folder = scratch.appendingPathComponent(UUID().uuidString, isDirectory: true)
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: folder) }
+    defer {
+      try? FileManager.default.removeItem(at: folder)
+      // A weighing that was under way when the menu went made the folder
+      // above it again. Gone if this was the last thing in it.
+      rmdir(scratch.path)
+    }
     let tried = given.merging([question: answer]) { _, new in new }
     let result = try? await preview(file, request.answered(with: tried), folder)
     return Weight(bytes: result?.outputSize, shape: result?.outputDimensions.map { Dimensions(width: $0.width, height: $0.height) })
