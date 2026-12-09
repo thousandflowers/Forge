@@ -50,6 +50,27 @@ struct Convert: AsyncParsableCommand {
       FileHandle.standardError.write(Data((line + "\n").utf8))
     }
 
+    /// What Settings offers for Conversions at once. 0 was taken and quietly
+    /// made 1; more than 8, quietly 8.
+    static let jobsRange = 1...8
+
+    func validate() throws {
+      if let jobs, !Self.jobsRange.contains(jobs) {
+        throw ValidationError("--jobs takes \(Self.jobsRange.lowerBound) to \(Self.jobsRange.upperBound) files at once, as Settings does. Got \(jobs).")
+      }
+    }
+
+    /// Each path once: the same file given twice, as `*.jpg photo.jpg` does,
+    /// was converted twice.
+    private static func once(_ paths: [String]) -> [String] {
+      var seen: Set<String> = []
+      return paths.filter { path in
+        let first = seen.insert(URL(fileURLWithPath: path).resolvingSymlinksInPath().path).inserted
+        if !first { complain(Reporter.note("\(path) was given more than once, and is converted once.")) }
+        return first
+      }
+    }
+
     func run() async throws {
       guard !files.isEmpty else { throw ValidationError("No files given.") }
       // Asked before the files are looked at: what pandoc reads decides
@@ -67,7 +88,7 @@ struct Convert: AsyncParsableCommand {
 
     private var settings: AppSettings {
       var settings = destination.settings
-      if let jobs { settings.maxConcurrentNative = max(1, min(8, jobs)) }
+      if let jobs { settings.maxConcurrentNative = jobs }
       return settings
     }
 
@@ -82,7 +103,7 @@ struct Convert: AsyncParsableCommand {
       let base = recipe.anythingGiven ? try recipe.resolve(saved: saved) : nil
       let into = destination.out.map { URL(fileURLWithPath: $0) }
       var failed = 0
-      for path in folders {
+      for path in Self.once(folders) {
         let plan = try FolderPlan.make(URL(fileURLWithPath: path), preset: base, presets: saved, into: into)
         // Said before anything is done, in a dry run too: a word that is no
         // word was passed over in silence.
@@ -124,7 +145,7 @@ struct Convert: AsyncParsableCommand {
       var jobs: [Batch.Job] = []
       var unasked: [ProcessableFile] = []
       var turnedAway = 0
-      for path in files {
+      for path in Self.once(files) {
         do {
           let file = try ProcessableFile(url: URL(fileURLWithPath: path))
           guard let wanted = preset ?? Self.asked(by: file, saved: saved) else {

@@ -374,6 +374,27 @@ final class SbavatureCLITests: BaseTestCase {
     XCTAssertTrue(audio.extensions.contains("mp3"), "\(audio.extensions)")
   }
 
+  /// `--jobs 0` was taken, and quietly made 1; more than the app offers,
+  /// quietly 8.
+  func test_jobsOutsideWhatTheAppOffersIsRefused() throws {
+    for refused in ["0", "-1", "9"] {
+      XCTAssertThrowsError(try command(["a.jpg", "--jobs=\(refused)"]), refused) { error in
+        XCTAssertTrue(ForgeCommand.Convert.message(for: error).contains("1 to 8"), ForgeCommand.Convert.message(for: error))
+      }
+    }
+    XCTAssertEqual(try command(["a.jpg", "--jobs", "8"]).jobs, 8)
+  }
+
+  /// The same file given twice was converted twice.
+  func test_aFileGivenTwiceIsConvertedOnce() async throws {
+    let source = try Fixture.image(at: path("c.jpg"), width: 40, height: 30)
+    let out = path("out")
+    let twice = [source.path, path("./c.jpg").path]
+    let failed = try await run(twice + ["--to", "png", "--out", out.path], files: twice)
+    XCTAssertEqual(failed, 0)
+    XCTAssertEqual(contents(of: out), ["c.png"])
+  }
+
   /// The help as one line: it is wrapped to the width of a terminal.
   private var help: String {
     ForgeCommand.Convert.helpMessage(columns: 10_000).split(whereSeparator: \.isWhitespace).joined(separator: " ")
