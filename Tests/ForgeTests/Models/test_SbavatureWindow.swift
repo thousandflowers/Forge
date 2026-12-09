@@ -23,4 +23,40 @@ final class SbavatureWindowTests: XCTestCase {
     XCTAssertTrue(try XCTUnwrap(chips["WhatsApp video"]).contains("up to 1280 px"))
     XCTAssertTrue(try XCTUnwrap(chips["Email picture"]).contains("up to 1600 px"))
   }
+
+  // MARK: - 19. The example starts from a name with no word in it
+
+  private func folder(_ converts: MonitoredFolder.Converts) -> MonitoredFolder {
+    var folder = MonitoredFolder(url: URL(fileURLWithPath: "/tmp/w"), ruleId: AppModel.noPreset, destinationMode: .copyTo, destinationURL: nil, subfolders: .named)
+    folder.converts = converts
+    return folder
+  }
+
+  func test_aNameThatCarriesAFormatOrAPresetsWord_isNotTheExample() {
+    WordMark.current = "_"
+    XCTAssertFalse(MonitoredFolder.asksNothing("anD_mp4.png"), "a format named after the sign reads as a word")
+    XCTAssertFalse(MonitoredFolder.asksNothing("trip_web.png", words: ["web"]), "a preset's own word is a word")
+    XCTAssertTrue(MonitoredFolder.asksNothing("IMG_1234.JPG"))
+    XCTAssertTrue(MonitoredFolder.asksNothing("my_holiday.png"))
+    XCTAssertTrue(MonitoredFolder.asksNothing("Screenshot 2026-12-08 at 10.00.png"))
+  }
+
+  func test_theExampleFile_passesOverNamesWithWords() throws {
+    let place = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: place) }
+    try Data("x".utf8).write(to: place.appendingPathComponent("anD_mp4.png"))
+    XCTAssertEqual(MonitoredFolder.exampleFile(in: place, preset: nil, made: []), "photo.png")
+  }
+
+  /// Where a name has to ask, the preset is what a file that asks is made
+  /// into, and what its name says wins: the line under Makes says so.
+  func test_makes_saysWhatThePresetIsFor_whenANameHasToAsk() {
+    let square = RulePreset(name: "Instagram square", description: "A 1080 × 1080 JPEG, cropped from the middle.", category: .image,
+                            actions: [.convertFormat(to: .jpeg), .resize(width: 1080, height: 1080, fitMode: .cropCenter)])
+    let asks = folder(.renamedOrPlaced).makesHint(for: square)
+    XCTAssertTrue(asks.hasPrefix("A 1080 × 1080 JPEG, cropped from the middle."), asks)
+    XCTAssertTrue(asks.contains("whose name asks"), asks)
+    XCTAssertEqual(folder(.everything).makesHint(for: square), "A 1080 × 1080 JPEG, cropped from the middle.")
+  }
 }

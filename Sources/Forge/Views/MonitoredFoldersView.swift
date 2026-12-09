@@ -204,8 +204,9 @@ private struct FolderPane: View {
       // A file the rule shown above would take, and not one Forge made.
       let url = folder.url, preset = preset
       let made = Set(model.history.flatMap(\.outputs).map(\.standardizedFileURL.path))
+      let words = Set(model.presets.compactMap(\.triggerWord))
       // Off the main thread: Downloads can hold thousands.
-      sample = await Task.detached { MonitoredFolder.exampleFile(in: url, preset: preset, made: made) }.value
+      sample = await Task.detached { MonitoredFolder.exampleFile(in: url, preset: preset, made: made, words: words) }.value
     }
     .modifier(FolderRemoval(folder: folder, isAsking: $isAsking))
   }
@@ -276,7 +277,7 @@ private struct FolderPane: View {
     if model.lacksPreset(folder) {
       hint("Its preset was deleted: choose what it makes.", isTrouble: true)
     } else if let preset {
-      hint(preset.description.isEmpty ? PresetChip.said(preset.actions).joined(separator: " · ") : preset.description)
+      hint(folder.makesHint(for: preset))
     } else {
       hint("No preset: the words you type decide, like \(WordMark.word(MonitoredFolder.When.word)).")
     }

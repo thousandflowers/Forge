@@ -159,13 +159,27 @@ extension MonitoredFolder {
   // MARK: - For example
 
   /// No word in its name says anything yet: a file to give the example with.
-  static func asksNothing(_ name: String) -> Bool {
+  /// - Parameter words: the presets' own words, which are words too.
+  static func asksNothing(_ name: String, words: Set<String> = []) -> Bool {
     let file = name as NSString
     let type = UTType(filenameExtension: file.pathExtension)
     // Any sign between words, not only the one in force: what Forge made
     // carries its own after them, `photo_800px-800`.
     let pieces = file.deletingPathExtension.components(separatedBy: CharacterSet.alphanumerics.inverted).dropFirst()
-    return !pieces.contains { NameTokens.word($0, for: type) != nil || Tool(word: $0) != nil }
+    if pieces.contains(where: { NameTokens.word($0, for: type) != nil || Tool(word: $0) != nil || words.contains($0.lowercased()) }) { return false }
+    // A format after the sign reads as one asked for: `anD_mp4.png` given
+    // a word would read as two.
+    let signed = file.deletingPathExtension.split(separator: WordMark.current).dropFirst()
+    return !signed.contains { UTType(filenameExtension: String($0)).map { !$0.isDynamic } ?? false }
+  }
+
+  /// The line under Makes: what the preset makes and, where a name has to
+  /// ask, what it is for. A file whose name asks starts from the preset, and
+  /// what the name says is done over it, a size in place of its size.
+  func makesHint(for preset: RulePreset) -> String {
+    let made = preset.description.isEmpty ? PresetChip.said(preset.actions).joined(separator: " · ") : preset.description
+    guard When(converts) == .nameAsks else { return made }
+    return made + " Each file whose name asks starts from this, and what the name says wins."
   }
 
   /// A file it might hear of, named as it would have to be, and what would
@@ -195,11 +209,12 @@ extension MonitoredFolder {
 
   /// The newest file in the folder that the rule above would take, that asks
   /// nothing yet and that Forge did not make; else a made-up one it would take.
-  static func exampleFile(in folder: URL, preset: RulePreset?, made: Set<String>) -> String {
+  /// - Parameter words: the presets' own words, passed over like Forge's.
+  static func exampleFile(in folder: URL, preset: RulePreset?, made: Set<String>, words: Set<String> = []) -> String {
     let keys: [URLResourceKey] = [.isRegularFileKey, .contentModificationDateKey]
     let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])) ?? []
     let dated = files.compactMap { url -> (URL, Date)? in
-      guard asksNothing(url.lastPathComponent), takes(url, preset), !made.contains(url.standardizedFileURL.path),
+      guard asksNothing(url.lastPathComponent, words: words), takes(url, preset), !made.contains(url.standardizedFileURL.path),
             let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { return nil }
       return (url, values.contentModificationDate ?? .distantPast)
     }
