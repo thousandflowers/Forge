@@ -93,13 +93,14 @@ private struct Sidebar: View {
   private static let iconWidth: CGFloat = 22
 
   var body: some View {
-    ScrollView {
-      VStack(spacing: Self.gap) {
-        ForEach(AppSection.allCases, id: \.self) { place in row(place) }
-      }
-      .padding(.horizontal, Self.edge)
-      .padding(.vertical, Self.gap)
+    // Five places never need scrolling, and a scroll view put a toolbar's
+    // height of empty room above them.
+    VStack(spacing: Self.gap) {
+      ForEach(AppSection.allCases, id: \.self) { place in row(place) }
     }
+    .padding(.horizontal, Self.edge)
+    .padding(.vertical, Self.gap)
+    .frame(maxHeight: .infinity, alignment: .top)
     .focusable()
     // Up and down go from place to place, as in the list it was.
     .onMoveCommand { direction in
