@@ -103,7 +103,7 @@ enum Capabilities {
         title: "Camera RAW",
         summary: "Decode raw files from every camera ImageIO knows.",
         symbol: "camera.aperture",
-        status: .available(detail: rawFormats.isEmpty ? "supported" : rawFormats.joined(separator: " "))
+        status: .available(detail: rawFormats.isEmpty ? "supported" : rawFormats.joined(separator: ", "))
       ),
       Capability(
         id: "animation",
@@ -339,11 +339,14 @@ enum Capabilities {
 
   // MARK: - Helpers
 
-  private static var rawFormats: [String] {
-    FormatCatalog.readableImageTypes
+  /// Each raw type once: two cameras' types can share an extension (ORF),
+  /// and one whose extension is a TIFF's is a TIFF to anybody reading it.
+  static var rawFormats: [String] {
+    let raw = FormatCatalog.readableImageTypes
       .filter { $0.identifier.hasSuffix("-raw-image") || $0.identifier == "com.adobe.raw-image" }
-      .compactMap { FormatCatalog.name(for: $0) }
-      .sorted()
+      .compactMap { FormatCatalog.fileExtension(for: $0) }
+      .filter { UTType(filenameExtension: $0)?.conforms(to: .rawImage) ?? false }
+    return Set(raw.map(FormatCatalog.name(ofExtension:))).sorted()
   }
 
   private static func names(_ formats: [OutputFormat]) -> String { formats.map(\.label).joined(separator: ", ") }

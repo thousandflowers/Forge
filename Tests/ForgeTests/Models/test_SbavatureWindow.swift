@@ -122,4 +122,15 @@ final class SbavatureWindowTests: XCTestCase {
     chosen.inputFormats = ["png", "heic"]
     XCTAssertEqual(AppModel.narrowed(chosen).inputFormats, ["png", "heic"])
   }
+
+  // MARK: - 28. Camera RAW lists each raw type once, with commas
+
+  func test_cameraRAW_listsEachRawTypeOnce_withCommas() {
+    let names = Capabilities.rawFormats
+    XCTAssertEqual(names.count, Set(names).count, "\(names)")
+    XCTAssertFalse(names.contains("TIF") || names.contains("TIFF"), "a TIFF is not a raw file: \(names)")
+    let raw = Capabilities.all.first { $0.id == "raw" }
+    guard case .available(let detail)? = raw?.status, names.count > 1 else { return }
+    XCTAssertEqual(detail, names.joined(separator: ", "))
+  }
 }
