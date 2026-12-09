@@ -300,6 +300,9 @@ the commits; this is what somebody using it would notice.
 
 ### Fixed
 
+- **A WebP lost everything the photo said about itself.** Camera, moment and
+  place came through into a PNG or a HEIC and not into a WebP. They come
+  through now, and taking the place or everything out works the same way.
 - **Crop 9:16 was gone from what a video is offered.** One change of each
   kind is offered, but each crop shape counts as its own: a film has Crop 1:1
   and Crop 9:16 again, here and in the menu over a file, and still one speed.

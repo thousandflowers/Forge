@@ -102,7 +102,10 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
     if Self.isWebP(outputUTI), let cwebp = ExternalTools.locate("cwebp") {
       let image = try transform(frames[0].image, with: operations, orientation: orientation, density: share)
       progress(0.9)
-      try Self.writeWebP(image, to: output, using: cwebp, quality: quality(from: operations))
+      // What it says about itself goes too, as it does into a PNG or a HEIC,
+      // less what was asked to go.
+      let details = destinationOptions(for: .png, operations: operations, source: source)
+      try Self.writeWebP(image, saying: details, to: output, using: cwebp, quality: quality(from: operations))
       progress(1.0)
 
       let attributes = try FileManager.default.attributesOfItem(atPath: output.path)
@@ -423,7 +426,7 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
 
   /// Hand the image to cwebp as a lossless PNG, so the only lossy step is the
   /// one that was asked for.
-  private static func writeWebP(_ image: CGImage, to output: URL, using cwebp: URL, quality: Float) throws {
+  private static func writeWebP(_ image: CGImage, saying details: [CFString: Any], to output: URL, using cwebp: URL, quality: Float) throws {
     let scratch = URL(fileURLWithPath: NSTemporaryDirectory())
       .appendingPathComponent("forge-\(UUID().uuidString).png")
     defer { try? FileManager.default.removeItem(at: scratch) }
@@ -433,17 +436,18 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
     ) else {
       throw ProcessingError.conversionFailed(reason: "Cannot stage the image for cwebp")
     }
-    CGImageDestinationAddImage(destination, image, nil)
+    CGImageDestinationAddImage(destination, image, details as CFDictionary)
     guard CGImageDestinationFinalize(destination) else {
       throw ProcessingError.conversionFailed(reason: "Cannot stage the image for cwebp")
     }
 
-    // The colour profile goes with it, and nothing else does: left to itself
-    // cwebp drops it, and a Display P3 photo is then shown as sRGB, flatter
-    // than it was. What is private was taken out before the picture got here.
+    // Left to itself cwebp drops all of it: the colour profile, and a Display
+    // P3 photo is shown as sRGB, flatter than it was; the camera, the moment
+    // and the place, which a PNG or a HEIC keeps. What is private was taken
+    // out of `details` before the picture got here.
     try ExternalTools.run(cwebp, [
       "-quiet",
-      "-metadata", "icc",
+      "-metadata", "all",
       "-q", String(Int((quality * 100).rounded())),
       scratch.path,
       "-o", output.path,
