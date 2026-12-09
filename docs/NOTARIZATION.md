@@ -30,6 +30,24 @@ The next tag pushed is signed with the hardened runtime, notarized, and
 stapled. Nothing else changes: with `DEVELOPER_ID_P12` missing, the release
 workflow skips those steps and builds what it builds today.
 
+## The key for updates
+
+One more secret, and this one every release needs, signed or not: without it
+the release workflow stops before it builds anything.
+
+| Secret | What it is |
+| --- | --- |
+| `SPARKLE_ED_PRIVATE_KEY` | The private half of the Sparkle key whose public half is `SUPublicEDKey` in `Scripts/build_app.sh` |
+
+An installed Forge looks for a newer one in `appcast.xml`, attached to the
+latest release, and takes a disk image only if that key signed it.
+`Scripts/make_appcast.sh` signs the disk image and writes the feed, and
+refuses to write one that the app's own key does not vouch for. The private
+half is in the login Keychain of the Mac it was made on (Sparkle's
+`generate_keys` put it there, and `generate_keys -p` prints the public half).
+Lose it and no Forge already installed can be updated: keep a copy somewhere
+that is not this Mac.
+
 ## On your Mac
 
 ```bash

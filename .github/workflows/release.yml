@@ -27,6 +27,19 @@ jobs:
           echo "tag=$TAG built=$BUILT"
           test "$TAG" = "$BUILT"
 
+      # Every Forge asks the feed this release attaches, and takes nothing its
+      # key did not sign. Without the key there is no feed, and a release
+      # without one leaves each installed Forge asking for a file that is not
+      # there. Looked at before the tests, which take eleven minutes.
+      - name: Check the Sparkle key is there
+        env:
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: |
+          if [ -z "$SPARKLE_ED_PRIVATE_KEY" ]; then
+            echo "::error::The SPARKLE_ED_PRIVATE_KEY secret is missing, so the update feed cannot be signed. Nothing was released. docs/NOTARIZATION.md says how to add it."
+            exit 1
+          fi
+
       - name: Test
         run: swift test
 
@@ -81,6 +94,13 @@ jobs:
           plutil -p /tmp/forge/Forge.app/Contents/Info.plist
           hdiutil detach /tmp/forge
 
+      # After the notary, whose staple changes the disk image: what is signed
+      # here is the file people download.
+      - name: Sign the DMG for Sparkle and write the feed
+        env:
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: ./Scripts/make_appcast.sh
+
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -89,4 +109,5 @@ jobs:
           gh release create "$GITHUB_REF_NAME" \
             --title "Forge $VERSION" \
             --generate-notes \
-            "build/Forge-$VERSION.dmg"
+            "build/Forge-$VERSION.dmg" \
+            build/appcast.xml

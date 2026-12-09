@@ -7,6 +7,11 @@ the commits; this is what somebody using it would notice.
 
 ### Added
 
+- **Forge updates itself.** Once a day the app looks in its releases on
+  GitHub for a newer Forge, shows what it found and installs it when you say
+  so: no disk image to download again. Forge › Check for Updates… looks now,
+  and Settings › General turns the daily look off. An update is taken only
+  if it is signed with Forge's key. The `forge` command never looks.
 - **Do this to it, as round controls.** In the menu over a file, what can be
   done to it is a grid of round controls, four to a row, always in sight: it
   was a row of words under More.

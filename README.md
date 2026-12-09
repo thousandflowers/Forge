@@ -177,12 +177,13 @@ Forge can also suggest faces and names to cover up. It misses things, so every b
 
 ## What goes over the network
 
-Two things, and neither is a file of yours:
+Three things, and none is a file of yours:
 
 - Opening the **Store** fetches the list of presets from this repository on GitHub.
 - Pressing **Download** on a tool fetches that tool from whoever makes it, or for ffmpeg from the Jellyfin project, which builds it for the Mac.
+- Once a day the app asks this repository's releases on GitHub whether there is a newer Forge, and fetches it when you say so. Settings, General turns the asking off, and the `forge` command never asks.
 
-That is all. There is no account, no analytics, no crash reporting and no update check.
+That is all. There is no account, no analytics and no crash reporting.
 
 A file of yours kept in iCloud and not on this Mac yet is downloaded by macOS, from your own iCloud, when you ask Forge to convert it. It is the download the Finder does when you open the file, and Forge sends nothing.
 

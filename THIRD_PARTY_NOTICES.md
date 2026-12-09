@@ -5,11 +5,13 @@ or around it that is somebody else's.
 
 ## Inside the app
 
-One library is compiled into Forge:
+One library is compiled into Forge, and one framework is carried in the app,
+in `Contents/Frameworks`:
 
 | | Version | Licence | Source |
 | --- | --- | --- | --- |
 | [swift-argument-parser](https://github.com/apple/swift-argument-parser) | 1.3.0 or later (1.8.2 in release 0.3.2) | Apache 2.0, with the Runtime Library Exception | https://github.com/apple/swift-argument-parser |
+| [Sparkle](https://github.com/sparkle-project/Sparkle), which brings a newer Forge to the one installed | 2.10.1 or later | MIT, and the licences of what it is built with, all in its `LICENSE` | https://github.com/sparkle-project/Sparkle |
 
 Everything else Forge does, it does with frameworks that are part of macOS.
 The disk image holds the app and nothing more: no tool below is in it.
