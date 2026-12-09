@@ -183,7 +183,7 @@ final class HistoryRunsTests: XCTestCase {
     let porto = entry("porto_800px.png", at: 1, actions: square, words: [WordNote(word: "800px", verdict: .done)])
     XCTAssertEqual(run(porto).sentence(before: nil, after: nil).rest, " became JPEG, 800 px wide")
     let unread = entry("porto_800px.png", at: 1, actions: square)
-    XCTAssertEqual(run(unread).sentence(before: nil, after: nil).rest, " became JPEG, 1080 × 1080 px", "a name nobody read said nothing")
+    XCTAssertEqual(run(unread).sentence(before: nil, after: nil).rest, " became JPEG, up to 1080 px", "a name nobody read said nothing")
   }
 
   /// The quality number is the preset editor's alone: History says what it
