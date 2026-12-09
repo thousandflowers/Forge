@@ -68,14 +68,6 @@ final class AskSession: ObservableObject {
   struct Weight: Equatable {
     let bytes: Int64?
     let shape: Dimensions?
-
-    /// The shape is said where it is another one.
-    func words(from source: ProcessableFile?) -> (short: String, full: String) {
-      guard let bytes else { return ("Not for this file", "Not for this file") }
-      let size = bytes.sizeText
-      guard let shape, shape != source?.dimensions else { return (size, size) }
-      return (size, "\(size) · \(shape.width) × \(shape.height)")
-    }
   }
 
   enum State {
@@ -263,7 +255,14 @@ final class AskSession: ObservableObject {
   /// By enough to be told: a picture written again is always a little off.
   func isHeavier(_ bytes: Int64?) -> Bool {
     guard let bytes, let file = files.first else { return false }
-    return Double(bytes) > Double(file.fileSize) * 1.05
+    return Foresight.isBigger(bytes, than: file.fileSize)
+  }
+
+  /// What a choice would make of the first file, once trying it has said.
+  func foresight(_ answer: AskRequest.Answer, for question: AskRequest.Question) -> Foresight? {
+    guard let file = files.first, let made = measured[answer] else { return nil }
+    let chain = request.answered(with: answers.merging([question: answer]) { _, new in new }).actions
+    return Foresight.of(file.fileType, size: file.fileSize, shape: file.dimensions, chain: chain, made: made)
   }
 
   /// Measured once it is open: weighing a picture takes all the Mac has, and the

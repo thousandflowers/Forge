@@ -14,6 +14,15 @@ the commits; this is what somebody using it would notice.
   Where the Trash was emptied, or the row was undone before Forge noted
   where things went, Run again is offered instead; Run again is also in the
   row's menu.
+- **The drag menu shows what a choice makes.** Under the file's name is
+  what it is (*PNG · 851 kB · 1200 × 800*); with the pointer on a choice,
+  what that choice would make of it, as History will say it: *becomes JPEG ·
+  25 kB, 97% smaller*, *becomes a 1080 × 1080 JPEG, cut from the middle*,
+  *becomes TIFF · 3.8 MB, bigger*, white where it changes. The picture
+  shows it too: a crop dims what it cuts away, a resize sits smaller inside
+  the original's size. Each choice says only what it changes, the weight or
+  the size, and one heavier than the original says *↑ 3.8 MB*. The header
+  fades from one choice to the next; with Reduce Motion it changes at once.
 - **Subfolders: None, Named only, All.** Every watched folder says which of
   its subfolders it hears, in its menu under Folders, and it can be changed
   while the folder is watched, for the Desktop and Downloads too. Named only

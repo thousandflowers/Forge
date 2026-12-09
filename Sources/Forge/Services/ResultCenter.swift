@@ -85,10 +85,19 @@ struct ResultCard: Identifiable {
 
   /// Only a saving is claimed: a JPEG made of a HEIC is often the heavier.
   static func percent(from before: Int64, to after: Int64) -> String? {
+    share(from: before, to: after).map { "−\($0)%" }
+  }
+
+  /// The same saving, in words: `97% smaller`.
+  static func smaller(from before: Int64, to after: Int64) -> String? {
+    share(from: before, to: after).map { "\($0)% smaller" }
+  }
+
+  private static func share(from before: Int64, to after: Int64) -> Int? {
     guard before > 0, after > 0, after < before else { return nil }
     // Something is left of it.
     let share = min(Int((Double(before - after) / Double(before) * 100).rounded()), 99)
-    return share > 0 ? "−\(share)%" : nil
+    return share > 0 ? share : nil
   }
 }
 

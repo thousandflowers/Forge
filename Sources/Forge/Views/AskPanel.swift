@@ -232,6 +232,12 @@ struct AskView: View {
   /// Between a question's title and its choices, as on the Convert sheet's cards.
   private static let titleGap: CGFloat = 10
   private static let portrait: CGFloat = 46
+  /// A wide picture no wider than this many times the header is tall.
+  private static let widest: CGFloat = 1.5
+  /// What the name leaves for the button beside it.
+  private static let leaveRoom: CGFloat = 26
+  /// The header's sentence and picture, from one choice to another.
+  private static let fade = Animation.easeInOut(duration: 0.2)
   fileprivate static let inset: CGFloat = 10
   /// Two of a row of four are as wide as one of a row of two, so they line up.
   private static let shapes = [4, 2]
@@ -388,13 +394,15 @@ struct AskView: View {
 
   private var header: some View {
     HStack(spacing: 11) {
-      PreviewImage(url: outputs.first ?? session.files[0].url, maxPixels: 120)
-        .frame(width: Self.portrait, height: Self.portrait)
-        .clipShape(RoundedRectangle(cornerRadius: Self.inset, style: .continuous))
-        .modifier(DraggedOut(file: outputs.first))
+      ForesightPicture(
+        url: outputs.first ?? session.files[0].url, size: Self.frame(for: session.files.count == 1 ? session.files[0].dimensions : nil),
+        look: foreseen?.look ?? .same, radius: Self.inset
+      )
+      .modifier(DraggedOut(file: outputs.first))
       VStack(alignment: .leading, spacing: 2) {
-        Text(name).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-        detail.font(.title3.weight(.semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.8)
+        Text(name).font(.system(size: 14, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+          .padding(.trailing, isAsking && !tiles.isLive ? Self.leaveRoom : 0)
+        line.font(.subheadline.monospacedDigit()).lineLimit(1)
       }
       Spacer(minLength: 8)
       if !outputs.isEmpty {
@@ -402,9 +410,52 @@ struct AskView: View {
         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(outputs); close() }.controlSize(.small)
       }
       // Nothing to press while the button is down.
-      if !tiles.isLive { leave }
+      if !tiles.isLive, !isAsking { leave }
     }
     .frame(height: Self.portrait)
+    // Beside the name, so that what a choice would make has the line under it whole.
+    .overlay(alignment: .topTrailing) { if !tiles.isLive, isAsking { leave } }
+  }
+
+  /// Over a choice: what it would make of the one file it is about.
+  private var foreseen: Foresight? {
+    guard isAsking, session.files.count == 1, let aimed else { return nil }
+    return session.foresight(aimed.answer, for: aimed.question)
+  }
+
+  /// Under the name: what it is; over a choice, what that would make of it;
+  /// made, what it did. Only going from one choice to another fades.
+  @ViewBuilder
+  private var line: some View {
+    if isAsking {
+      ZStack(alignment: .leading) {
+        Group {
+          if let foreseen { ForesightLine(seen: foreseen) } else { Text(atRest).foregroundColor(.secondary) }
+        }
+        .id(foreseen)
+        .transition(.opacity)
+      }
+      .animation(Motion.unlessStill(Self.fade, isStill), value: foreseen)
+    } else {
+      detail
+    }
+  }
+
+  private var atRest: String {
+    let files = session.files
+    if files.count == 1 { return Foresight.atRest(files[0].fileType, size: files[0].fileSize, shape: files[0].dimensions) }
+    let kinds = Set(files.map { OutputFormat(type: $0.fileType).label })
+    let total = files.reduce(Int64(0)) { $0 + $1.fileSize }.sizeText
+    return ((kinds.count == 1 ? Array(kinds) : []) + [total]).joined(separator: " · ")
+  }
+
+  /// The picture as tall as the header, as wide as its shape, up to a limit:
+  /// the whole of it, so that what a crop cuts away can be seen.
+  static func frame(for shape: Dimensions?) -> CGSize {
+    guard let shape, shape.width > 0, shape.height > 0 else { return CGSize(width: portrait, height: portrait) }
+    let aspect = CGFloat(shape.width) / CGFloat(shape.height)
+    let width = min(portrait * aspect, portrait * widest)
+    return CGSize(width: width, height: width / aspect)
   }
 
   private var name: String {
@@ -602,7 +653,8 @@ struct AskView: View {
     let isChosen = session.answers[question] == choice.value
     let isLit = isAimed || isChosen
     let weight = session.measured[choice.value]
-    let says = weight?.words(from: session.files.first) ?? (choice.isDefault ? (short: "default", full: "default") : nil)
+    let seen = session.foresight(choice.value, for: question)
+    let says = seen?.tile ?? (weight.map { $0.bytes == nil } == true ? "Not for this file" : choice.isDefault ? "default" : nil)
     let isHeavier = session.isHeavier(weight?.bytes)
     let isWeighed = height > Self.plain && (question != .cut || says != nil)
     let face = ChoiceFace(
@@ -619,7 +671,7 @@ struct AskView: View {
     // What it is called, for the next time: typed onto the name it needs no menu.
     .help(Vocabulary.word(for: choice.value, to: question).map { "In a name: \(WordMark.word($0))" } ?? "")
     .accessibilityLabel(Text(choice.label))
-    .accessibilityValue(Text([says?.full, armed ? offer.number.map { "key \($0)" } : nil].compactMap { $0 }.joined(separator: ", ")))
+    .accessibilityValue(Text([seen?.tileSpoken ?? says, armed ? offer.number.map { "key \($0)" } : nil].compactMap { $0 }.joined(separator: ", ")))
     .accessibilityAddTraits(isLit ? [.isButton, .isSelected] : .isButton)
   }
 
@@ -676,7 +728,8 @@ private struct Dress: ViewModifier {
 /// What one choice looks like.
 private struct ChoiceFace: View {
   let label: String
-  let says: (short: String, full: String)?
+  /// The one thing about it that changes.
+  let says: String?
   let number: Int?
   let isLit: Bool
   /// Chosen, not only under the file: ticked, as a chip is.
@@ -724,13 +777,8 @@ private struct ChoiceFace: View {
   }
 
   private var weight: some View {
-    ViewThatFits(in: .horizontal) {
-      Text(says.map { SizeWords.said($0.full, isBigger: isHeavier) } ?? " ")
-      Text(says.map { SizeWords.said($0.short, isBigger: isHeavier) } ?? " ")
-      Text(says.map { isHeavier ? "\($0.short) ↑" : $0.short } ?? " ")
-    }
-    .font(.caption.monospacedDigit()).lineLimit(1)
-    .foregroundColor(weightColor)
+    Text(says ?? " ").font(.caption.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
+      .foregroundColor(weightColor)
   }
 }
 
@@ -883,4 +931,71 @@ struct Unfold: Layout {
 /// says it is more than the original.
 enum SizeWords {
   static func said(_ size: String, isBigger: Bool) -> String { isBigger ? "\(size), bigger" : size }
+}
+
+/// The sentence under the name, white where the choice changes it. What the
+/// tile beside it says too goes first where there is no room.
+private struct ForesightLine: View {
+  let seen: Foresight
+
+  var body: some View {
+    ViewThatFits(in: .horizontal) {
+      Self.text(seen.parts)
+      Self.text(seen.parts.filter { !$0.isSpare })
+      Self.text(seen.parts.filter { !$0.isSpare }).font(.caption.monospacedDigit())
+    }
+  }
+
+  private static func text(_ parts: [Foresight.Part]) -> Text {
+    parts.reduce(Text(verbatim: "")) { $0 + Text(verbatim: $1.text).foregroundColor(ink($1.ink)) }
+  }
+
+  private static func ink(_ ink: Foresight.Ink) -> Color {
+    switch ink {
+    case .plain: return .secondary
+    case .changed: return .primary
+    case .bigger: return .heavier
+    }
+  }
+}
+
+/// The file's picture; over a choice, what it would do to it: what a crop
+/// cuts away is dimmed, a smaller picture sits inside the size it was.
+private struct ForesightPicture: View {
+  let url: URL
+  let size: CGSize
+  let look: Foresight.Look
+  let radius: CGFloat
+  /// ponytail: a tenth of the size would be a dot; the sentence says how small.
+  private static let smallest: CGFloat = 0.3
+
+  var body: some View {
+    ZStack { layer.id(look).transition(.opacity) }
+      .frame(width: size.width, height: size.height)
+      .accessibilityHidden(true)
+  }
+
+  private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: radius, style: .continuous) }
+  private var picture: some View { PreviewImage(url: url, maxPixels: 160) }
+
+  @ViewBuilder
+  private var layer: some View {
+    switch look {
+    case .same:
+      picture.frame(width: size.width, height: size.height).clipShape(shape)
+    case .cut(let kept):
+      let box = CGRect(x: kept.minX * size.width, y: kept.minY * size.height, width: kept.width * size.width, height: kept.height * size.height)
+      picture.frame(width: size.width, height: size.height)
+        .overlay(Path { $0.addRect(CGRect(origin: .zero, size: size)); $0.addRect(box) }.fill(Color.black.opacity(0.55), style: FillStyle(eoFill: true)))
+        .overlay(Rectangle().strokeBorder(Color.white, lineWidth: 1).frame(width: box.width, height: box.height).position(x: box.midX, y: box.midY))
+        .clipShape(shape)
+    case .shrunk(let scale):
+      let scale = max(scale, Self.smallest)
+      ZStack {
+        shape.strokeBorder(Color.secondary, style: StrokeStyle(lineWidth: 1, dash: [3, 2.5]))
+        picture.frame(width: size.width * scale, height: size.height * scale)
+          .clipShape(RoundedRectangle(cornerRadius: radius * scale, style: .continuous))
+      }
+    }
+  }
 }

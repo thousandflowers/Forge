@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import UniformTypeIdentifiers
 @testable import Forge
 
 final class HoldKeysTests: XCTestCase {
@@ -366,5 +367,104 @@ final class BiggerSaidTests: XCTestCase {
   func test_aBiggerSize_saysSoInWords() {
     XCTAssertEqual(SizeWords.said("3.8 MB", isBigger: true), "3.8 MB, bigger")
     XCTAssertEqual(SizeWords.said("120 kB", isBigger: false), "120 kB")
+  }
+}
+
+/// The drag menu's header over a choice: what it would make, said as History
+/// says what was made, and shown on the picture.
+final class ForesightTests: XCTestCase {
+  private let png = UTType.png, size: Int64 = 851_000, shape = Dimensions(width: 1200, height: 800)
+
+  private func seen(_ chain: [Forge.Operation], _ bytes: Int64?, _ out: Dimensions?) throws -> Foresight {
+    try XCTUnwrap(Foresight.of(png, size: size, shape: shape, chain: chain, made: AskSession.Weight(bytes: bytes, shape: out)))
+  }
+
+  private func changed(_ seen: Foresight) -> [String] { seen.parts.filter { $0.ink == .changed }.map(\.text) }
+
+  func test_atRest_itSaysWhatTheFileIs() {
+    XCTAssertEqual(Foresight.atRest(png, size: size, shape: shape), "PNG · 851 kB · 1200 × 800")
+    XCTAssertEqual(Foresight.atRest(png, size: size, shape: nil), "PNG · 851 kB")
+  }
+
+  func test_anotherFormat_saysTheFormatAndTheWeight_whiteWhereItChanges() throws {
+    let seen = try seen([.convertFormat(to: .jpeg), .quality(level: 80)], 25_000, shape)
+    XCTAssertEqual(seen.sentence, "becomes JPEG · 25 kB, 97% smaller", "the quality number is the editor's alone")
+    XCTAssertEqual(changed(seen), ["JPEG", "25 kB, 97% smaller"])
+    XCTAssertEqual(seen.look, .same)
+    XCTAssertEqual(seen.tile, "25 kB")
+  }
+
+  func test_aCrop_saysTheBox_andShowsWhatIsCutAway() throws {
+    let seen = try seen([.convertFormat(to: .jpeg), .resize(width: 1080, height: 1080, fitMode: .cropCenter), .quality(level: 85)], 120_000, Dimensions(width: 1080, height: 1080))
+    XCTAssertEqual(seen.shortSentence, "becomes a 1080 × 1080 JPEG, cut from the middle")
+    XCTAssertEqual(seen.sentence, "becomes a 1080 × 1080 JPEG, cut from the middle · 120 kB", "the weight goes first where there is no room")
+    XCTAssertEqual(changed(seen), ["1080 × 1080"])
+    guard case .cut(let kept) = seen.look else { return XCTFail("\(seen.look)") }
+    XCTAssertEqual(kept.minX, 1.0 / 6, accuracy: 0.001, "a square from the middle of three by two")
+    XCTAssertEqual(kept.width, 2.0 / 3, accuracy: 0.001)
+    XCTAssertEqual(kept.minY, 0)
+    XCTAssertEqual(kept.height, 1)
+    XCTAssertEqual(seen.tile, "1080 × 1080")
+  }
+
+  func test_aResize_saysTheNewSize_andShowsItSmaller() throws {
+    let seen = try seen([.convertFormat(to: .jpeg), .resize(width: 800, height: nil, fitMode: .proportional)], 30_000, Dimensions(width: 800, height: 533))
+    XCTAssertEqual(seen.sentence, "becomes JPEG, 800 × 533 · 30 kB")
+    XCTAssertEqual(changed(seen), ["800 × 533"])
+    guard case .shrunk(let scale) = seen.look else { return XCTFail("\(seen.look)") }
+    XCTAssertEqual(scale, 533.0 / 800, accuracy: 0.001)
+    XCTAssertEqual(seen.tile, "800 × 533")
+  }
+
+  func test_heavier_isOrange_andSaidInWords_onTheTileToo() throws {
+    let seen = try seen([.convertFormat(to: .tiff)], 3_800_000, shape)
+    XCTAssertEqual(seen.sentence, "becomes TIFF · 3.8 MB, bigger")
+    XCTAssertEqual(seen.parts.last?.ink, .bigger)
+    XCTAssertEqual(changed(seen), ["TIFF"])
+    XCTAssertEqual(seen.tile, "↑ 3.8 MB")
+    XCTAssertEqual(seen.tileSpoken, "3.8 MB, bigger")
+    XCTAssertFalse(seen.parts.contains(where: \.isSpare), "never left out")
+  }
+
+  func test_otherSteps_areSaidInHistorysWords_andTheSameFormatIsGrey() throws {
+    let strip = Forge.Operation.stripMetadata(policy: .stripLocation)
+    let seen = try seen([strip], 800_000, shape)
+    XCTAssertEqual(seen.sentence, "is converted: \(PresetChip.text(strip)) · 800 kB, 6% smaller", "as History says it, ahead")
+    XCTAssertEqual(changed(seen), ["800 kB, 6% smaller"])
+    XCTAssertEqual(try self.seen([.convertFormat(to: .jpeg), strip], 25_000, shape).sentence, "becomes JPEG, \(PresetChip.text(strip)) · 25 kB, 97% smaller")
+    XCTAssertEqual(try self.seen([.quality(level: 70)], 700_000, shape).sentence, "stays PNG · 700 kB, 18% smaller")
+  }
+
+  func test_aBoxThatIsNotCut_saysWhatIsDoneToIt_andShowsItSmaller() throws {
+    let seen = try seen([.resize(width: 600, height: 600, fitMode: .pad)], 90_000, Dimensions(width: 600, height: 600))
+    XCTAssertEqual(seen.shortSentence, "becomes a 600 × 600 PNG, padded out")
+    guard case .shrunk = seen.look else { return XCTFail("\(seen.look)") }
+  }
+
+  func test_aCropTool_showsTheRectItKeeps_andATurnLooksAsItIs() throws {
+    let square = try seen([.tool(.crop(.shape(1, 1)))], 500_000, Dimensions(width: 800, height: 800))
+    guard case .cut(let kept) = square.look else { return XCTFail("\(square.look)") }
+    XCTAssertEqual(kept.minX, 1.0 / 6, accuracy: 0.001, "the middle 800 of 1200")
+    XCTAssertEqual(kept.width, 2.0 / 3, accuracy: 0.001)
+    XCTAssertEqual(square.tile, "800 × 800")
+    let turned = try seen([.tool(.turn(.right))], 900_000, Dimensions(width: 800, height: 1200))
+    XCTAssertEqual(turned.look, .same, "a turn is not a smaller picture")
+  }
+
+  func test_aSquareMadeSmaller_isShrunk_notCut() throws {
+    let big = Dimensions(width: 2000, height: 2000)
+    let seen = try XCTUnwrap(Foresight.of(png, size: size, shape: big, chain: [.resize(width: 1080, height: 1080, fitMode: .cropCenter)], made: AskSession.Weight(bytes: 300_000, shape: Dimensions(width: 1080, height: 1080))))
+    guard case .shrunk(let scale) = seen.look else { return XCTFail("\(seen.look)") }
+    XCTAssertEqual(scale, 0.54, accuracy: 0.001)
+  }
+
+  func test_whatCannotBeMade_hasNothingToSay() {
+    XCTAssertNil(Foresight.of(png, size: size, shape: shape, chain: [.convertFormat(to: .jpeg)], made: AskSession.Weight(bytes: nil, shape: nil)))
+  }
+
+  func test_aCropThatCutsNothing_looksAsItIs() throws {
+    let seen = try seen([.resize(width: 1200, height: 800, fitMode: .cropCenter)], 800_000, shape)
+    XCTAssertEqual(seen.look, .same)
+    XCTAssertEqual(seen.tile, "800 kB", "nothing about its size changes")
   }
 }
