@@ -303,7 +303,9 @@ final class AskSession: ObservableObject {
       .filter { measured[$0.1] == nil && seen.insert($0.1).inserted }
     let given = answers
     measuring = (0..<Self.atOnce).map { _ in
-      Task { [weak self] in
+      // Behind whatever is on the screen: the menu is being pointed at, or
+      // dragged over, while this goes on.
+      Task(priority: .utility) { [weak self] in
         while !Task.isCancelled, let self, let next = self.nextToMeasure() {
           let weight = await self.weigh(next.answer, for: next.question, of: file, given: given, by: preview)
           guard !Task.isCancelled else { return }
