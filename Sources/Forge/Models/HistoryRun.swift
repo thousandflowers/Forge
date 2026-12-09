@@ -154,8 +154,9 @@ extension HistoryRun {
   }
 
   /// What was done to it: the chain recorded, with the words of its name
-  /// that were done, as the conversion took them. Words in the folders' names
-  /// were not recorded, and are not in it.
+  /// that were done, as the conversion took them. A chain recorded since
+  /// carries its folders' words and its name's already; History from before
+  /// has only the name's.
   private static func chain(_ entry: ProcessingHistory) -> [Operation] {
     let actions = entry.actions ?? []
     let done = (entry.words ?? []).compactMap { note -> String? in
