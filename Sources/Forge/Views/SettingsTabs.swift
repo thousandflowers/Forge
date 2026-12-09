@@ -28,8 +28,9 @@ struct GeneralTab: View {
               .fixedSize().help(model.settings.resultStyle.caption)
           }
           if model.settings.resultStyle == .nearFile {
-            HStack(spacing: 8) {
-              Text("When the Finder is not in front:").font(.callout).foregroundStyle(.secondary)
+            // Its words above it, as Progress and Result have theirs: beside
+            // it they went onto two lines and squeezed the choice.
+            Labeled(title: "When the Finder is not in front") {
               Picker("When the Finder is not in front", selection: $model.settings.nearFileFallback) {
                 ForEach(AppSettings.NearFileFallback.allCases, id: \.self) { Text($0.title).tag($0) }
               }
@@ -250,7 +251,9 @@ struct AutomaticTab: View {
 
   var body: some View {
     Text("Without being asked").font(.callout.weight(.semibold))
-    HStack(alignment: .top, spacing: 12) {
+    // One under the other, each as wide as the window: three abreast, the
+    // names and lines went onto three lines each.
+    VStack(spacing: Metrics.gap) {
       automatic("doc.on.clipboard", "Copied pictures", "Pasted smaller.", $model.settings.lighterClipboard)
       automatic("record.circle", "Screen recordings", "Smaller as soon as they’re saved.", $model.settings.lighterRecordings)
       automatic("arrow.down.circle", "HEIC, WebP, AVIF downloads", "Become JPEG, so every app opens them.", $model.settings.friendlyDownloads)
