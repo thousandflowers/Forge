@@ -77,7 +77,7 @@ final class SafetyTests: BaseTestCase {
     ) { _ in }
 
     XCTAssertEqual(entry.status, .completed, entry.errorMessage ?? "")
-    XCTAssertEqual(contents(of: destination), ["photo.jpeg"])
+    XCTAssertEqual(contents(of: destination), ["photo.jpg"])
     let recorded = try await store.loadHistory()
     XCTAssertEqual(recorded.count, 1, "history starts again, with this conversion in it")
     XCTAssertTrue(

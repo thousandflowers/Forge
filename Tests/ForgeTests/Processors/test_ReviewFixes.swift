@@ -233,7 +233,7 @@ final class OriginalsStayTests: ToolTestCase {
     XCTAssertEqual(made.pathExtension, "txt")
     let film = try await Fixture.video(at: path("film.mp4"), seconds: 2)
     let frames = try await run(["frames1s"], on: film, to: .mpeg4Movie)
-    XCTAssertEqual(Set(frames.map(\.pathExtension)), ["jpeg"])
+    XCTAssertEqual(Set(frames.map(\.pathExtension)), ["jpg"])
   }
 
   /// The second of two cannot be written, and the first does not stay behind.

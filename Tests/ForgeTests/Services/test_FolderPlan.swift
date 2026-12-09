@@ -91,7 +91,7 @@ final class FolderPlanTests: BaseTestCase {
     let plan = try FolderPlan.make(root, preset: small, presets: [small])
     XCTAssertEqual(plan.summary, "2 files: 1 image → Small · 1 data file copied unchanged")
     let outcome = await plan.run(coordinator: coordinator(), limit: 1, presetId: small.id)
-    XCTAssertEqual(contents(of: plan.output), ["a.jpeg", "b.json"])
+    XCTAssertEqual(contents(of: plan.output), ["a.jpg", "b.json"])
     XCTAssertEqual(outcome.summary, "2 files: 1 image → Small · 1 data file copied unchanged")
     XCTAssertEqual(outcome.done(into: "“x”"), "Everything is in “x”, beside the original.")
 

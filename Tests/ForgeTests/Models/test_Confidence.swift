@@ -179,7 +179,7 @@ final class ConfidenceTests: BaseTestCase {
       into: scratch
     )
 
-    XCTAssertEqual(result.outputURL.pathExtension, "jpeg")
+    XCTAssertEqual(result.outputURL.pathExtension, "jpg")
     XCTAssertGreaterThan(result.outputSize, 0)
     XCTAssertEqual(result.appliedQuality, 60, "the sheet says what the quality was")
     XCTAssertTrue(exists(result.outputURL))

@@ -300,7 +300,7 @@ final class DataLossTests: BaseTestCase {
 
     XCTAssertTrue(entry.converted, entry.failure ?? "")
     let output = try XCTUnwrap(entry.output)
-    XCTAssertEqual(output.pathExtension, "jpeg")
+    XCTAssertEqual(output.pathExtension, "jpg")
     XCTAssertLessThanOrEqual(output.lastPathComponent.utf16.count, FileName.limit)
     XCTAssertTrue(output.lastPathComponent.hasPrefix("aaaa"))
   }

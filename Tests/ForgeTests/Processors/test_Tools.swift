@@ -325,7 +325,7 @@ final class FilmToolTests: ToolTestCase {
     let source = try await Fixture.video(at: path("a_frames1s.mp4"), seconds: 4)
     let made = try await run([], on: source)
     XCTAssertEqual(made.count, 4)
-    XCTAssertEqual(made[0].pathExtension, "jpeg")
+    XCTAssertEqual(made[0].pathExtension, "jpg")
     XCTAssertEqual(try ProcessableFile(url: made[0]).dimensions?.width, 640)
   }
 
@@ -709,7 +709,7 @@ final class LighterToolTests: ToolTestCase {
     let source = path("a.png")
     try Fixture.noise(at: source, width: 800, height: 600)
     let made = try await run(["lighter"], on: source)[0]
-    XCTAssertEqual(made.pathExtension, "jpeg")
+    XCTAssertEqual(made.pathExtension, "jpg")
     XCTAssertLessThan(size(of: made), size(of: source))
   }
 

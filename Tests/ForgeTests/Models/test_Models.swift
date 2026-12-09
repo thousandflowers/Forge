@@ -22,7 +22,7 @@ final class OutputHandlingTests: BaseTestCase {
 
     let output = try XCTUnwrap(entry.outputURL)
     // The format changed, so the name must change with it.
-    XCTAssertEqual(output.pathExtension, "jpeg")
+    XCTAssertEqual(output.pathExtension, "jpg")
     XCTAssertTrue(exists(output))
 
     let written = try Data(contentsOf: output)
@@ -446,7 +446,7 @@ final class OutputNamingTests: BaseTestCase {
       ) { _ in }
     }
 
-    XCTAssertEqual(contents(of: destination), ["photo-1280.jpeg", "photo-320.jpeg", "photo-640.jpeg"])
+    XCTAssertEqual(contents(of: destination), ["photo-1280.jpg", "photo-320.jpg", "photo-640.jpg"])
   }
 
   func test_noResizeMeansNoSuffix() async throws {
@@ -460,7 +460,7 @@ final class OutputNamingTests: BaseTestCase {
       destinationURL: destination
     ) { _ in }
 
-    XCTAssertEqual(contents(of: destination), ["photo.jpeg"])
+    XCTAssertEqual(contents(of: destination), ["photo.jpg"])
   }
 
   /// Converting in place means the file stays where it is, under the name it

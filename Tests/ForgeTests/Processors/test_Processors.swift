@@ -577,7 +577,7 @@ final class MultiFrameTests: BaseTestCase {
     ) { _ in }
 
     XCTAssertEqual(entry.status, .completed)
-    XCTAssertEqual(contents(of: destination), ["loop-002.jpeg", "loop-003.jpeg", "loop-004.jpeg", "loop.jpeg"])
+    XCTAssertEqual(contents(of: destination), ["loop-002.jpg", "loop-003.jpg", "loop-004.jpg", "loop.jpg"])
   }
 
   func test_frameDelaysAreCarriedAcross() async throws {
@@ -606,7 +606,7 @@ final class MultiFrameTests: BaseTestCase {
       destinationURL: destination
     ) { _ in }
 
-    XCTAssertEqual(contents(of: destination), ["photo.jpeg"])
+    XCTAssertEqual(contents(of: destination), ["photo.jpg"])
   }
 
   private static func frameCount(of url: URL) -> Int {

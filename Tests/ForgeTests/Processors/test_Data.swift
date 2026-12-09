@@ -247,7 +247,7 @@ final class DataConversionTests: BaseTestCase {
       XCTAssertEqual(FormatCatalog.fileExtension(for: yaml), "yaml")
     }
     // Everything else keeps the system's own answer.
-    XCTAssertEqual(FormatCatalog.fileExtension(for: .jpeg), "jpeg")
+    XCTAssertEqual(FormatCatalog.fileExtension(for: .jpeg), "jpg")
     XCTAssertEqual(
       FormatCatalog.fileExtension(for: try XCTUnwrap(UTType("com.apple.m4a-audio"))), "m4a"
     )
