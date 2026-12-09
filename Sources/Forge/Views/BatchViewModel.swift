@@ -386,12 +386,12 @@ final class BatchViewModel: ObservableObject {
     }
     guard before > 0, after > 0 else { return nil }
 
-    let written = after.sizeText
-    if isSomethingElse { return "\(written) written" }
-    let change = Int(((Double(before) - Double(after)) / Double(before) * 100).rounded())
-    if change > 0 { return "\(written) written, \(change)% smaller" }
-    if change < 0 { return "\(written) written, \(-change)% larger" }
-    return "\(written) written"
+    let written = "\(after.sizeText) written"
+    if isSomethingElse { return written }
+    // Heavier is said as the menu over a file says it: a tiny RTF made a PDF
+    // read "32412% larger", a number nobody can do anything with.
+    if Foresight.isBigger(after, than: before) { return SizeWords.said(written, isBigger: true) }
+    return ResultCard.smaller(from: before, to: after).map { "\(written), \($0)" } ?? written
   }
 
   private func apply(_ event: Batch.Event, in model: AppModel) {

@@ -59,4 +59,25 @@ final class SbavatureWindowTests: XCTestCase {
     XCTAssertTrue(asks.contains("whose name asks"), asks)
     XCTAssertEqual(folder(.everything).makesHint(for: square), "A 1080 × 1080 JPEG, cropped from the middle.")
   }
+
+  // MARK: - 20. Bigger is said as the menu says it
+
+  private func written(_ bytes: Int, from before: Int) throws -> String? {
+    let place = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: place) }
+    let output = place.appendingPathComponent("out.pdf")
+    try Data(repeating: 0, count: bytes).write(to: output)
+    let source = ProcessableFile(url: place.appendingPathComponent("in.rtf"), fileType: .rtf, fileName: "in.rtf", fileSize: Int64(before), dimensions: nil)
+    return BatchViewModel.saving(from: [output], sources: [source])
+  }
+
+  func test_aResultFarBigger_saysBigger_withoutAPercentage() throws {
+    let said = try XCTUnwrap(written(14_000, from: 43))
+    XCTAssertEqual(said, "14 kB written, bigger")
+  }
+
+  func test_aResultSmaller_stillSaysHowMuch() throws {
+    XCTAssertEqual(try written(250, from: 1000), "250 bytes written, 75% smaller")
+  }
 }
