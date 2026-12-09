@@ -744,6 +744,12 @@ final class MediaProcessor: FileProcessor, @unchecked Sendable {
       let share = Int64(Double(whole) * Double(quality) / 100)
       limit = min(limit ?? share, share)
     }
+    // Not made larger, no heavier than it was. A film played faster has more
+    // pictures a second, so its own rate says nothing about it.
+    if edit.pace == 1, let seconds = try? await asset.load(.duration).seconds,
+       let ceiling = await FilmRate.ceiling(of: source, writtenBy: session.presetName, at: resizing?.renderSize, seconds: seconds) {
+      limit = min(limit ?? ceiling, ceiling)
+    }
     if let limit, session.presetName != AVAssetExportPresetPassthrough { session.fileLengthLimit = limit }
     // Left as it was encoded, a part keeps the pictures before it, hidden: a
     // player is told to skip them, and whoever opens the file can see them.
