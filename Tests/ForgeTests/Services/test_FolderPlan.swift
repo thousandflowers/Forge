@@ -75,8 +75,9 @@ final class FolderPlanTests: BaseTestCase {
     // Named as one file resized alone is: with its width after it.
     XCTAssertEqual(contents(of: out), ["inside", "notes.json", "photo-100.png"])
     XCTAssertEqual(width(of: out.appendingPathComponent("photo-100.png")), 100)
-    XCTAssertEqual(contents(of: out.appendingPathComponent("inside")), ["deep_50px-50.png"], "the file's own words stay, as they do for one file alone")
-    XCTAssertEqual(width(of: out.appendingPathComponent("inside/deep_50px-50.png")), 50, "the file's own word beats the folder's")
+    // The size its name already says is not said again after it.
+    XCTAssertEqual(contents(of: out.appendingPathComponent("inside")), ["deep_50px.png"], "the file's own words stay, as they do for one file alone")
+    XCTAssertEqual(width(of: out.appendingPathComponent("inside/deep_50px.png")), 50, "the file's own word beats the folder's")
     XCTAssertEqual(contents(of: root), ["inside_q60", "notes.json", "photo.png"], "the original is as it was")
     XCTAssertEqual(width(of: root.appendingPathComponent("photo.png")), 400)
   }

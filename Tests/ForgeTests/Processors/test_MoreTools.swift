@@ -165,7 +165,8 @@ final class ArchiveTests: ToolTestCase {
     let source = path("a.7z")
     try Data("not an archive".utf8).write(to: source)
     let said = await reason { _ = try await self.run([], on: source, to: .zip) }
-    XCTAssertTrue(said.contains("a.7z cannot be read"), said)
+    // Text named .7z is said to be text, more use than "cannot be read".
+    XCTAssertTrue(said.contains("a.7z holds text"), said)
   }
 }
 
