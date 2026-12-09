@@ -155,7 +155,11 @@ final class ImageProcessor: FileProcessor, @unchecked Sendable {
         return false
       }
       let isResized = asksASize && rendered.first.map { CGSize(width: $0.image.width, height: $0.image.height) != upright } ?? false
-      let options = destinationOptions(for: outputUTI, operations: operations, source: source, isResized: isResized, density: density)
+      var options = destinationOptions(for: outputUTI, operations: operations, source: source, isResized: isResized, density: density)
+      // A page is as large as its DPI says, and 1 DPI says 1600 inches.
+      if outputUTI.conforms(to: .pdf), let first = rendered.first {
+        Self.say(Paper.dpi((options[kCGImagePropertyDPIWidth] as? NSNumber)?.doubleValue, pixels: CGSize(width: first.image.width, height: first.image.height)), in: &options)
+      }
       // How many times it plays is the animation's own; it used to come out
       // as "for ever" whatever it had been.
       extras = try writeFrames(
