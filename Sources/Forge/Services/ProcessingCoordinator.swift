@@ -515,7 +515,9 @@ actor ProcessingCoordinator {
   /// empty file in its place, and the original went all the same. It goes to
   /// the Trash: deleted outright, a move was the one thing Forge did that
   /// could not be taken back.
-  private func removeSource(of file: ProcessableFile, unlessAmong written: [URL]) throws {
+  /// - Parameter keptInBackups: true where Backups already holds it, as
+  ///   `--overwrite` keeps it: the Trash would hold a second copy.
+  private func removeSource(of file: ProcessableFile, unlessAmong written: [URL], keptInBackups: Bool = false) throws {
     let source = file.url.standardizedFileURL
     guard !written.contains(where: { $0.standardizedFileURL == source }),
           FileManager.default.fileExists(atPath: source.path) else { return }
@@ -528,6 +530,10 @@ actor ProcessingCoordinator {
         ProcessingError.conversionFailed(reason: "\(problem) \(file.fileName) was left where it was."),
         at: folder, for: file.fileName
       )
+    }
+    if keptInBackups {
+      try FileManager.default.removeItem(at: source)
+      return
     }
     do {
       _ = try persistence.trash(source)
@@ -726,7 +732,7 @@ actor ProcessingCoordinator {
 
     if plan.removesSource {
       do {
-        try removeSource(of: file, unlessAmong: [committed.primary] + committed.extras)
+        try removeSource(of: file, unlessAmong: [committed.primary] + committed.extras, keptInBackups: backup != nil)
       } catch {
         // What arrived is not whole, and is not left looking like a result.
         ([committed.primary] + committed.extras).forEach { try? FileManager.default.removeItem(at: $0) }
