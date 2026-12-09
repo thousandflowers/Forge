@@ -116,4 +116,15 @@ final class SbavatureConvertTests: BaseTestCase {
     }
     XCTAssertEqual(tools.count, Set(tools.map(\.kind)).count, "\(tools.map(\.title))")
   }
+
+  // MARK: - 30. The File menu says what the bar under the list says
+
+  func test_whenToStart_isSaidTheSameInTheMenuAndInTheBar() {
+    XCTAssertEqual(StartChoices.label(for: nil), "Start now")
+    let later = Date(timeIntervalSince1970: 1_800_000_000)
+    XCTAssertEqual(StartChoices.label(for: later), "Starts at \(later.formatted(date: .omitted, time: .shortened))")
+    XCTAssertEqual(StartChoices.title(15), "Start in 15 minutes")
+    XCTAssertEqual(StartChoices.title(60), "Start in 1 hour")
+    XCTAssertEqual(StartChoices.title(180), "Start in 3 hours")
+  }
 }

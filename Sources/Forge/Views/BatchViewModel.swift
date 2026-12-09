@@ -468,16 +468,23 @@ struct StartChoices: View {
 
   var body: some View {
     // A toggle, so the check is the menu's own and lines up with the others.
-    Toggle("Now", isOn: Binding(get: { batch.startsAt == nil }, set: { if $0 { batch.startsAt = nil } }))
+    Toggle(Self.label(for: nil), isOn: Binding(get: { batch.startsAt == nil }, set: { if $0 { batch.startsAt = nil } }))
     ForEach(Self.waits, id: \.self) { minutes in
       Button(Self.title(minutes)) {
         batch.startsAt = Date().addingTimeInterval(Double(minutes) * 60)
       }
     }
-    if let startsAt = batch.startsAt { Text("At \(startsAt.formatted(date: .omitted, time: .shortened))") }
   }
 
-  private static func title(_ minutes: Int) -> String {
-    minutes < 60 ? "In \(minutes) minutes" : "In \(Counting.counted(minutes / 60, "hour", "hours"))"
+  /// What the control says, in the bar under the list and as the File
+  /// menu's item, the same words in both: "Start now", "Starts at 10:30".
+  static func label(for startsAt: Date?) -> String {
+    startsAt.map { "Starts at \($0.formatted(date: .omitted, time: .shortened))" } ?? "Start now"
+  }
+
+  /// A wait, said as one: "In 1 hour" under "Start Next Conversion" did not
+  /// read as a time to start.
+  static func title(_ minutes: Int) -> String {
+    "Start in " + (minutes < 60 ? "\(minutes) minutes" : Counting.counted(minutes / 60, "hour", "hours"))
   }
 }

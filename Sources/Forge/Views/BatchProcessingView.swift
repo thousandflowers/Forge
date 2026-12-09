@@ -300,7 +300,7 @@ struct BatchProcessingView: View {
       Menu {
         StartChoices(batch: vm)
       } label: {
-        Label(vm.startsAt.map { "Starts at \($0.formatted(date: .omitted, time: .shortened))" } ?? "Start now", systemImage: "clock")
+        Label(StartChoices.label(for: vm.startsAt), systemImage: "clock")
       }
       .menuStyle(.borderlessButton)
       .fixedSize()
