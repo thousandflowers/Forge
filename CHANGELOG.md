@@ -316,6 +316,11 @@ the commits; this is what somebody using it would notice.
 
 ### Fixed
 
+- **The menu beside the pointer came after the hand in jerks.** Every time
+  what was held passed from one choice to the next, the whole list of
+  choices was worked out again, formats sorted and all. It is worked out
+  once. And the menu keeps still now: a choice lights up under what is
+  held, and nothing grows, unfolds or folds away.
 - **Files of several kinds, let go on the menu.** Dragged together with the
   key held, a photo, a sound and a PDF brought up *Each its usual way*, and
   letting go on it did nothing: it could only be clicked. It takes them now,

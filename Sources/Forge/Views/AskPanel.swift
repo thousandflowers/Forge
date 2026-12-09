@@ -281,7 +281,10 @@ struct AskView: View {
   var isOpen = false
   var notch: NotchReveal?
   let close: () -> Void
-  @Environment(\.accessibilityReduceMotion) private var isStill
+  /// The menu keeps still. A choice lights up under what is held and the rest
+  /// is there or is not: the tiles that grew, the sections that came out one
+  /// after another and the choices that folded away were tried, and not liked.
+  private let isStill = true
   @State private var typed: [AskRequest.Question: String] = [:]
   @State private var hovered: DropTiles.Tile?
   @State private var hoversUsual = false

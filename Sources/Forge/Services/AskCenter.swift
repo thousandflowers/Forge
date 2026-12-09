@@ -127,13 +127,27 @@ final class AskSession: ObservableObject {
 
   var isWorking: Bool { if case .working = state { return true } else { return false } }
 
+  /// Worked out once for these files and these controls. The menu asks for
+  /// each section's several times whenever it is drawn, and it is drawn
+  /// whenever what is held passes from one choice to the next: worked out
+  /// afresh, the formats were sorted a hundred times a second and the menu
+  /// came after the hand in jerks.
   func choices(for question: AskRequest.Question) -> [AskOptions.Choice] {
+    let controls = DoThisTo.chosen
+    if offered.controls != controls { offered = (controls, [:]) }
+    if let known = offered.choices[question] { return known }
     let found = AskOptions.choices(for: question, files: files)
-    guard question == .forYou else { return found }
-    return found + suggested.map { AskOptions.Choice(label: $0.name, value: .preset($0)) }
+    let all = question == .forYou ? found + suggested.map { AskOptions.Choice(label: $0.name, value: .preset($0)) } : found
+    offered.choices[question] = all
+    return all
   }
 
-  private func lookUp() { suggested = suggest?(files) ?? [] }
+  private var offered: (controls: [String: [String]], choices: [AskRequest.Question: [AskOptions.Choice]]) = ([:], [:])
+
+  private func lookUp() {
+    suggested = suggest?(files) ?? []
+    offered.choices = [:]
+  }
 
   /// The questions these files can really be asked.
   var questions: [AskRequest.Question] {

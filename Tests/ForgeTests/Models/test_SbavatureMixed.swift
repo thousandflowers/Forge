@@ -123,6 +123,26 @@ final class SbavatureMixedTests: BaseTestCase {
     XCTAssertNil(session.answers[.format], "it is not a format, and is not kept as one")
   }
 
+  /// The menu is drawn again whenever what is held passes to another choice.
+  /// Its choices are worked out once, and again when what they come from changes.
+  @MainActor
+  func test_theMenusChoicesAreRemembered_untilTheFilesOrTheControlsChange() throws {
+    defer { DoThisTo.chosen = [:] }
+    let photo = try ProcessableFile(url: try Fixture.image(at: path("photo.png")))
+    let sound = try ProcessableFile(url: try Fixture.audio(at: path("sound.wav")))
+    let session = AskSession(request: AskRequest(word: .everything, over: nil), file: photo, convert: { _, _ in [] })
+
+    let tools = session.choices(for: .tool).map(\.label), formats = session.choices(for: .format).map(\.label)
+    XCTAssertGreaterThan(tools.count, 1)
+    XCTAssertEqual(session.choices(for: .tool).map(\.label), tools)
+
+    DoThisTo.chosen = [ConvertKind.image.rawValue: ["gray"]]
+    XCTAssertEqual(session.choices(for: .tool).count, 1, "the controls were changed, in the menu itself")
+
+    session.files = [sound]
+    XCTAssertNotEqual(session.choices(for: .format).map(\.label), formats, "another file in the hand")
+  }
+
   @MainActor
   func test_filesOfOneKindAreAskedAsBefore() throws {
     let photo = try ProcessableFile(url: try Fixture.image(at: path("photo.png")))
