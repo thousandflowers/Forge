@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import UniformTypeIdentifiers
 
 /// Runs conversions, decides where their output lands, and keeps every write
@@ -863,10 +864,10 @@ actor ProcessingCoordinator {
     let outputExtension = asked
       ?? ((format.tags[.filenameExtension] ?? []).contains(own.lowercased()) ? own : nil)
       ?? FormatCatalog.fileExtension(for: format) ?? own
-    let suffix = Self.sizeSuffix(for: preset)
     let context = Self.nameContext(
       for: file, preset: preset, operations: operations, extension: outputExtension, counter: counter
     )
+    let suffix = Self.sizeSuffix(for: preset, file: file, name: context.name)
 
     switch destinationMode {
     case .overwrite:
@@ -1109,15 +1110,30 @@ actor ProcessingCoordinator {
   /// A resize puts its size in the name. Converting one picture to three sizes
   /// used to give `photo.jpg`, `photo 2.jpg` and `photo 3.jpg`, which says
   /// nothing about which is which.
-  private static func sizeSuffix(for preset: RulePreset) -> String {
+  ///
+  /// The size is the one made, and is said once: `qa1_600px.png` came out
+  /// `qa1_600px-600`, and 1280 x 720 on a 6000 x 4000 picture, 1080 wide,
+  /// was called `big-1280`.
+  private static func sizeSuffix(for preset: RulePreset, file: ProcessableFile, name: String) -> String {
+    // What the name it is given says already.
+    let named = NameTokens.read(name + "." + file.url.pathExtension)
     // Two shares of one picture are two names as well.
-    if let said = preset.actions.tools.first(where: \.saysASize) { return "-" + said.word }
-    guard let resize = preset.resize else { return "" }
-    switch (resize.width, resize.height) {
-    case let (width?, _): return "-\(width)"
-    case let (nil, height?): return "-\(height)"
-    case (nil, nil): return ""
+    if let said = preset.actions.tools.first(where: \.saysASize) { return named.tools.contains(said) ? "" : "-" + said.word }
+    guard let resize = preset.resize, let asked = resize.width ?? resize.height else { return "" }
+    if let width = resize.width, NameTokens.widths(name + ".x") == [width] { return "" }
+    return "-\(widthMade(by: resize, of: file) ?? asked)"
+  }
+
+  /// The width a box makes: the picture keeps its shape inside it. Nil where
+  /// there is no box, or the picture's size is not known yet.
+  private static func widthMade(by resize: ResizeSpec, of file: ProcessableFile) -> Int? {
+    guard resize.fitMode == .proportional, let width = resize.width, let height = resize.height,
+          var size = file.dimensions.map({ CGSize(width: $0.width, height: $0.height) }), size.width > 0, size.height > 0 else { return nil }
+    // A photograph stored on its side is resized standing up.
+    if let source = CGImageSourceCreateWithURL(file.url as CFURL, nil), ImageProcessor.orientation(of: source).rawValue > 4 {
+      size = CGSize(width: size.height, height: size.width)
     }
+    return Int((size.width * min(CGFloat(width) / size.width, CGFloat(height) / size.height)).rounded())
   }
 
   private static let backupStamp: DateFormatter = {
