@@ -1021,8 +1021,7 @@ final class MediaProcessor: FileProcessor, @unchecked Sendable {
     // to 16 bits, a 24-bit master included, and FLAC was written at 24 from a
     // 16-bit source. A compressed source has no depth of its own and gets 16.
     let description = inputFile.fileFormat.streamDescription.pointee
-    let sourceBits = description.mFormatID == kAudioFormatLinearPCM && description.mBitsPerChannel > 0
-      ? Int(description.mBitsPerChannel) : 16
+    let sourceBits = SampleDepth.of(inputFile)
     let isLossy = formatID == kAudioFormatMPEG4AAC || formatID == kAudioFormatOpus
     let seconds = sourceFormat.sampleRate > 0 ? Double(inputFile.length) / sourceFormat.sampleRate : 0
     let ceiling = ImageProcessor.sizeCeiling(from: operations)
@@ -1188,7 +1187,13 @@ final class MediaProcessor: FileProcessor, @unchecked Sendable {
     format: AVAudioFormat,
     progress: (AVAudioFramePosition) -> Void
   ) throws {
-    let outputFile = try AVAudioFile(forWriting: output, settings: settings)
+    let write: (AVAudioPCMBuffer) throws -> Void
+    if let flac = try SampleDepth.FLAC(output, settings: settings, samples: format) {
+      write = flac.write
+    } else {
+      let outputFile = try AVAudioFile(forWriting: output, settings: settings)
+      write = { try outputFile.write(from: $0) }
+    }
     let chunk: AVAudioFrameCount = 64 * 1024
 
     guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: chunk) else {
@@ -1202,7 +1207,7 @@ final class MediaProcessor: FileProcessor, @unchecked Sendable {
       let remaining = AVAudioFrameCount(min(Int64(chunk), inputFile.length - inputFile.framePosition))
       try inputFile.read(into: buffer, frameCount: remaining)
       guard buffer.frameLength > 0 else { break }
-      try outputFile.write(from: buffer)
+      try write(buffer)
       progress(inputFile.framePosition)
     }
   }

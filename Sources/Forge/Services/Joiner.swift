@@ -292,7 +292,7 @@ enum Joiner {
       let input = try AVAudioFile(forReading: source)
       let written = try target ?? AVAudioFile(forWriting: whole, settings: [
         AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: input.processingFormat.sampleRate,
-        AVNumberOfChannelsKey: min(2, Int(input.processingFormat.channelCount)), AVLinearPCMBitDepthKey: 24, AVLinearPCMIsFloatKey: false,
+        AVNumberOfChannelsKey: min(2, Int(input.processingFormat.channelCount)), AVLinearPCMBitDepthKey: min(SampleDepth.of(input), 24), AVLinearPCMIsFloatKey: false,
       ])
       target = written
       try append(input, named: file.fileName, to: written)
