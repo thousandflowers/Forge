@@ -337,9 +337,6 @@ extension ForgeCommand {
         guard !extensions.isEmpty else { return }
         print("  \((title + ":").padding(toLength: 13, withPad: " ", startingAt: 0)) " + extensions.joined(separator: " "))
       }
-      func names(_ formats: [OutputFormat]) -> [String] {
-        Set(formats.compactMap { $0.type.flatMap(FormatCatalog.fileExtension(for:))?.lowercased() }).sorted()
-      }
       let pandoc = ExternalBridge.pandocFormats
 
       if !writableOnly {
@@ -352,17 +349,27 @@ extension ForgeCommand {
         print("")
       }
       print("Write")
-      row("images", names(OutputFormat.imagesWithTools))
-      row("audio", names(OutputFormat.audio))
-      row("video", names(OutputFormat.video))
-      row("documents", names(OutputFormat.documents))
-      row("data", names(OutputFormat.data))
-      row("subtitles", names(OutputFormat.subtitles))
-      row("3D models", names(OutputFormat.models))
-      row("fonts", names(OutputFormat.fonts))
+      for kind in Self.written { row(kind.title, kind.extensions) }
       if !pandoc.write.isEmpty { row("pandoc", pandoc.write.sorted()) }
       if ExternalTools.locate("ffmpeg") != nil {
         row("ffmpeg", ["sound and video into any container it writes, by extension (see `ffmpeg -muxers`)"])
+      }
+    }
+
+    /// What is written, kind by kind and under the names Read uses. Sound and
+    /// film with what ffmpeg adds: MP3 was missing from audio, and `--to mp3`
+    /// works.
+    static var written: [(title: String, extensions: [String])] {
+      _ = ExternalBridge.ffmpegWrites  // asked now: the kinds below read only what it has said
+      let own: [(ConvertKind, [OutputFormat])] = [
+        (.image, OutputFormat.imagesWithTools), (.audio, OutputFormat.audio), (.video, OutputFormat.video),
+        (.document, OutputFormat.documents), (.data, OutputFormat.data), (.subtitle, OutputFormat.subtitles),
+        (.model, OutputFormat.models), (.font, OutputFormat.fonts),
+      ]
+      return own.map { kind, formats in
+        let tools = [.audio, .video].contains(kind) ? OutputFormat.withTools(for: kind) : []
+        let names = Set((formats + tools).compactMap { $0.type.flatMap(FormatCatalog.fileExtension(for:))?.lowercased() })
+        return (kind.plural, names.sorted())
       }
     }
 

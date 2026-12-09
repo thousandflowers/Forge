@@ -364,6 +364,16 @@ final class SbavatureCLITests: BaseTestCase {
     XCTAssertEqual(contents(of: workspace), ["shoot_1x"], "and nothing is written")
   }
 
+  // MARK: - 46: formats, jobs, a file given twice
+
+  /// `formats` left MP3 out of what it writes, and `--to mp3` works: ffmpeg
+  /// writes it, and what a tool writes was only a line about the tool.
+  func test_formatsListsWhatAToolWritesUnderItsKind() throws {
+    try XCTSkipIf(ExternalTools.locate("ffmpeg") == nil, "ffmpeg writes MP3")
+    let audio = try XCTUnwrap(ForgeCommand.Formats.written.first { $0.title == ConvertKind.audio.plural })
+    XCTAssertTrue(audio.extensions.contains("mp3"), "\(audio.extensions)")
+  }
+
   /// The help as one line: it is wrapped to the width of a terminal.
   private var help: String {
     ForgeCommand.Convert.helpMessage(columns: 10_000).split(whereSeparator: \.isWhitespace).joined(separator: " ")
