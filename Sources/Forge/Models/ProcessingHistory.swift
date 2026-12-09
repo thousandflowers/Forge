@@ -51,6 +51,9 @@ struct ProcessingHistory: Identifiable, Codable, Sendable, Equatable {
   /// What its Undo took away and where it went, for Redo. Nil before Forge
   /// kept it, and once done again.
   @Lenient var undoneTo: Undone? = nil
+  /// What was done otherwise than asked, where it still worked: `Kept
+  /// 0:05–0:06, the clip ends at 0:06.` Optional, so older history decodes.
+  var note: String? = nil
 
   var isUndone: Bool { undoneAt != nil }
 

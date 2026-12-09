@@ -109,7 +109,8 @@ actor ProcessingCoordinator {
           isSomethingElse: preset.tools(for: file).contains(where: \.makesSomethingElse) || ProcessingHistory.isSomethingElse(result.outputURL, than: file.fileType) ? true : nil,
           folder: preset.folderRun,
           words: Self.words(of: file, for: preset),
-          origin: preset.origin
+          origin: preset.origin,
+          note: result.note
         )
         // The record is bookkeeping. A conversion whose output is written and
         // whose history could not be saved is a conversion that worked.
@@ -383,7 +384,8 @@ actor ProcessingCoordinator {
       outputDimensions: nil,
       duration: combined.duration,
       additionalOutputs: [],
-      appliedQuality: combined.appliedQuality
+      appliedQuality: combined.appliedQuality,
+      note: combined.note
     )
   }
 
@@ -436,7 +438,8 @@ actor ProcessingCoordinator {
       // folder did not know they were Forge's.
       additionalOutputs: first.additionalOutputs
         + results.dropFirst().flatMap { [$0.outputURL] + $0.additionalOutputs },
-      appliedQuality: first.appliedQuality
+      appliedQuality: first.appliedQuality,
+      note: results.lazy.compactMap(\.note).first
     )
   }
 
@@ -627,6 +630,7 @@ actor ProcessingCoordinator {
     if operations.tools.contains(.lock), UTType(filenameExtension: plan.workURL.pathExtension) != .pdf {
       throw ProcessingError.conversionFailed(reason: "Only a PDF can have a password put on it.")
     }
+    let note = try await PartAsked.note(for: operations, on: source)
     attempt = try await WholeFileTools.attempt(operations, on: source, of: file.fileType, to: plan.workURL, progress: progress)
     // Asked for nothing its pixels show, a picture keeps them as they are.
     if attempt == nil, FormatCatalog.isReadableImage(file.fileType) {
@@ -730,7 +734,8 @@ actor ProcessingCoordinator {
       duration: result.duration,
       additionalOutputs: committed.extras,
       appliedQuality: result.appliedQuality,
-      backupURL: backup
+      backupURL: backup,
+      note: note ?? result.note
     )
   }
 
