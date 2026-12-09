@@ -22,21 +22,32 @@ enum KeptPixels {
           UTType(filenameExtension: output.pathExtension) == type,
           asked.allSatisfy({ keepsPixels($0, of: type) }),
           let read = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-          let size = upright(read), type.conforms(to: .jpeg),
-          // Said as it would be said of the photo written again, but for which
-          // way up: these pixels are still the way they were stored.
-          let written = try? JPEGHead.rewrite(input, size: stored(read), saying: PrivacyFilter.filter(
-            ImageProcessor.carried(read, turned: (read[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1), by: operations
-          )),
+          let size = upright(read),
+          let written = rewritten(input, as: type, read: read, by: operations),
+          // A ceiling it does not fit as it is is reached the usual way.
+          ImageProcessor.sizeCeiling(from: operations).map({ written.count <= $0 }) ?? true,
           (try? written.write(to: output)) != nil else { return nil }
     return ProcessingResult(outputURL: output, outputSize: Int64(written.count), outputDimensions: size, duration: Date().timeIntervalSince(start))
   }
 
-  /// What leaves the pixels as they are: the same format, and what is said about them.
+  /// The file as it is, where nothing it says is to change: written again it
+  /// was heavier for nothing, 130 KB to 140 and a PNG 4.7 KB to 17. A JPEG
+  /// that is to say less says it around the pixels it has.
+  private static func rewritten(_ input: URL, as type: UTType, read: [CFString: Any], by operations: [Operation]) -> Data? {
+    if (PrivacyFilter.filter(read, by: operations) as NSDictionary).isEqual(to: read) { return try? Data(contentsOf: input) }
+    guard type.conforms(to: .jpeg) else { return nil }
+    // Said as it would be said of the photo written again, but for which way
+    // up: these pixels are still the way they were stored.
+    let turned = (read[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
+    return try? JPEGHead.rewrite(input, size: stored(read), saying: PrivacyFilter.filter(ImageProcessor.carried(read, turned: turned), by: operations))
+  }
+
+  /// What leaves the pixels as they are: the same format, what is said about
+  /// them, and a ceiling the file may fit already.
   private static func keepsPixels(_ operation: Operation, of type: UTType) -> Bool {
     switch operation {
     case .convertFormat(let target): return target == type
-    case .stripMetadata, .tool(.without), .tool(.roughGPS): return true
+    case .stripMetadata, .tool(.without), .tool(.roughGPS), .limitSize: return true
     default: return false
     }
   }

@@ -88,4 +88,41 @@ final class SbavaturePixelsTests: BaseTestCase {
     let expected = PrivacyFilter.snapped(latitude: 45.4408, longitude: 12.3155, within: 10)
     XCTAssertEqual((gps[kCGImagePropertyGPSLatitude] as? NSNumber)?.doubleValue ?? 0, expected.latitude, accuracy: 0.0001)
   }
+
+  // MARK: - Item 8: never heavier for nothing
+
+  /// `_max2MB` on a 130 KB photo gave 140 KB: it fitted already.
+  func test_aCeilingAPictureFitsAlready_keepsItsBytes() async throws {
+    let source = try photograph("small.jpg")
+    let output = try await convert(source, [.limitSize(bytes: 2_000_000)])
+    XCTAssertEqual(try Data(contentsOf: output), try Data(contentsOf: source))
+  }
+
+  /// `--to jpeg` on a JPEG: 130 KB became 140.
+  func test_aJPEGAskedToBeAJPEG_keepsItsBytes() async throws {
+    let source = try photograph("same.jpg")
+    let output = try await convert(source, [.convertFormat(to: .jpeg)])
+    XCTAssertEqual(try Data(contentsOf: output), try Data(contentsOf: source))
+  }
+
+  /// PNG to PNG: 4.7 KB became 17.
+  func test_aPNGAskedToBeAPNG_keepsItsBytes() async throws {
+    let source = try Fixture.image(at: path("flat.png"), width: 400, height: 300)
+    let output = try await convert(source, [.convertFormat(to: .png)])
+    XCTAssertEqual(try Data(contentsOf: output), try Data(contentsOf: source))
+  }
+
+  /// What is asked for outright is done: `_q80` is written again at 80.
+  func test_aQualityAskedFor_isStillWritten() async throws {
+    let source = try photograph("q.jpg")
+    let output = try await convert(source, [.quality(level: 80)])
+    XCTAssertNotEqual(try Data(contentsOf: output), try Data(contentsOf: source))
+  }
+
+  /// A ceiling the picture does not fit is still a ceiling.
+  func test_aCeilingAPictureDoesNotFit_isStillReached() async throws {
+    let source = try Fixture.noise(at: path("noise.png"), width: 400, height: 400)
+    let output = try await convert(source, [.convertFormat(to: .jpeg), .limitSize(bytes: 60_000)])
+    XCTAssertLessThanOrEqual(size(of: output), 60_000)
+  }
 }
