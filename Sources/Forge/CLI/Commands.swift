@@ -105,7 +105,7 @@ struct Convert: AsyncParsableCommand {
       return failed
     }
 
-    private func convert(files: [String], saved: [RulePreset]) async throws -> Int {
+    func convert(files: [String], saved: [RulePreset], persistence: PersistenceManager = .shared) async throws -> Int {
       let (mode, outputURL) = try destination.resolve()
       let settings = settings
       let preset = try recipe.resolve(saved: saved)
@@ -155,7 +155,7 @@ struct Convert: AsyncParsableCommand {
         mode: mode,
         destination: outputURL,
         limit: settings.maxConcurrentNative,
-        coordinator: ProcessingCoordinator(settings: settings)
+        coordinator: ProcessingCoordinator(settings: settings, persistence: persistence)
       ) { event in
         reporter.report(event)
       }

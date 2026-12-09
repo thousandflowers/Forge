@@ -25,7 +25,7 @@ struct DestinationOptions: ParsableArguments {
   @Option(name: [.customShort("o"), .long], help: "Folder to write converted files into.")
   var out: String?
 
-  @Flag(help: "Move the originals instead of copying them.")
+  @Flag(help: "Remove the originals after converting (they go to the Trash).")
   var move = false
 
   @Flag(help: "Replace the originals in place. Keeps a backup unless --no-backup.")
