@@ -110,7 +110,8 @@ final class RetypeTests: ToolTestCase {
     let coordinator = ProcessingCoordinator(settings: AppSettings(), persistence: store)
     let entry = try await coordinator.processFile(try ProcessableFile(url: try job.putBack(wrong)), with: job.preset, destinationMode: .overwrite) { _ in }
     XCTAssertEqual(entry.outputs.count, 3)
-    XCTAssertEqual(entry.outputURL?.lastPathComponent, "doc.jpg")
+    // Pages are numbered from the first, as every set of pages is.
+    XCTAssertEqual(entry.outputURL?.lastPathComponent, "doc-001.jpg")
     XCTAssertTrue(entry.outputs.allSatisfy { Signature.fits($0, "jpg") == true })
     XCTAssertTrue(Undo.isPossible(for: entry))
     let kept = FileManager.default.enumerator(at: store.root, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL }.filter { $0.pathExtension == "pdf" } ?? []

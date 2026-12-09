@@ -577,7 +577,8 @@ final class MultiFrameTests: BaseTestCase {
     ) { _ in }
 
     XCTAssertEqual(entry.status, .completed)
-    XCTAssertEqual(contents(of: destination), ["loop-002.jpg", "loop-003.jpg", "loop-004.jpg", "loop.jpg"])
+    // Numbered from the first, so the first sorts first.
+    XCTAssertEqual(contents(of: destination), ["loop-001.jpg", "loop-002.jpg", "loop-003.jpg", "loop-004.jpg"])
   }
 
   func test_frameDelaysAreCarriedAcross() async throws {
@@ -673,7 +674,7 @@ final class VideoToImagesTests: BaseTestCase {
     XCTAssertEqual(contents(of: destination), ["clip"])
     let frames = contents(of: destination.appendingPathComponent("clip"))
     XCTAssertGreaterThan(frames.count, 8)
-    XCTAssertTrue(frames.contains("clip.png"))
+    XCTAssertTrue(frames.contains("clip-001.png"))
     XCTAssertTrue(frames.contains("clip-002.png"))
   }
 

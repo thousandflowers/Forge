@@ -826,6 +826,16 @@ actor ProcessingCoordinator {
       folder = home
     }
 
+    // Pages and frames are numbered from the first: `three-001.png` beside
+    // `three-002.png`. Left plain, the first sorted after the rest in the Finder.
+    if let digits = Self.pageDigits(of: extras, workBase: workBase) {
+      let ext = primary.pathExtension
+      let name = "\(finalBase)-" + String(repeating: "0", count: digits - 1) + "1"
+      let numbered = try reserveUniqueURL(primary.deletingLastPathComponent().appendingPathComponent(ext.isEmpty ? name : "\(name).\(ext)"))
+      _ = try fileManager.replaceItemAt(numbered, withItemAt: primary)
+      primary = numbered
+    }
+
     let moved = try extras.map { extra -> URL in
       let suffix = extra.deletingPathExtension().lastPathComponent.replacingOccurrences(of: workBase, with: "")
       let ext = extra.pathExtension
@@ -845,6 +855,16 @@ actor ProcessingCoordinator {
     }
 
     return (primary, moved)
+  }
+
+  /// How many digits the page numbers of `extras` have, where every one is a
+  /// page or frame after the first (`work-002.png`). Nil where there are none,
+  /// or where one is a companion of another name, such as an OBJ's `.mtl`.
+  static func pageDigits(of extras: [URL], workBase: String) -> Int? {
+    let suffixes = extras.map { $0.deletingPathExtension().lastPathComponent.replacingOccurrences(of: workBase, with: "") }
+    let arePages = suffixes.allSatisfy { $0.count >= 4 && $0.first == "-" && $0.dropFirst().allSatisfy(\.isASCII) && $0.dropFirst().allSatisfy(\.isNumber) }
+    guard arePages, let shortest = suffixes.map(\.count).min() else { return nil }
+    return shortest - 1
   }
 
   private func backUp(_ url: URL) throws -> URL {

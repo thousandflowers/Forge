@@ -300,6 +300,11 @@ the commits; this is what somebody using it would notice.
 
 ### Fixed
 
+- **The first page sorted last.** A PDF made into pictures, an animation
+  or a film taken apart into frames came out as `three.png`, `three-002.png`,
+  `three-003.png`, and the Finder put the first after the rest. Every page
+  and frame is numbered now, the first too: `three-001.png`. One page alone
+  has no number.
 - **`--move` deleted the originals.** They now go to the Trash, from the
   command line and from a folder set to remove them, and the help says so.
 - **A picture at 1 DPI made a PDF page 1,600 inches wide.** A density under
