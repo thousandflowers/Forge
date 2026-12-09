@@ -407,6 +407,8 @@ struct AskView: View {
         url: outputs.first ?? session.files[0].url, size: Self.frame(for: session.files.count == 1 ? session.files[0].dimensions : nil),
         look: foreseen?.look ?? .same, radius: Self.inset
       )
+      // Cross-faded with the line under the name, or the picture jumped.
+      .animation(Motion.unlessStill(Self.fade, isStill), value: foreseen?.look)
       .modifier(DraggedOut(file: outputs.first))
       VStack(alignment: .leading, spacing: 2) {
         Text(name).font(.system(size: 14, weight: .semibold)).lineLimit(1).truncationMode(.middle)

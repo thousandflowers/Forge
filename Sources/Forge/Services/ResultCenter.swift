@@ -123,6 +123,9 @@ final class ResultCenter: ObservableObject {
   @Published var nearFileFallback: AppSettings.NearFileFallback = .corner
   /// Where a card meant for beside its file was put, decided as it came.
   private var spots: [UUID: AppSettings.NearFileSpot] = [:]
+  /// Runs what is given once the notch is not busy saying that something is
+  /// being converted: what that came to comes out of it after, not over it.
+  var whenNotchIsFree: (@escaping @MainActor () -> Void) -> Void = { $0() }
   /// Whether the Finder is in front, and where it shows a file.
   var finderInFront: () -> Bool
   var findInFinder: (URL) -> NSRect?

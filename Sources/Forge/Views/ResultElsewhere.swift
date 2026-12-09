@@ -14,6 +14,19 @@ private func floatingPanel(title: String) -> NSPanel {
   return panel
 }
 
+/// What a panel that was off the screen holds: nothing, until it is on it.
+/// A card already there when the panel comes up is found there, not seen to
+/// come; let in a moment later, it comes as it should.
+@MainActor
+final class ComingIn: ObservableObject {
+  @Published private(set) var isOpen = false
+
+  func close() { isOpen = false }
+
+  /// On the next turn, once the panel is drawn on the screen.
+  func open() { DispatchQueue.main.async { [weak self] in self?.isOpen = true } }
+}
+
 // MARK: - Next to the file
 
 /// What came of a conversion, in a small label beside the file in the Finder,
@@ -22,12 +35,13 @@ private func floatingPanel(title: String) -> NSPanel {
 final class ResultNearFile {
   private let center: ResultCenter
   private let panel = floatingPanel(title: "Forge result")
+  private let arrival = ComingIn()
   private var watching: AnyCancellable?
   private static let size = NSSize(width: 460, height: 80)
 
   init(center: ResultCenter) {
     self.center = center
-    panel.contentView = NSHostingView(rootView: ResultCapsuleHost(center: center))
+    panel.contentView = NSHostingView(rootView: ResultCapsuleHost(center: center, arrival: arrival))
     watching = center.$cards.sink { [weak self] _ in
       DispatchQueue.main.async { if self?.center.shown(in: .nearFile).isEmpty == true { self?.panel.orderOut(nil) } }
     }
@@ -40,7 +54,10 @@ final class ResultNearFile {
     let frame = NSRect(x: anchor.x - Self.size.width / 2, y: anchor.y - Self.size.height, width: Self.size.width, height: Self.size.height)
     let screen = (NSScreen.screens.first { $0.frame.contains(anchor) } ?? NSScreen.main)?.visibleFrame ?? frame
     panel.setFrame(Self.inside(frame, screen), display: true)
+    guard !panel.isVisible else { return }
+    arrival.close()
     panel.orderFrontRegardless()
+    arrival.open()
   }
 
   /// Kept on the screen it is meant for.
@@ -54,14 +71,15 @@ final class ResultNearFile {
 
 private struct ResultCapsuleHost: View {
   @ObservedObject var center: ResultCenter
+  @ObservedObject var arrival: ComingIn
 
   var body: some View {
     VStack {
-      if let card = center.shown(in: .nearFile).last { ResultCapsule(center: center, card: card).id(card.id).transition(.opacity) }
+      if arrival.isOpen, let card = center.shown(in: .nearFile).last { ResultCapsule(center: center, card: card).id(card.id).transition(.opacity) }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .padding(.top, 8)
-    .animation(.easeOut(duration: 0.15), value: center.shown(in: .nearFile).map(\.id))
+    .animation(.easeOut(duration: 0.15), value: arrival.isOpen ? center.shown(in: .nearFile).map(\.id) : [])
   }
 }
 
@@ -147,6 +165,7 @@ enum FinderIcon {
 final class ResultNotch {
   private let center: ResultCenter
   private let panel = floatingPanel(title: "Forge result")
+  private let arrival = ComingIn()
   private var watching: AnyCancellable?
   private static let widest: CGFloat = 520
 
@@ -160,12 +179,15 @@ final class ResultNotch {
   }
 
   func appear() {
-    guard let screen = NSScreen.main else { return }
+    guard !panel.isVisible, let screen = NSScreen.main else { return }
     let top = Self.top(of: screen)
     let size = NSSize(width: Self.widest, height: top.height + NotchSignView.shelf + Hanging.shoulder)
-    panel.contentView = NSHostingView(rootView: ResultNotchHost(center: center, top: top.height, least: NotchSignView.size(around: top.size).width))
+    arrival.close()
+    panel.contentView = NSHostingView(rootView: ResultNotchHost(center: center, arrival: arrival, top: top.height, least: NotchSignView.size(around: top.size).width))
     panel.setFrame(NSRect(origin: NotchShape.origin(of: size, under: top), size: size), display: true)
     panel.orderFrontRegardless()
+    // What the work in the notch came to: it comes out once that is over.
+    center.whenNotchIsFree { [arrival] in arrival.open() }
   }
 
   /// The notch, or where it would be: the menu bar's height, in the middle.
@@ -179,6 +201,8 @@ final class ResultNotch {
 
 private struct ResultNotchHost: View {
   @ObservedObject var center: ResultCenter
+  @ObservedObject var arrival: ComingIn
+  @Environment(\.accessibilityReduceMotion) private var isStill
   /// How tall the notch is: what comes out comes out under it.
   let top: CGFloat
   /// No narrower than the sign it takes the place of.
@@ -186,14 +210,14 @@ private struct ResultNotchHost: View {
 
   var body: some View {
     VStack {
-      if let card = center.shown(in: .notch).last {
+      if arrival.isOpen, let card = center.shown(in: .notch).last {
         ResultFromNotch(center: center, card: card, top: top, least: least)
           .id(card.id)
-          .transition(.scale(scale: 0.6, anchor: .top).combined(with: .opacity))
+          .transition(isStill ? .opacity : .scale(scale: 0.6, anchor: .top).combined(with: .opacity))
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-    .animation(.spring(response: 0.36, dampingFraction: 1), value: center.shown(in: .notch).map(\.id))
+    .animation(.spring(response: 0.36, dampingFraction: 1), value: arrival.isOpen ? center.shown(in: .notch).map(\.id) : [])
     .ignoresSafeArea()
   }
 }

@@ -8,6 +8,7 @@ final class ResultPanel {
   private let panel: NSPanel
   private let host: NSHostingController<ResultCards>
   private let center: ResultCenter
+  private let arrival = ComingIn()
   private static let gap: CGFloat = 18
   /// As long as it takes the cards to come down to where they are going.
   private static let settling = 0.8
@@ -15,7 +16,7 @@ final class ResultPanel {
   init(center: ResultCenter) {
     self.center = center
     let room = Room()
-    host = NSHostingController(rootView: ResultCards(center: center, room: room))
+    host = NSHostingController(rootView: ResultCards(center: center, room: room, arrival: arrival))
     self.room = room
     host.sizingOptions = []
     panel = NSPanel(contentRect: .zero, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
@@ -58,7 +59,9 @@ final class ResultPanel {
     let mouse = NSEvent.mouseLocation
     screen = (NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main)?.visibleFrame
     place(atLeast: 0)
+    arrival.close()
     panel.orderFrontRegardless()
+    arrival.open()
   }
 
   /// There are more cards, or fewer: room is made before they move, and taken
@@ -93,6 +96,7 @@ private struct ResultCards: View {
   static let width: CGFloat = 392
   @ObservedObject var center: ResultCenter
   let room: ResultPanel.Room
+  @ObservedObject var arrival: ComingIn
   @Environment(\.accessibilityReduceMotion) private var isStill
 
   /// Until the others are out of the way, or the one that goes has gone: two
@@ -112,7 +116,7 @@ private struct ResultCards: View {
     // The one that comes is at the bottom, and those before it move up.
     VStack(alignment: .trailing, spacing: 10) {
       if center.more > 0 { MoreCard(count: center.more, open: center.showMore).transition(.opacity) }
-      ForEach(center.shown(in: .corner)) { card in
+      ForEach(arrival.isOpen ? center.shown(in: .corner) : []) { card in
         ResultLine(center: center, card: card).transition(coming)
       }
     }

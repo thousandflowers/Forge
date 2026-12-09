@@ -117,6 +117,7 @@ final class AppModel: ObservableObject {
     self.results.isBeingUndone = { [weak self] in self?.undoing.contains($0) == true }
     self.results.style = loaded.resultStyle
     self.results.nearFileFallback = loaded.nearFileFallback
+    self.results.whenNotchIsFree = { [weak self] then in self?.signs.whenNotchIsFree(then) ?? then() }
     self.results.$next.assign(to: &$nextUndo)
   }
 

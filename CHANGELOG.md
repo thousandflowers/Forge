@@ -287,6 +287,12 @@ the commits; this is what somebody using it would notice.
 
 ### Fixed
 
+- **Results came up without moving.** A card in the corner, beside the file
+  or out of the notch was already there when its panel came up, so it never
+  slid or grew in: it now comes in once the panel is on the screen. Out of the
+  notch it also waits for the work shown there, which it used to cover before
+  its hammer had been seen. And over a choice in the drag menu, the picture
+  now fades with the line under the name instead of jumping.
 - **The menu brought up while dragging did not always go**. Dropped on the
   menu, Esc did nothing, because the app the file came from took the keyboard
   back as its drag ended; the menu now takes it again. And a click elsewhere
