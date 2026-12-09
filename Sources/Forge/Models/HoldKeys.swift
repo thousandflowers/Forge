@@ -41,6 +41,8 @@ struct HoldKeys: OptionSet, Codable, Hashable, Sendable {
   func areHeld(_ flags: NSEvent.ModifierFlags) -> Bool { !isEmpty && HoldKeys(flags) == self }
 
   var symbols: String { Self.all.filter { contains($0.keys) }.map(\.symbol).joined() }
+  /// "Shift", "Control Option": as they are said.
+  var names: String { Self.all.filter { contains($0.keys) }.map(\.name).joined(separator: " ") }
 
   /// With that key in or out. The last one stays: no key at all would be a
   /// menu on every drag, or on none.

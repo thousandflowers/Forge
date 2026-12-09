@@ -867,6 +867,7 @@ final class AppModel: ObservableObject {
     dragMenu.notch = settings.notchZone ? notchZone : nil
     dragMenu.answersKeys = isDragMenuOn
     dragMenu.keys = settings.dragMenuKeys
+    dragMenu.trigger = settings.dragMenuTrigger
     dragMenu.ignored = Set(settings.dragMenuIgnored)
     dragMenu.convert = { [weak self] file, preset in try await self?.convertInHand(file, with: preset) ?? [] }
     dragMenu.cut = { [weak self] file in self?.cut(file) }

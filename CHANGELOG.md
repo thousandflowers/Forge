@@ -7,6 +7,10 @@ the commits; this is what somebody using it would notice.
 
 ### Added
 
+- **Shake a file to open the drag menu.** Settings › Dragging › "Open the
+  menu with": Shift (the keys chosen) or "Shaking the file", one or the
+  other. A shake is three quick turns left and right, each stroke at least
+  30 pt and mostly across; a slow, small, vertical or straight drag is not one.
 - **Next to the file, when the file cannot be found.** With the Finder not
   in front, no Accessibility, or the file not on show, the card goes to the
   corner with its Undo, unless Settings › What you see says "Beside the
@@ -130,6 +134,9 @@ the commits; this is what somebody using it would notice.
 
 ### Changed
 
+- **More room in the sidebar.** Rows are 34 pt with 4 pt between them, the
+  highlight and the icons sit further in, and the highlight has the app's
+  own corners.
 - **One look, one set of words.** Tiles and cards round at 12, boxes,
   rows and editor blocks at 8, all in the same greys; pop-ups are as wide
   as what they show, not their longest choice; on the Automatic tab each

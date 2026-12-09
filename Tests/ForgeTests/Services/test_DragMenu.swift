@@ -46,15 +46,30 @@ final class DragMenuTests: BaseTestCase {
     var files: [URL] = []
     var flags: NSEvent.ModifierFlags = []
     var isDown = false
+    var mouse = NSPoint(x: 500, y: 300)
+    var time: TimeInterval = 0
   }
 
   private let fake = FakeHand()
 
   private func menu() -> DragMenu {
     let fake = fake
-    return DragMenu(hand: .init(
-      changeCount: { fake.count }, files: { fake.files }, flags: { fake.flags }, isDown: { fake.isDown }
+    let menu = DragMenu(hand: .init(
+      changeCount: { fake.count }, files: { fake.files }, mouse: { fake.mouse }, flags: { fake.flags }, isDown: { fake.isDown }
     ), shows: false)
+    menu.now = { fake.time }
+    return menu
+  }
+
+  /// Left and right four times, quickly, looked at as the timer would.
+  private func shake(_ menu: DragMenu) {
+    for stroke in 0..<4 {
+      for _ in 0..<3 {
+        fake.mouse.x += (stroke.isMultiple(of: 2) ? 1 : -1) * 27
+        fake.time += 0.05
+        menu.look()
+      }
+    }
   }
 
   /// Pick something up, as the Finder does it.
@@ -82,6 +97,55 @@ final class DragMenuTests: BaseTestCase {
   }
 
   /// The pasteboard still holds the last drag when text is selected with ⇧.
+  func test_withShaking_aShakeBringsItUp_andTheKeysDoNot() async throws {
+    let menu = menu()
+    menu.trigger = .shake
+    fake.flags = .shift
+    pickUp([try Fixture.image(at: path("a.png"))], with: menu)
+    try await settle()
+    XCTAssertNil(menu.session, "Shift does nothing while shaking opens it")
+    fake.flags = []
+    shake(menu)
+    try await settle()
+    XCTAssertNotNil(menu.session)
+  }
+
+  func test_withShift_aShakeDoesNothing() async throws {
+    let menu = menu()
+    pickUp([try Fixture.image(at: path("a.png"))], with: menu)
+    shake(menu)
+    try await settle()
+    XCTAssertNil(menu.session)
+  }
+
+  func test_aShakeIsSaidOnceADrag_andAgainTheNext() async throws {
+    let menu = menu()
+    menu.trigger = .shake
+    pickUp([try Fixture.image(at: path("a.png"))], with: menu)
+    shake(menu)
+    try await settle()
+    let first = try XCTUnwrap(menu.session)
+    fake.isDown = false
+    try await settle(1)
+    XCTAssertNil(menu.session, "let go of, it goes")
+    pickUp([try Fixture.image(at: path("b.png"))], with: menu)
+    shake(menu)
+    try await settle()
+    let second = try XCTUnwrap(menu.session)
+    XCTAssertFalse(first === second)
+  }
+
+  func test_theTrigger_isKept_andShiftWhereNothingIsSaid() throws {
+    XCTAssertEqual(AppSettings().dragMenuTrigger, .shift)
+    XCTAssertEqual(try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8)).dragMenuTrigger, .shift)
+    var settings = AppSettings()
+    settings.dragMenuTrigger = .shake
+    XCTAssertEqual(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings)).dragMenuTrigger, .shake)
+    XCTAssertEqual(AppSettings.DragMenuTrigger.shift.title(keys: .shift), "Shift")
+    XCTAssertEqual(AppSettings.DragMenuTrigger.shift.caption(keys: .shift), "Hold Shift while you drag a file.")
+    XCTAssertEqual(AppSettings.DragMenuTrigger.shake.caption(keys: .shift), "Drag a file and shake it left and right.")
+  }
+
   func test_anOldDragIsNotANewOne() async throws {
     let menu = menu()
     fake.files = [try Fixture.image(at: path("old.png"))]

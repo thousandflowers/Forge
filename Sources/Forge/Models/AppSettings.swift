@@ -50,6 +50,18 @@ struct AppSettings: Codable, Sendable, Equatable {
   /// Bring the menu up over a file dragged with the keys held.
   var dragMenu: Bool = false
   var dragMenuKeys: HoldKeys = .usual
+  /// What brings the menu up: the keys held, or the file shaken. One or the other.
+  enum DragMenuTrigger: String, Codable, CaseIterable, Sendable {
+    case shift, shake
+
+    /// The keys' own names where they are what brings it up.
+    func title(keys: HoldKeys) -> String { self == .shift ? keys.names : "Shaking the file" }
+    func caption(keys: HoldKeys) -> String {
+      self == .shift ? "Hold \(keys.names) while you drag a file." : "Drag a file and shake it left and right."
+    }
+  }
+
+  var dragMenuTrigger: DragMenuTrigger = .shift
   /// Open the notch for a file that is being dragged.
   var notchZone: Bool = false
   /// Where it is seen that something is being converted, and what came of it.
@@ -263,7 +275,7 @@ extension AppSettings {
     case defaultFitMode, defaultQuality, privacy, nameTemplate, appearance, hidesDockIcon
     case lighterClipboard, lighterRecordings, friendlyDownloads, convertsRenames
     case dragMenu, dragMenuKeys, dragMenuIgnored, menuPresets, spokenLanguage, notchZone, workSign, wordMark, resultStyle
-    case habitsSetAside, historyPictures, nearFileFallback
+    case habitsSetAside, historyPictures, nearFileFallback, dragMenuTrigger
   }
 
   /// Every key is optional on the way in. A setting added in a later version
@@ -288,6 +300,7 @@ extension AppSettings {
     convertsRenames = try c.decodeIfPresent(Bool.self, forKey: .convertsRenames) ?? fresh.convertsRenames
     dragMenu = try c.decodeIfPresent(Bool.self, forKey: .dragMenu) ?? fresh.dragMenu
     dragMenuKeys = try c.decodeIfPresent(HoldKeys.self, forKey: .dragMenuKeys) ?? fresh.dragMenuKeys
+    dragMenuTrigger = (try? c.decodeIfPresent(DragMenuTrigger.self, forKey: .dragMenuTrigger)).flatMap { $0 } ?? fresh.dragMenuTrigger
     dragMenuIgnored = try c.decodeIfPresent([String].self, forKey: .dragMenuIgnored) ?? fresh.dragMenuIgnored
     notchZone = try c.decodeIfPresent(Bool.self, forKey: .notchZone) ?? fresh.notchZone
     workSign = try c.decodeIfPresent(WorkSign.self, forKey: .workSign) ?? fresh.workSign

@@ -187,17 +187,30 @@ struct DraggingTab: View {
 
   var body: some View {
     let isOn = model.settings.dragMenu
+    let keys = model.settings.dragMenuKeys, trigger = model.settings.dragMenuTrigger
     Tile(symbol: "hand.draw", title: "Menu over the file",
-         line: "Drag a file anywhere, hold the keys, drop it on what it should become. The result goes next to the original.",
+         line: "Drag a file anywhere, \(trigger == .shift ? "hold the keys" : "shake it"), drop it on what it should become. The result goes next to the original.",
          isOn: $model.settings.dragMenu) {
-      DragDrawing(keys: model.settings.dragMenuKeys.symbols).padding(.leading, 35).opacity(isOn ? 1 : 0.5)
+      VStack(alignment: .leading, spacing: 10) {
+        DragDrawing(keys: trigger == .shift ? keys.symbols : "↔").opacity(isOn ? 1 : 0.5)
+        HStack(spacing: 8) {
+          Text("Open the menu with")
+          Picker("Open the menu with", selection: $model.settings.dragMenuTrigger) {
+            ForEach(AppSettings.DragMenuTrigger.allCases, id: \.self) { Text($0.title(keys: keys)).tag($0) }
+          }
+          .pickerStyle(.segmented).labelsHidden().fixedSize()
+        }
+        .disabled(!isOn)
+        SettingsCaption(trigger.caption(keys: keys))
+      }
+      .padding(.leading, 35)
     }
     .fixedSize(horizontal: false, vertical: true)
     TilePair(
-      Tile(symbol: "keyboard", title: "Keys to hold", line: "Click, then hold the keys you want.") {
+      Tile(symbol: "keyboard", title: "Keys to hold", line: trigger == .shift ? "Click, then hold the keys you want." : "Not while shaking opens the menu.") {
         KeyRecorder(keys: $model.settings.dragMenuKeys)
       }
-      .disabled(!isOn),
+      .disabled(!isOn || trigger != .shift),
       Tile(symbol: "list.number", title: "Presets in the menu",
            line: model.settings.menuPresets.isEmpty ? "The ones you use on files like this come first." : "In the order you chose them.") {
         MenuPresets(chosen: $model.settings.menuPresets, presets: model.usablePresets)

@@ -25,8 +25,12 @@ final class DragMenu {
   }
 
   var keys = HoldKeys.usual
-  /// Whether holding the keys brings the menu up.
+  /// Whether the menu comes up over a file being dragged at all.
   var answersKeys = true
+  /// What brings it up: the keys held, or the file shaken; never both.
+  var trigger = AppSettings.DragMenuTrigger.shift
+  var now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+  private var shake = ShakeDetector()
   /// Told of every file being dragged, keys or no keys.
   var notch: NotchZone?
   /// Apps it keeps out of: ones that mean something else by the keys.
@@ -128,6 +132,7 @@ final class DragMenu {
     isIgnored = hand.app().map(ignored.contains) ?? false
     guard notch != nil || (answersKeys && !isIgnored) else { return }
     drag += 1
+    shake = ShakeDetector()
     let timer = Timer(timeInterval: Self.interval, repeats: true) { [weak self] _ in
       MainActor.assumeIsolated { self?.look() }
     }
@@ -139,8 +144,18 @@ final class DragMenu {
   func look() {
     guard hand.isDown() else { return released() }
     tellNotch()
-    guard answersKeys, !isIgnored, session == nil, !isReading, keys.areHeld(hand.flags()) else { return }
+    guard answersKeys, !isIgnored, session == nil, !isReading, isAsked() else { return }
     read { [weak self] in self?.show($0) }
+  }
+
+  /// The keys are held, or the file has just been shaken.
+  private func isAsked() -> Bool {
+    switch trigger {
+    case .shift: return keys.areHeld(hand.flags())
+    case .shake:
+      shake = shake.adding(hand.mouse(), at: now())
+      return shake.didShake
+    }
   }
 
   /// What is in the hand, where Forge can do something with it.
@@ -210,6 +225,7 @@ final class DragMenu {
   private func finishWatching() {
     timer?.invalidate()
     timer = nil
+    shake = ShakeDetector()
     isReading = false
     if isCarrying { notch?.ended(at: hand.mouse()) }
     isCarrying = false
