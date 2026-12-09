@@ -354,7 +354,7 @@ final class AppModel: ObservableObject {
     if let watched = folders.first(where: same) { return watched }
     addFolder(
       url: url, presetID: Self.noPreset, mode: Automatic.mode(for: settings),
-      destination: settings.createBackupBeforeOverwrite ? nil : url, subfolders: .none, converts: .renamedOrPlaced
+      destination: settings.createBackupBeforeOverwrite ? nil : url, subfolders: MonitoredFolder.When.nameAsks.off, converts: .renamedOrPlaced
     )
     return folders.first(where: same)
   }

@@ -206,14 +206,16 @@ the commits; this is what somebody using it would notice.
 - **Two formats at most on a preset's card.** Beside In Convert, as on the
   Store's card, then +N for the rest, with room between them and the switch.
 - **Folders: the list, and the one chosen beside it.** On the left every
-  watched folder with what it does in a line, `Renamed → as its name says →
-  next to it`, or Paused. On the right, always open: When, with In
+  watched folder with what it does in a line, `Its name asks → as its name
+  says → next to it`, or Paused. On the right, always open: When, with In
   subfolders too; Makes; Goes to, the same pop-up as Convert; and For
   example, a real file in the folder and what would come of it, worked out
   from those settings. Add folder… watches the folder chosen and shows it
-  there, in place of the sheet with five questions. Every folder set up
-  before reads the same: one renamed or put in a named subfolder is a fourth
-  When of its own.
+  there, in place of the sheet with five questions. When has two answers:
+  Anything arrives, or Its name asks, which is a file renamed to
+  `photo_800px` or put into a folder named `Trip_800px`. In subfolders too,
+  ticked, hears every folder inside it. A folder set up to wait only for a
+  rename, or only for a named subfolder, now hears both.
 - **Settings, one thing to a box.** Five tabs, each a few tiles with an
   icon, a title, a grey line and the switch or control it needs. General
   draws where progress and the result show as they are set; Conversions

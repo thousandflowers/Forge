@@ -245,19 +245,8 @@ private struct FolderPane: View {
     FittedPicker(title: "When", selection: Binding(get: { choice.when }, set: { set(choice.choosing($0)) }),
                  options: MonitoredFolder.When.allCases.map { ($0, $0.title) })
       .fixedSize()
-    HStack(spacing: 8) {
-      Toggle("In subfolders too", isOn: Binding(get: { choice.inSubfolders }, set: { set(choice.ticking($0)) }))
-        .toggleStyle(.checkbox)
-      if choice.inSubfolders, choice.when.choosesWhichSubfolders {
-        Picker("Which subfolders", selection: Binding(get: { choice.subfolders }, set: { set(choice.picking($0)) })) {
-          Text("all of them").tag(MonitoredFolder.Subfolders.all)
-          Text("only those that ask, like \(MonitoredFolder.When.trip)").tag(MonitoredFolder.Subfolders.named)
-        }
-        .labelsHidden()
-        .fixedSize()
-        .controlSize(.small)
-      }
-    }
+    Toggle("In subfolders too", isOn: Binding(get: { choice.inSubfolders }, set: { set(choice.ticking($0)) }))
+      .toggleStyle(.checkbox)
     hint(choice.hint)
     if let refusal { hint(refusal, isTrouble: true) }
   }

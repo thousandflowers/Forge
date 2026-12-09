@@ -6,57 +6,35 @@ import UniformTypeIdentifiers
 /// every folder there is reads as one answer to each and is written back by
 /// them as it was.
 extension MonitoredFolder {
-  /// What has to happen to a file for it to be converted.
+  /// What has to happen to a file for it to be converted: anything that
+  /// arrives, or a file whose name asks, by being renamed or by being put
+  /// into a folder whose name asks.
   enum When: CaseIterable, Hashable {
-    case anything, renamed, lands, renamedOrLands
+    case anything, nameAsks
 
-    var converts: Converts {
+    var converts: Converts { self == .anything ? .everything : .renamedOrPlaced }
+
+    /// A rename alone, or a subfolder alone, is a name asking too: what the
+    /// pane offers before it had two choices.
+    init(_ converts: Converts) { self = converts.isEmpty ? .anything : .nameAsks }
+
+    /// In the pop-up, and in the list before the arrow.
+    var title: String { self == .anything ? "Anything arrives" : "Its name asks" }
+
+    /// Which subfolders are watched with the box off, and ticked. A name
+    /// asking hears a file put into a subfolder that asks, box or no box.
+    var off: Subfolders { self == .anything ? .none : .named }
+
+    /// The line under it, the box as it is.
+    func hint(inSubfolders: Bool) -> String {
       switch self {
-      case .anything: return .everything
-      case .renamed: return .renamed
-      case .lands: return .placed
-      case .renamedOrLands: return .renamedOrPlaced
+      case .anything:
+        return inSubfolders ? "Whatever lands here or in any folder inside it is converted." : "Whatever lands in the folder is converted."
+      case .nameAsks:
+        let line = "Rename a file to photo\(WordMark.word(Self.word)), or put it into a folder named \(Self.trip)"
+        return line + (inSubfolders ? ", here or in any folder inside it." : ".")
       }
     }
-
-    init(_ converts: Converts) { self = Self.allCases.first { $0.converts == converts } ?? .renamedOrLands }
-
-    var title: String {
-      switch self {
-      case .anything: return "Anything arrives"
-      case .renamed: return "A file is renamed"
-      case .lands: return "A file lands in a subfolder that asks, like \(Self.trip)"
-      case .renamedOrLands: return "A file is renamed, or lands in a subfolder that asks"
-      }
-    }
-
-    /// The one line under it.
-    var hint: String {
-      switch self {
-      case .anything: return "Whatever lands in the folder is converted."
-      case .renamed: return "A file is left alone until its name says what it wants, like photo\(WordMark.word(Self.word))."
-      case .lands: return "A file put into \(Self.trip) is converted as it lands. Renaming one does nothing."
-      case .renamedOrLands: return "Rename a file to photo\(WordMark.word(Self.word)), or put it into \(Self.trip)."
-      }
-    }
-
-    /// In the list, before the arrow.
-    var short: String {
-      switch self {
-      case .anything: return "Anything arrives"
-      case .renamed: return "Renamed"
-      case .lands: return "Lands in a subfolder that asks"
-      case .renamedOrLands: return "Renamed, or lands in a subfolder that asks"
-      }
-    }
-
-    /// Which subfolders are watched with the box off, and ticked. A file put
-    /// into a named subfolder needs those watched, box or no box.
-    var off: Subfolders { self == .lands ? .named : .none }
-    var on: Subfolders { self == .anything || self == .lands ? .all : .named }
-    /// Ticked, whether it is all of them or only those that ask. Where only
-    /// those that ask count, ticked is all of them.
-    var choosesWhichSubfolders: Bool { self != .lands }
 
     /// The word an example is written with where nothing has its own.
     static let word = "800px"
@@ -73,20 +51,17 @@ extension MonitoredFolder {
       Choice(when: when, inSubfolders: subfolders != when.off, subfolders: subfolders)
     }
 
-    /// The box ticked or not.
-    func ticking(_ on: Bool) -> Choice { .make(when, on ? when.on : when.off) }
+    /// The box ticked or not: ticked is every subfolder.
+    func ticking(_ on: Bool) -> Choice { .make(when, on ? .all : when.off) }
 
-    /// Another When, the box as it was: what was watched stays watched.
-    func choosing(_ new: When) -> Choice { .make(new, inSubfolders ? subfolders : new.off) }
+    /// Another When, the box as it was.
+    func choosing(_ new: When) -> Choice { .make(new, inSubfolders ? .all : new.off) }
 
-    /// All of them, or only those that ask.
-    func picking(_ which: Subfolders) -> Choice { .make(when, which) }
-
-    /// The line under it. With no subfolder watched, one that asks is not
-    /// heard: what it would take is said instead of promised.
+    /// The line under it. Anything arriving in the subfolders that ask, and
+    /// only those, was a choice once: said as it is until the box is touched.
     var hint: String {
-      guard when == .renamedOrLands, subfolders == .none else { return when.hint }
-      return "Rename a file to photo\(WordMark.word(When.word)). Tick In subfolders too and one put into \(When.trip) counts as well."
+      guard when == .anything, subfolders == .named else { return when.hint(inSubfolders: subfolders == .all) }
+      return "Whatever lands in the folder, or in a subfolder that asks like \(When.trip), is converted."
     }
   }
 
@@ -97,6 +72,17 @@ extension MonitoredFolder {
     var folder = self
     folder.converts = choice.when.converts
     folder.subfolders = choice.subfolders
+    return folder
+  }
+
+  /// As the pane can say it: a name that asks is heard both ways, renamed or
+  /// put into a subfolder that asks, and those subfolders are watched for
+  /// it. Anything arriving is left as it was.
+  var asTheyAskNow: MonitoredFolder {
+    guard !converts.isEmpty else { return self }
+    var folder = self
+    folder.converts = .renamedOrPlaced
+    if folder.subfolders == .none { folder.subfolders = .named }
     return folder
   }
 
@@ -163,17 +149,11 @@ extension MonitoredFolder {
     }
   }
 
-  /// With nothing put into a subfolder heard, only a rename asks.
-  private var heardWhen: When {
-    let when = When(converts)
-    return when == .renamedOrLands && subfolders == .none ? .renamed : when
-  }
-
   // MARK: - In the list
 
-  /// `Renamed → as its name says → next to it`. Nil for what the name says.
+  /// `Its name asks → as its name says → next to it`. Nil for what the name says.
   func summary(presetName: String?) -> String {
-    [heardWhen.short, presetName ?? "as its name says", whereItGoes].joined(separator: " → ")
+    [When(converts).title, presetName ?? "as its name says", whereItGoes].joined(separator: " → ")
   }
 
   // MARK: - For example
@@ -195,11 +175,10 @@ extension MonitoredFolder {
     let file = sample as NSString
     let typed = file.deletingPathExtension + word + (file.pathExtension.isEmpty ? "" : ".\(file.pathExtension)")
     let name: String
-    switch heardWhen {
+    switch When(converts) {
     // A preset takes it as it is; without one, it is the words that say.
     case .anything: name = preset == nil ? typed : sample
-    case .renamed, .renamedOrLands: name = typed
-    case .lands: name = "Trip\(word)/\(sample)"
+    case .nameAsks: name = typed
     }
     let base = preset?.actions ?? []
     let steps = name == sample ? base : NameTokens.applying(to: base, from: typed)

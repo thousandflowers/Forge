@@ -525,7 +525,10 @@ final class MonitoredFolderStorageTests: XCTestCase {
   func test_itIsKept() throws {
     var folder = MonitoredFolder(url: URL(fileURLWithPath: "/tmp/in"), ruleId: UUID(), destinationMode: .overwrite)
     folder.onlyWhenRenamed = true
-    XCTAssertEqual(try JSONDecoder().decode(MonitoredFolder.self, from: JSONEncoder().encode(folder)), folder)
+    // A name asking hears the subfolders that ask: read back as it says.
+    XCTAssertEqual(try JSONDecoder().decode(MonitoredFolder.self, from: JSONEncoder().encode(folder)), folder.asTheyAskNow)
+    let now = folder.asTheyAskNow
+    XCTAssertEqual(try JSONDecoder().decode(MonitoredFolder.self, from: JSONEncoder().encode(now)), now)
   }
 }
 

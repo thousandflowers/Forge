@@ -71,6 +71,8 @@ extension MonitoredFolder {
     // And something to ask it of: see `Subfolders.converts(from:)`.
     let asked = subfolders.converts(from: converts)
     if asked != converts { converts = asked }
+    // Saved when When had four answers: as the two it has now say it.
+    self = asTheyAskNow
   }
 }
 

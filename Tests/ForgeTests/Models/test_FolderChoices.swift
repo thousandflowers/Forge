@@ -28,18 +28,47 @@ final class FolderChoicesTests: XCTestCase {
       XCTAssertEqual(When(when.converts), when, "\(when)")
     }
     XCTAssertEqual(When(.everything), .anything)
-    XCTAssertEqual(When(.renamed), .renamed)
-    XCTAssertEqual(When(.placed), .lands)
-    XCTAssertEqual(When(.renamedOrPlaced), .renamedOrLands)
+    XCTAssertEqual(When(.renamed), .nameAsks)
+    XCTAssertEqual(When(.placed), .nameAsks)
+    XCTAssertEqual(When(.renamedOrPlaced), .nameAsks)
   }
 
-  /// Every folder there can be, read and written back, is the same folder.
-  func test_everyFolderThereIs_readAndWrittenBack_isTheSame() {
-    for converts in [MonitoredFolder.Converts.everything, .renamed, .placed, .renamedOrPlaced] {
+  /// A folder as it was written when When had four answers.
+  private func stored(_ converts: MonitoredFolder.Converts, _ subfolders: MonitoredFolder.Subfolders) throws -> MonitoredFolder {
+    let json: [String: Any] = [
+      "id": UUID().uuidString, "url": root.absoluteString, "ruleId": AppModel.noPreset.uuidString, "destinationMode": "copy_to",
+      "subfolders": subfolders.rawValue, "includeSubfolders": subfolders == .all,
+      "onlyWhenRenamed": !converts.isEmpty, "namesAsk": converts.isEmpty || converts.contains(.renamed),
+      "namedSubfoldersAsk": converts.isEmpty || converts.contains(.placed),
+    ]
+    return try JSONDecoder().decode(MonitoredFolder.self, from: JSONSerialization.data(withJSONObject: json))
+  }
+
+  /// Every pair a folder could be saved with is read as the two choices say
+  /// it: a name asking is heard both ways, and with the box off the
+  /// subfolders that ask are watched for it.
+  func test_everyStoredPair_isReadAsTheTwoChoicesSayIt() throws {
+    let asking: [MonitoredFolder.Subfolders: MonitoredFolder.Subfolders] = [.none: .named, .named: .named, .all: .all]
+    for converts in [MonitoredFolder.Converts.renamed, .placed, .renamedOrPlaced] {
+      for (before, after) in asking {
+        let read = try stored(converts, before)
+        XCTAssertEqual(read.converts, .renamedOrPlaced, "\(converts) \(before)")
+        XCTAssertEqual(read.subfolders, after, "\(converts) \(before)")
+      }
+    }
+    for subfolders in MonitoredFolder.Subfolders.allCases {
+      let read = try stored(.everything, subfolders)
+      XCTAssertEqual(read.converts, .everything)
+      XCTAssertEqual(read.subfolders, subfolders, "anything arriving is left as it was")
+    }
+  }
+
+  /// Every folder there is now, read and written back, is the same folder.
+  func test_everyFolderThereIs_readAndWrittenBack_isTheSame() throws {
+    for converts in [MonitoredFolder.Converts.everything, .renamedOrPlaced] {
       for subfolders in MonitoredFolder.Subfolders.allCases {
-        let before = folder(converts, subfolders)
-        let choice = before.choice
-        let after = before.with(choice)
+        let before = try stored(converts, subfolders)
+        let after = before.with(before.choice)
         XCTAssertEqual(after.converts, before.converts, "\(converts) \(subfolders)")
         XCTAssertEqual(after.subfolders, before.subfolders, "\(converts) \(subfolders)")
       }
@@ -50,49 +79,63 @@ final class FolderChoicesTests: XCTestCase {
     XCTAssertEqual(folder(.everything, .none).choice, .init(when: .anything, inSubfolders: false, subfolders: .none))
     XCTAssertEqual(folder(.everything, .all).choice, .init(when: .anything, inSubfolders: true, subfolders: .all))
     XCTAssertEqual(folder(.everything, .named).choice, .init(when: .anything, inSubfolders: true, subfolders: .named))
-    XCTAssertEqual(folder(.renamedOrPlaced, .none).choice, .init(when: .renamedOrLands, inSubfolders: false, subfolders: .none))
-    // Only into a named subfolder: those are watched whatever the box says.
-    XCTAssertEqual(folder(.placed, .named).choice, .init(when: .lands, inSubfolders: false, subfolders: .named))
-    XCTAssertEqual(folder(.placed, .all).choice, .init(when: .lands, inSubfolders: true, subfolders: .all))
+    // A name asking: the subfolders that ask are heard whatever the box says.
+    XCTAssertEqual(folder(.renamedOrPlaced, .named).choice, .init(when: .nameAsks, inSubfolders: false, subfolders: .named))
+    XCTAssertEqual(folder(.renamedOrPlaced, .all).choice, .init(when: .nameAsks, inSubfolders: true, subfolders: .all))
   }
 
   // MARK: - Changing one answer
 
-  func test_tickingSubfolders_takesTheOnesThatAsk_whereANameAsks_andAllOtherwise() {
-    XCTAssertEqual(folder(.renamed, .none).choice.ticking(true).subfolders, .named)
-    XCTAssertEqual(folder(.renamedOrPlaced, .none).choice.ticking(true).subfolders, .named)
+  func test_ticked_isEverySubfolder_andOff_isWhatWhenNeeds() {
+    XCTAssertEqual(folder(.renamedOrPlaced, .named).choice.ticking(true).subfolders, .all)
+    XCTAssertEqual(folder(.renamedOrPlaced, .all).choice.ticking(false).subfolders, .named)
     XCTAssertEqual(folder(.everything, .none).choice.ticking(true).subfolders, .all)
-    XCTAssertEqual(folder(.placed, .named).choice.ticking(true).subfolders, .all)
-    XCTAssertEqual(folder(.placed, .all).choice.ticking(false).subfolders, .named)
     XCTAssertEqual(folder(.everything, .all).choice.ticking(false).subfolders, .none)
+    XCTAssertEqual(folder(.everything, .named).choice.ticking(false).subfolders, .none)
   }
 
   func test_anotherWhen_keepsTheBoxAsItWas() {
-    let ticked = folder(.renamed, .all).choice.choosing(.anything)
-    XCTAssertEqual(ticked, .init(when: .anything, inSubfolders: true, subfolders: .all))
-    let named = folder(.renamed, .named).choice.choosing(.lands)
-    XCTAssertEqual(named, .init(when: .lands, inSubfolders: false, subfolders: .named), "named is what Lands watches anyway")
-    let off = folder(.everything, .none).choice.choosing(.lands)
-    XCTAssertEqual(off, .init(when: .lands, inSubfolders: false, subfolders: .named))
-    let back = folder(.placed, .named).choice.choosing(.anything)
-    XCTAssertEqual(back, .init(when: .anything, inSubfolders: false, subfolders: .none))
+    XCTAssertEqual(folder(.renamedOrPlaced, .all).choice.choosing(.anything), .init(when: .anything, inSubfolders: true, subfolders: .all))
+    XCTAssertEqual(folder(.renamedOrPlaced, .named).choice.choosing(.anything), .init(when: .anything, inSubfolders: false, subfolders: .none))
+    XCTAssertEqual(folder(.everything, .none).choice.choosing(.nameAsks), .init(when: .nameAsks, inSubfolders: false, subfolders: .named))
+    XCTAssertEqual(folder(.everything, .all).choice.choosing(.nameAsks), .init(when: .nameAsks, inSubfolders: true, subfolders: .all))
   }
 
-  /// With no subfolder watched a file put into Trip_800px is not heard: the
-  /// line under it says so, and does not promise it.
-  func test_theHint_promisesOnlyWhatIsHeard() {
+  /// The line under it, both ways, from the sign in force and the word.
+  func test_theLineUnderIt() {
     WordMark.current = "_"
-    let off = folder(.renamedOrPlaced, .none).choice
-    XCTAssertFalse(off.hint.contains("or put it into"), off.hint)
-    XCTAssertTrue(off.hint.contains("In subfolders too"), off.hint)
-    let on = folder(.renamedOrPlaced, .named).choice
-    XCTAssertTrue(on.hint.contains("or put it into Trip_800px"), on.hint)
+    XCTAssertEqual(folder(.renamedOrPlaced, .named).choice.hint, "Rename a file to photo_800px, or put it into a folder named Trip_800px.")
+    XCTAssertEqual(
+      folder(.renamedOrPlaced, .all).choice.hint,
+      "Rename a file to photo_800px, or put it into a folder named Trip_800px, here or in any folder inside it."
+    )
+    XCTAssertEqual(folder(.everything, .none).choice.hint, "Whatever lands in the folder is converted.")
+    XCTAssertEqual(folder(.everything, .all).choice.hint, "Whatever lands here or in any folder inside it is converted.")
+    XCTAssertEqual(folder(.everything, .named).choice.hint, "Whatever lands in the folder, or in a subfolder that asks like Trip_800px, is converted.")
+    WordMark.current = "-"
+    XCTAssertEqual(folder(.renamedOrPlaced, .named).choice.hint, "Rename a file to photo-800px, or put it into a folder named Trip-800px.")
   }
 
-  func test_onlyWhereANameOrAnythingAsks_isThereAChoiceOfWhichSubfolders() {
-    XCTAssertTrue(When.anything.choosesWhichSubfolders)
-    XCTAssertTrue(When.renamed.choosesWhichSubfolders)
-    XCTAssertFalse(When.lands.choosesWhichSubfolders)
+  /// What the line says is what the folder hears. Box off: a file put into
+  /// Trip_800px in the folder, not one in a plain subfolder. Box on: one in
+  /// any subfolder, renamed or put into a folder that asks however deep.
+  func test_theLine_isWhatIsHeard() {
+    WordMark.current = "_"
+    let says = { (name: String) in name.hasSuffix("_800px") }
+    let off = folder(.renamedOrPlaced, .named), on = folder(.renamedOrPlaced, .all)
+    let trip = root.appendingPathComponent("Trip_800px/a.png"), plain = root.appendingPathComponent("Holiday/a_800px.png")
+    let deep = root.appendingPathComponent("Holiday/Trip_800px/a.png")
+    XCTAssertTrue(off.covers(root.appendingPathComponent("a_800px.png"), says: says))
+    XCTAssertTrue(off.covers(trip, says: says))
+    XCTAssertFalse(off.covers(plain, says: says))
+    XCTAssertFalse(off.covers(deep, says: says))
+    XCTAssertTrue(on.covers(plain, says: says))
+    XCTAssertTrue(on.covers(deep, says: says))
+    for url in [trip, deep] {
+      let arrival = Arrival.of(url, folderPreset: nil, presets: [], onlyWhenRenamed: true, renamed: false,
+                               namedSubfoldersAsk: true, in: PathWords(file: url, root: root))
+      guard case .run = arrival else { return XCTFail("\(url.path): \(arrival)") }
+    }
   }
 
   // MARK: - Goes to
@@ -142,15 +185,15 @@ final class FolderChoicesTests: XCTestCase {
 
   func test_theLineInTheList() {
     WordMark.current = "_"
-    let beside = folder(.renamedOrPlaced, .none)
-    XCTAssertEqual(beside.summary(presetName: nil), "Renamed → as its name says → next to it")
+    let beside = folder(.renamedOrPlaced, .named)
+    XCTAssertEqual(beside.summary(presetName: nil), "Its name asks → as its name says → next to it")
     var replacing = folder(.everything, .none, preset: UUID())
     replacing.destinationMode = .overwrite
     XCTAssertEqual(replacing.summary(presetName: "Compress"), "Anything arrives → Compress → in its place")
-    var moving = folder(.placed, .named, preset: UUID())
+    var moving = folder(.renamedOrPlaced, .all, preset: UUID())
     moving.destinationMode = .moveTo
     moving.destinationURL = URL(fileURLWithPath: "/tmp/Instagram")
-    XCTAssertEqual(moving.summary(presetName: "Square"), "Lands in a subfolder that asks → Square → moved into Instagram")
+    XCTAssertEqual(moving.summary(presetName: "Square"), "Its name asks → Square → moved into Instagram")
   }
 
   /// A folder that does what names say was never asked where: it replaces
@@ -160,10 +203,10 @@ final class FolderChoicesTests: XCTestCase {
     WordMark.current = "_"
     var stored = folder(.renamed, .none)
     stored.destinationMode = .overwrite
-    XCTAssertEqual(stored.asItWorks(backsUp: false).summary(presetName: nil), "Renamed → as its name says → next to it")
+    XCTAssertEqual(stored.asItWorks(backsUp: false).summary(presetName: nil), "Its name asks → as its name says → next to it")
     XCTAssertEqual(stored.asItWorks(backsUp: false).example(for: "a.png", preset: nil).result, "800 px wide, next to it")
     stored.destinationMode = .copyTo
-    XCTAssertEqual(stored.asItWorks(backsUp: true).summary(presetName: nil), "Renamed → as its name says → in its place")
+    XCTAssertEqual(stored.asItWorks(backsUp: true).summary(presetName: nil), "Its name asks → as its name says → in its place")
     var preset = folder(.renamed, .none, preset: UUID())
     preset.destinationMode = .moveTo
     preset.destinationURL = URL(fileURLWithPath: "/tmp/out")
@@ -178,9 +221,6 @@ final class FolderChoicesTests: XCTestCase {
     let example = names.example(for: "holiday.png", preset: nil)
     XCTAssertEqual(example.name, "holiday_800px.png")
     XCTAssertEqual(example.result, "800 px wide, next to it")
-
-    let lands = folder(.placed, .named)
-    XCTAssertEqual(lands.example(for: "holiday.png", preset: nil).name, "Trip_800px/holiday.png")
 
     var anything = folder(.everything, .none)
     anything.destinationMode = .overwrite
@@ -264,6 +304,7 @@ final class FolderPaneInTheAppTests: BaseTestCase {
     let added = try XCTUnwrap(model.watchForNames(place))
     XCTAssertEqual(added.ruleId, AppModel.noPreset)
     XCTAssertEqual(added.converts, .renamedOrPlaced)
+    XCTAssertEqual(added.subfolders, .named, "a file put into Trip_800px asks without the box")
     XCTAssertEqual(model.watchForNames(place)?.id, added.id, "added twice, it is the one there")
     XCTAssertEqual(model.folders.count, 1)
   }
@@ -275,7 +316,7 @@ final class FolderPaneInTheAppTests: BaseTestCase {
     let wider = outer.with(outer.choice.choosing(.anything).ticking(true))
     let why = try XCTUnwrap(model.whyNot(outer, becoming: wider), "everything in Trip would be converted twice")
     XCTAssertTrue(why.contains("Trip"))
-    XCTAssertNil(model.whyNot(outer, becoming: outer.with(outer.choice.choosing(.renamed))), "not watching more is fine")
+    XCTAssertNil(model.whyNot(outer, becoming: outer.with(outer.choice.ticking(false))), "not watching more is fine")
     model.replaceFolder(outer, with: wider)
     XCTAssertEqual(model.folders.first { $0.id == outer.id }?.subfolders, outer.subfolders, "left as it was")
   }
