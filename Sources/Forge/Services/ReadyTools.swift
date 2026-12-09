@@ -35,6 +35,17 @@ extension Tool.Kind {
 }
 
 extension Tool {
+  /// Every tool these files can have as a round control: theirs, the usual
+  /// ones, and one of each other kind.
+  static func gallery(for files: [ProcessableFile]) -> [Tool] {
+    let kinds = Set(files.compactMap { ConvertKind(fileType: $0.fileType) })
+    guard kinds.count == 1, let kind = kinds.first else { return [] }
+    let words = DoThisTo.words(for: kind) + (usual[kind] ?? [])
+    var seen: Set<String> = []
+    return (words.compactMap(Tool.init(word:)) + Kind.allCases.map(\.blank))
+      .filter { tool in files.allSatisfy { tool.suits($0.fileType) } && seen.insert(tool.word).inserted }
+  }
+
   /// Everything that can be done to all of these, what people reach for first.
   /// - Parameter format: what they are made into, whose changes are offered
   ///   as well: an RTF made into a PDF can be divided page by page.

@@ -96,6 +96,13 @@ final class AppModel: ObservableObject {
   /// - Parameter results: where the cards come up. Tests keep them off the
   ///   screen of whoever is running them.
   init(persistence: PersistenceManager = .shared, results: ResultCenter? = nil, help: HelpCenter? = nil, cloud: Cloud = .real) {
+    defer {
+      // The menu over a file changes its round controls in place: kept here.
+      DoThisTo.keep = { [weak self] chosen in
+        self?.settings.doThisTo = chosen
+        self?.saveSettings()
+      }
+    }
     self.cloud = cloud
     self.results = results ?? ResultCenter()
     self.help = help ?? HelpCenter()

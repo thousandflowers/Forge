@@ -344,14 +344,51 @@ extension Tool {
 
   /// What people reach for, by what is in their hand.
   static func handy(for kind: ConvertKind) -> [Tool] {
-    let words: [ConvertKind: [String]] = [
-      .image: ["nobg", "crop1x1", "rotate90"],
-      .video: ["mute", "speed2x", "normalize", "rotate90", "crop1x1", "crop9x16"],
-      .audio: ["normalize", "speed1.5x", "split2"],
-      .document: ["splitpages", "rotate90", "crop1x1"],
-    ]
-    return (words[kind] ?? []).compactMap(Tool.init(word:))
+    DoThisTo.words(for: kind).compactMap(Tool.init(word:))
   }
+
+  /// What a tool is about, for a gallery of them in groups.
+  enum Family: String, CaseIterable {
+    case shape, look, size, time, sound, pages, tells
+
+    var title: String {
+      switch self {
+      case .shape: return "Shape"
+      case .look: return "Look"
+      case .size: return "Size"
+      case .time: return "Time"
+      case .sound: return "Sound"
+      case .pages: return "Pages"
+      case .tells: return "What it tells"
+      }
+    }
+  }
+
+  var family: Family {
+    if case .divide(.pages) = self { return .pages }
+    switch kind {
+    case .crop, .turn, .round, .tile, .border: return .shape
+    case .removeBackground, .gray, .blurBackground, .enhance, .adjust, .scan, .srgb, .mark: return .look
+    case .upscale, .scale, .density, .lighter, .lines, .dpi, .rate: return .size
+    case .trim, .divide, .speed, .loop, .reverse, .slowMotion, .still, .frames, .fade, .noSilence: return .time
+    case .mute, .normalize, .sync, .voice, .mono, .pitch, .wave: return .sound
+    case .pages, .dropPages, .lock, .unlock, .numbers, .sheet, .pictures, .tables, .layers: return .pages
+    case .digest, .without, .roughGPS, .tidy: return .tells
+    }
+  }
+
+  /// Its name under a round control: the tool's own, or its kind's where
+  /// that is too long to read there.
+  var short: String { title.count > 20 ? kind.title : title }
+
+  /// What a kind of file has until somebody chooses: two rows of round
+  /// controls, the most reached for first.
+  static let usual: [ConvertKind: [String]] = [
+    .image: ["nobg", "gray", "crop1x1", "rotate90", "upscale2x", "round40", "blurbg", "enhance"],
+    .video: ["mute", "speed2x", "normalize", "rotate90", "crop1x1", "crop9x16", "trim0-30", "slowmo2x"],
+    .audio: ["normalize", "trim0-30", "speed1.5x", "split2", "voice", "mono", "fade2s", "nosilence"],
+    .document: ["splitpages", "rotate90", "crop1x1", "compress", "askpassword", "numbers", "images", "pages1-2"],
+  ]
 
   /// How far into a sound or a film it reaches, in seconds: where a trim
   /// ends, the moment a still is taken, a fade in and out. Nil for what has

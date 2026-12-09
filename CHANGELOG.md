@@ -10,6 +10,11 @@ the commits; this is what somebody using it would notice.
 - **Do this to it, as round controls.** In the menu over a file, what can be
   done to it is a grid of round controls, four to a row, always in sight: it
   was a row of words under More.
+- **The controls are yours.** Hold one for half a second, or right-click it,
+  and they can be changed in place: the minus takes one away, dragging one
+  onto another moves it, and Add a tool opens every tool for that kind of
+  file, in groups, with a search and a tick on those already in the menu.
+  Each kind of file keeps its own, and starts with eight.
 - **Each its usual way.** Files of several kinds in the Convert window can
   go in one run, each made into what its kind most often becomes: *1 image →
   JPEG · 1 audio file → M4A · 1 document → PDF · 1 stays as it is*. A file

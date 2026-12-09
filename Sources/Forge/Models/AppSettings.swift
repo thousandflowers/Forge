@@ -73,7 +73,14 @@ struct AppSettings: Codable, Sendable, Equatable {
   /// The sign in force: what was chosen, where a name can hold it.
   var mark: Character { WordMark.from(wordMark) ?? WordMark.usual }
   /// Names are read with it from here on.
-  func takeEffect() { WordMark.current = mark }
+  func takeEffect() {
+    WordMark.current = mark
+    DoThisTo.chosen = doThisTo
+  }
+
+  /// The round controls of the menu over a file, by kind: the words of its
+  /// tools, in order. A kind not in it has the usual ones.
+  var doThisTo: [String: [String]] = [:]
 
   enum WorkSign: String, Codable, CaseIterable, Sendable {
     case notch, menuBar, both, nowhere
@@ -275,7 +282,7 @@ extension AppSettings {
     case defaultFitMode, defaultQuality, privacy, nameTemplate, appearance, hidesDockIcon
     case lighterClipboard, lighterRecordings, friendlyDownloads, convertsRenames
     case dragMenu, dragMenuKeys, dragMenuIgnored, menuPresets, spokenLanguage, notchZone, workSign, wordMark, resultStyle
-    case habitsSetAside, historyPictures, nearFileFallback, dragMenuTrigger
+    case habitsSetAside, historyPictures, nearFileFallback, dragMenuTrigger, doThisTo
   }
 
   /// Every key is optional on the way in. A setting added in a later version
@@ -317,5 +324,6 @@ extension AppSettings {
     habitsSetAside = (try? c.decodeIfPresent([[Operation]].self, forKey: .habitsSetAside)).flatMap { $0 } ?? fresh.habitsSetAside
     // A way from another version is not worth every other setting.
     historyPictures = (try? c.decodeIfPresent(HistoryPictures.self, forKey: .historyPictures)).flatMap { $0 } ?? fresh.historyPictures
+    doThisTo = (try? c.decodeIfPresent([String: [String]].self, forKey: .doThisTo)).flatMap { $0 } ?? fresh.doThisTo
   }
 }
