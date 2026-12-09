@@ -72,15 +72,19 @@ final class DataProcessor: FileProcessor, @unchecked Sendable {
     let value = try Self.read(input, as: inputType)
     progress(0.7)
     var extras: [URL] = []
-    if !DataFormats.writes(wanted), [Self.csv, Self.tsv].contains(where: { $0.map(outputType.conforms) ?? false }), let book = value as? DataFormats.Book {
-      // A sheet a file: there is one table in a CSV.
-      for (index, sheet) in book.sheets.enumerated() {
-        let place = index == 0 ? output : output.numbered(index + 1, of: book.sheets.count)
-        try Self.write(sheet.table, to: place, as: outputType)
-        if index > 0 { extras.append(place) }
+    // Written in the order the source has its keys, where it has one.
+    let json = inputType.conforms(to: .json) ? try? String(contentsOf: input, encoding: .utf8) : nil
+    try KeyOrder.$ranks.withValue(KeyOrder.ranks(of: value, json: json)) {
+      if !DataFormats.writes(wanted), [Self.csv, Self.tsv].contains(where: { $0.map(outputType.conforms) ?? false }), let book = value as? DataFormats.Book {
+        // A sheet a file: there is one table in a CSV.
+        for (index, sheet) in book.sheets.enumerated() {
+          let place = index == 0 ? output : output.numbered(index + 1, of: book.sheets.count)
+          try Self.write(sheet.table, to: place, as: outputType)
+          if index > 0 { extras.append(place) }
+        }
+      } else {
+        try Self.write(value, to: output, as: outputType)
       }
-    } else {
-      try Self.write(value, to: output, as: outputType)
     }
     progress(1.0)
 
@@ -125,11 +129,7 @@ final class DataProcessor: FileProcessor, @unchecked Sendable {
     if DataFormats.writes(url.pathExtension) { return try DataFormats.data(read, as: url.pathExtension).write(to: url, options: .atomic) }
 
     if type.conforms(to: .json) {
-      let data = try JSONSerialization.data(
-        withJSONObject: try jsonSafe(value),
-        options: [.prettyPrinted, .sortedKeys, .fragmentsAllowed]
-      )
-      return try data.write(to: url, options: .atomic)
+      return try KeyOrder.json(try jsonSafe(DataFormats.typed(read))).write(to: url, atomically: true, encoding: .utf8)
     }
     if type.conforms(to: .propertyList) {
       guard !holdsNull(value) else {
@@ -286,7 +286,7 @@ enum Separated {
     // Every key any record has, so a row missing one still lines up.
     var columns: [String] = known ?? []
     for row in rows {
-      for key in row.keys.sorted() where !columns.contains(key) {
+      for key in KeyOrder.sorted(row.keys) where !columns.contains(key) {
         columns.append(key)
       }
     }

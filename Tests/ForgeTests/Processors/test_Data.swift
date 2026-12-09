@@ -39,8 +39,8 @@ final class DataConversionTests: BaseTestCase {
 
     let csv = try XCTUnwrap(DataProcessor.csv)
     let text = try String(contentsOf: try await convert(source, to: csv), encoding: .utf8)
-    XCTAssertTrue(text.hasPrefix("city,name"), text)
-    XCTAssertTrue(text.contains("London,Ada"), text)
+    XCTAssertTrue(text.hasPrefix("name,city"), text)
+    XCTAssertTrue(text.contains("Ada,London"), text)
   }
 
   /// The awkward parts of the format: quotes, separators inside fields, and
