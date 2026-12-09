@@ -37,9 +37,25 @@ final class BatchViewModel: ObservableObject {
   /// - Parameter selected: how many rows are selected; fewer than all is said.
   func convertTitle(selected: Int = 0) -> String {
     if selected > 0, selected < files.count { return "Convert \(selected) selected…" }
+    // All of them selected is asking for all of them.
+    let about = selected > 0 ? files : pending
     // By kind, as the sheet it opens says: "Convert 1 image".
-    let noun = Counting.noun(for: files)
-    return hasConverted ? "Convert \(noun) again…" : "Convert \(noun)…"
+    let noun = Counting.noun(for: about)
+    return hasConverted && about.count == files.count ? "Convert \(noun) again…" : "Convert \(noun)…"
+  }
+
+  /// What the button converts with nothing selected: what has not been
+  /// converted yet, and once every file has been, all of them again.
+  var pending: [ProcessableFile] {
+    let left = files.filter { statusMap[$0.id] != .completed }
+    return left.isEmpty ? files : left
+  }
+
+  /// The rows the sheet is about with nothing selected, where that is not
+  /// all of them: an image done already is not offered a second time.
+  var pendingScope: Set<UUID>? {
+    let left = pending
+    return left.count == files.count ? nil : Set(left.map(\.id))
   }
 
   /// What was dropped and not taken, and why. Files Forge cannot open used to

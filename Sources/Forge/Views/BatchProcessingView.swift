@@ -442,7 +442,7 @@ struct BatchProcessingView: View {
   /// puts them back in charge of the chain.
   /// - Parameter ids: the rows it is about; nil is all of them.
   private func openOptions(for ids: Set<UUID>? = nil) {
-    scope = ids
+    scope = ids ?? vm.pendingScope
     vm.adhoc = nil
     vm.choice = vm.choice.cleared()
     showingOptions = true

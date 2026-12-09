@@ -30,9 +30,10 @@ final class ConvertBarTests: BaseTestCase {
     )
     XCTAssertEqual(vm.convertTitle(), "Convert 1 image again…")
 
-    // A batch with a new file in it is one that has not been converted.
+    // A batch with a new file in it is one that has not been converted: the
+    // new one is what is left.
     vm.add([try Fixture.image(at: path("b.png"))])
-    XCTAssertEqual(vm.convertTitle(), "Convert 2 images…")
+    XCTAssertEqual(vm.convertTitle(), "Convert 1 image…")
   }
 
   /// Dropping what is already listed changes nothing, so it is still "again".
@@ -104,7 +105,7 @@ final class ConvertBarTests: BaseTestCase {
 
     XCTAssertEqual(vm.statusMap[first.id], .completed)
     XCTAssertNil(vm.statusMap[second.id], "a row nobody asked about is not converted")
-    XCTAssertEqual(vm.convertTitle(), "Convert 2 images…", "not all of them have been through yet")
+    XCTAssertEqual(vm.convertTitle(), "Convert 1 image…", "the one not through yet")
     XCTAssertEqual(vm.finished, 1)
     XCTAssertEqual(vm.total, 1)
   }
