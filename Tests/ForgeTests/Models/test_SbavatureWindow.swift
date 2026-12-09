@@ -133,4 +133,15 @@ final class SbavatureWindowTests: XCTestCase {
     guard case .available(let detail)? = raw?.status, names.count > 1 else { return }
     XCTAssertEqual(detail, names.joined(separator: ", "))
   }
+
+  // MARK: - 31. One case for every kind of file
+
+  func test_theTypeColumn_isInSentenceCase_withItsAcronymsKept() {
+    let said = [
+      "HEIF Image": "HEIF image", "WebP Image": "WebP image", "AIFF audio": "AIFF audio", "rich text (RTF)": "Rich text (RTF)",
+      "Pages Document": "Pages document", "ICS File": "ICS file", "text": "Text", "Microsoft Word 97-2004 document": "Microsoft Word 97-2004 document",
+      "QuickTime movie": "QuickTime movie", "Apple MPEG-4 audio": "Apple MPEG-4 audio", "JSON": "JSON",
+    ]
+    for (macOS, shown) in said { XCTAssertEqual(ProcessableFile.sentenceCase(macOS), shown, macOS) }
+  }
 }

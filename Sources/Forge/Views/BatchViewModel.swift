@@ -424,7 +424,22 @@ final class BatchViewModel: ObservableObject {
 
 extension ProcessableFile {
   /// What the Type column shows and sorts by.
-  var kindName: String { fileType.localizedDescription ?? fileType.preferredFilenameExtension ?? "—" }
+  var kindName: String { fileType.localizedDescription.map(Self.sentenceCase) ?? fileType.preferredFilenameExtension ?? "—" }
+
+  /// macOS's words for a type, in one case: "HEIF Image" beside "AIFF audio"
+  /// and "rich text (RTF)" read as three hands. The first letter is a capital,
+  /// the noun at the end is not, and what is written in capitals inside a
+  /// word (HEIF, WebP, QuickTime) is kept. Names before the noun, Microsoft
+  /// Word, are left as macOS wrote them.
+  static func sentenceCase(_ description: String) -> String {
+    var words = description.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
+    guard let first = words.first?.first else { return description }
+    words[0] = first.uppercased() + words[0].dropFirst()
+    if words.count > 1, let last = words.last, last.first?.isUppercase == true, last.dropFirst().allSatisfy(\.isLowercase) {
+      words[words.count - 1] = last.lowercased()
+    }
+    return words.joined(separator: " ")
+  }
 
   /// What Forge files it as, where it knows.
   var convertKind: ConvertKind? { ConvertKind(fileType: fileType) }
