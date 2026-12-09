@@ -15,7 +15,7 @@ final class Reporter: @unchecked Sendable {
   }
 
   func report(_ event: Batch.Event) {
-    guard case .finished(let id, let status, let output, _, let error) = event else { return }
+    guard case .finished(let id, let status, let output, let outputs, let error) = event else { return }
     let name = names[id] ?? "?"
 
     lock.lock()
@@ -26,7 +26,14 @@ final class Reporter: @unchecked Sendable {
       return
     }
     guard !quiet else { return }
-    print(output?.path ?? name)
+    let made = Self.made(output, outputs)
+    print(made.isEmpty ? name : made.map(\.path).joined(separator: "\n"))
+  }
+
+  /// Every file a conversion wrote: a PDF made into PNG writes one a page,
+  /// and only the first used to be printed.
+  static func made(_ output: URL?, _ outputs: [URL]) -> [URL] {
+    outputs.isEmpty ? output.map { [$0] } ?? [] : outputs
   }
 
   /// What became of a file that was not converted, one way for all of them:
@@ -51,7 +58,8 @@ final class Reporter: @unchecked Sendable {
   }
 
   static func summary(_ report: Batch.Report) -> String {
-    var parts = ["\(report.converted) converted"]
+    let into = report.written > report.converted ? " into \(report.written) files" : ""
+    var parts = ["\(report.converted) converted\(into)"]
     if report.failed > 0 { parts.append("\(report.failed) failed") }
     if report.skipped > 0 { parts.append("\(report.skipped) skipped") }
     // In American English, as everything else Forge says.

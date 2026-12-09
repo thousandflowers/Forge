@@ -23,6 +23,8 @@ enum Batch {
     var failed = 0
     var cancelled = 0
     var skipped = 0
+    /// Files written: a PDF made into PNG is one converted and a file a page.
+    var written = 0
     /// Where each original that was replaced is kept, by the name it had.
     var backups: [(file: String, to: URL)] = []
   }
@@ -130,9 +132,11 @@ enum Batch {
       for await event in group {
         guard let event else { continue }
         onEvent(event)
-        if case .finished(_, let status, _, _, _) = event {
+        if case .finished(_, let status, let output, let outputs, _) = event {
           switch status {
-          case .completed: report.converted += 1
+          case .completed:
+            report.converted += 1
+            report.written += Reporter.made(output, outputs).count
           case .cancelled: report.cancelled += 1
           case .skipped: report.skipped += 1
           default: report.failed += 1

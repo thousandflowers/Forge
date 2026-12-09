@@ -307,6 +307,26 @@ final class SbavatureCLITests: BaseTestCase {
     ])
   }
 
+  // MARK: - 11: every file written is said, and counted
+
+  /// A PDF of three pages made into PNG wrote three files, printed one path
+  /// and said "1 converted".
+  func test_everyFileAConversionWritesIsSaidAndCounted() async throws {
+    let pdf = try Fixture.pdf(at: path("three.pdf"), pages: 3)
+    let out = try folder("out")
+    var printed: [String] = []
+    let lock = NSLock()
+    let report = await Batch.run([try ProcessableFile(url: pdf)], preset: try recipe(["--to", "png"]), mode: .copyTo,
+                                 destination: out, limit: 1, coordinator: coordinator()) { event in
+      guard case .finished(_, _, let output, let outputs, _) = event else { return }
+      lock.withLock { printed += Reporter.made(output, outputs).map(\.path) }
+    }
+    XCTAssertEqual(contents(of: out).count, 3)
+    XCTAssertEqual(printed.count, 3, "\(printed)")
+    XCTAssertEqual(report.written, 3)
+    XCTAssertEqual(Reporter.summary(report), "1 converted into 3 files.")
+  }
+
   /// The help as one line: it is wrapped to the width of a terminal.
   private var help: String {
     ForgeCommand.Convert.helpMessage(columns: 10_000).split(whereSeparator: \.isWhitespace).joined(separator: " ")
