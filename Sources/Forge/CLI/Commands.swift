@@ -43,7 +43,7 @@ struct Convert: AsyncParsableCommand {
     @Flag(name: [.customShort("q"), .long], help: "Only report failures.")
     var quiet = false
 
-    @Flag(name: .customLong("dry-run"), help: "Do the work on copies that are thrown away, and say where each file would go or why it would not.")
+    @Flag(name: .customLong("dry-run"), help: "Do the work on copies that are thrown away, and say where each file would go or why it would not. It takes as long as converting.")
     var dryRun = false
 
     private static func complain(_ line: String) {
