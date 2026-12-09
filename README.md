@@ -88,7 +88,7 @@ Fifty things, each one a block in a preset, a word in a name, and `--do` on the 
 | **Pictures** | `_nobg` `_scan` `_enhance` `_upscale2x` `_half` `_1x` `_crop1x1` `_rotate90` `_brightness+10` `_blurbg` `_gray` `_srgb` `_round40` `_border40` `_mark(©)` `_grid3x3` `_layers` `_nogps` `_gps10km` `_roughgps` `_noserial` `_nocamera` `_nodate` `_noauthor` |
 | **Videos** | `_trim10-45` `_crop16x9` `_speed2x` `_slowmo2x` `_mute` `_reverse` `_loop3` `_1080p` `_fps30` `_frames5s` `_at12s` `_splitchapters` `_sync+200ms` |
 | **Sound** | `_voice` `_normalize` `_nosilence` `_fade3s` `_pitch+2` `_mono` `_wave` |
-| **PDF** | `_lighter` `_pages2-5` `_nopages1` `_splitpages` `_2up` `_numbers` `_tables` `_images` `_dpi300` `_askpassword` `_unlock` |
+| **PDF** | `_compress` `_pages2-5` `_nopages1` `_splitpages` `_2up` `_numbers` `_tables` `_images` `_dpi300` `_askpassword` `_unlock` |
 | **The rest** | `_min` and `_pretty` for JSON, XML, CSS and JavaScript, `_sha256` and `_base64` for anything |
 
 Words add up: `clip_trim10-45_mute_720p.mp4` does all three. Some need a tool that macOS does not come with, and Forge says which one.

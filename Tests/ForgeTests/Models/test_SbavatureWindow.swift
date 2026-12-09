@@ -80,4 +80,20 @@ final class SbavatureWindowTests: XCTestCase {
   func test_aResultSmaller_stillSaysHowMuch() throws {
     XCTAssertEqual(try written(250, from: 1000), "250 bytes written, 75% smaller")
   }
+
+  // MARK: - 21. Compress is called _compress, and _lighter is still read
+
+  func test_compress_isTheWord_andLighterIsStillRead() throws {
+    XCTAssertEqual(Tool.lighter.word, "compress")
+    XCTAssertEqual(Tool(word: "compress"), .lighter)
+    XCTAssertEqual(Tool(word: "lighter"), .lighter, "a name or a preset written before is still read")
+    XCTAssertEqual(NameTokens.read("photo_lighter.jpg").tools, [.lighter])
+    XCTAssertTrue(Vocabulary.tools.contains { $0.word == "compress" })
+    XCTAssertFalse(Vocabulary.tools.contains { $0.word == "lighter" })
+  }
+
+  func test_aPresetSavedWithLighter_stillOpens() throws {
+    let saved = Data(#"{"kind":"tool","word":"lighter"}"#.utf8)
+    XCTAssertEqual(try JSONDecoder().decode(Forge.Operation.self, from: saved), .tool(.lighter))
+  }
 }

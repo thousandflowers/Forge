@@ -219,7 +219,7 @@ extension Tool {
   /// Each takes the words it knows. In no particular order: no two take the
   /// same one.
   private static let readers: [@Sendable (String) -> Tool?] = [
-    { ["mute": .mute, "normalize": .normalize, "reverse": .reverse, "lighter": .lighter, "wave": .wave, "nobg": .removeBackground, "splitchapters": .divide(.chapters), "splitpages": .divide(.pages(1))][$0] },
+    { ["mute": .mute, "normalize": .normalize, "reverse": .reverse, "compress": .lighter, "lighter": .lighter, "wave": .wave, "nobg": .removeBackground, "splitchapters": .divide(.chapters), "splitpages": .divide(.pages(1))][$0] },
     { ["enhance": .enhance, "scan": .scan, "gray": .gray, "grey": .gray, "srgb": .srgb, "blurbg": .blurBackground, "layers": .layers][$0] },
     { ["voice": .voice, "mono": .mono, "nosilence": .noSilence, "4k": .lines(2160)][$0] },
     { ["askpassword": .lock, "unlock": .unlock, "numbers": .numbers, "images": .pictures, "tables": .tables][$0] },
@@ -307,7 +307,8 @@ extension Tool {
     case .mute: return "mute"
     case .normalize: return "normalize"
     case .reverse: return "reverse"
-    case .lighter: return "lighter"
+    // Its word before was `_lighter`, still read above.
+    case .lighter: return "compress"
     case .removeBackground: return "nobg"
     case .speed(let times): return "speed\(Self.text(times))x"
     case .loop(let times): return "loop\(times)"
