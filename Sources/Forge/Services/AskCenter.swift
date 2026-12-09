@@ -155,6 +155,14 @@ final class AskSession: ObservableObject {
   /// Files of one kind are asked about; of several, nothing suits them all.
   var isMixed: Bool { Set(files.map { ConvertKind(fileType: $0.fileType) }).count > 1 }
 
+  /// Several kinds, each made into what its kind most often becomes, said in
+  /// a line. Nil for one kind, or where none of them would change.
+  var usualSummary: String? { isMixed ? ConvertKind.usualSummary(of: files) : nil }
+  /// Each its usual way was chosen: every file gets a chain of its own.
+  private(set) var isUsual = false
+
+  func chooseEachUsual() { isUsual = true }
+
   /// A lone question is answered by pressing the answer.
   var answersAtOnce: Bool { questions.count == 1 && questions[0] != .privacy }
 
@@ -207,11 +215,13 @@ final class AskSession: ObservableObject {
       return
     }
     for (index, file) in files.enumerated() {
+      // Each its usual way: a file already in its usual format stays as it is.
+      guard let chain = isUsual ? ConvertKind.usualPreset(for: file) : preset else { continue }
       do {
         let count = Double(files.count)
         outputs += try await Self.$progress.withValue({ [weak self] share in
           Task { @MainActor in self?.advance(to: (Double(index) + share) / count) }
-        }) { try await convert(file, preset) }
+        }) { try await convert(file, chain) }
       } catch is CancellationError {
         state = .failed("Stopped before it finished.")
         return

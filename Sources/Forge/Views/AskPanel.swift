@@ -274,6 +274,7 @@ struct AskView: View {
   @Environment(\.accessibilityReduceMotion) private var isStill
   @State private var typed: [AskRequest.Question: String] = [:]
   @State private var hovered: DropTiles.Tile?
+  @State private var hoversUsual = false
   @State private var isOverMore = false
   @State private var isFolded = false
   @State private var isSlow = false
@@ -507,7 +508,11 @@ struct AskView: View {
   private var asking: some View {
     let questions = session.questions
     if questions.isEmpty {
-      Text(session.isMixed ? "These are different kinds of file. Take one kind at a time." : "There is nothing to choose for this kind of file.").font(.callout).foregroundStyle(.secondary)
+      if let usual = session.usualSummary {
+        eachUsual(usual)
+      } else {
+        Text(session.isMixed ? "These are different kinds of file. Take one kind at a time." : "There is nothing to choose for this kind of file.").font(.callout).foregroundStyle(.secondary)
+      }
     }
     let folds = session.folds
     ForEach(folds ? questions.filter { !$0.isSecondary } : questions, id: \.self) { section($0) }
@@ -698,6 +703,25 @@ struct AskView: View {
   }
 
   private func go() { session.start() }
+
+  /// Several kinds at once: each made into what its kind most often becomes,
+  /// with one press, the way the Convert window offers it.
+  private func eachUsual(_ usual: String) -> some View {
+    let face = ChoiceFace(
+      label: ConvertKind.eachUsual.name, says: usual, number: nil, isLit: false, isChosen: false, isAimed: false,
+      isHeavier: false, isWeighed: true, isFaint: false, isHovered: hoversUsual, isCommand: false,
+      isStill: isStill, isOnBlack: notch != nil, width: Self.cell(of: 1, in: width), height: Self.weighed
+    )
+    return Button {
+      session.chooseEachUsual()
+      go()
+    } label: { face }
+    .buttonStyle(.plain)
+    .onHover { hoversUsual = $0 }
+    .help(usual)
+    .accessibilityLabel(Text(ConvertKind.eachUsual.name))
+    .accessibilityValue(Text(usual))
+  }
 
   // MARK: - Done
 
