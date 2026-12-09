@@ -316,6 +316,10 @@ the commits; this is what somebody using it would notice.
 
 ### Fixed
 
+- **Files of several kinds, let go on the menu.** Dragged together with the
+  key held, a photo, a sound and a PDF brought up *Each its usual way*, and
+  letting go on it did nothing: it could only be clicked. It takes them now,
+  as a format takes one file.
 - **Reading a name took half a second.** A name ending in a word Forge does
   not know, `IMG_0001_edit.jpg`, was read by making thirty patterns again
   for each of a few hundred guesses at what was meant. A folder of 500 such

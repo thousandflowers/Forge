@@ -880,15 +880,17 @@ struct AskView: View {
   /// with one press, the way the Convert window offers it.
   private func eachUsual(_ usual: String) -> some View {
     let face = ChoiceFace(
-      label: ConvertKind.eachUsual.name, says: usual, number: nil, isLit: false, isChosen: false, isAimed: false,
+      label: ConvertKind.eachUsual.name, says: usual, number: nil, isLit: false, isChosen: false, isAimed: tiles.over == AskSession.eachUsual,
       isHeavier: false, isWeighed: true, isFaint: false, isHovered: hoversUsual, isCommand: false,
       isStill: isStill, isOnBlack: notch != nil, width: Self.cell(of: 1, in: width), height: Self.weighed
     )
     return Button {
       session.chooseEachUsual()
       go()
-    } label: { face }
+    } label: { face.animation(isStill ? nil : Self.quick, value: tiles.over) }
     .buttonStyle(.plain)
+    // Files of several kinds are let go on it as one file is on a format.
+    .dropTile(AskSession.eachUsual)
     .onHover { hoversUsual = $0 }
     .help(usual)
     .accessibilityLabel(Text(ConvertKind.eachUsual.name))

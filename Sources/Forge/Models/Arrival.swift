@@ -192,6 +192,8 @@ struct AskRequest: Equatable {
     case cut
     case language(String)
     case preset(RulePreset)
+    /// Several kinds in hand: each made into what its kind most often becomes.
+    case usual
   }
 
   var preset: RulePreset

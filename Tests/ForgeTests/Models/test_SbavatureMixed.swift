@@ -96,6 +96,33 @@ final class SbavatureMixedTests: BaseTestCase {
     guard case .done = session.state else { return XCTFail("\(session.state)") }
   }
 
+  /// Held over the menu, files of several kinds are let go on that row, as
+  /// one file is on a format: it was a button that only a click could press.
+  @MainActor
+  func test_filesOfSeveralKindsAreLetGoOnEachItsUsualWay() async throws {
+    let photo = try ProcessableFile(url: try Fixture.image(at: path("photo.png")))
+    let sound = try ProcessableFile(url: try Fixture.audio(at: path("sound.wav")))
+    var ran: [String] = []
+    let session = AskSession(request: AskRequest(word: .everything, over: nil), file: photo, convert: { file, _ in
+      ran.append(file.fileName)
+      return []
+    })
+    session.files = [photo, sound]
+    let tiles = DropTiles(), panel = AskPanel(session: session, tiles: tiles) {}
+    defer { panel.close() }
+    tiles.isLive = true
+    panel.appear(takingKeys: false)
+    try await Task.sleep(nanoseconds: 800_000_000)
+
+    let place = try XCTUnwrap(tiles.frames[AskSession.eachUsual], "the row is somewhere files can be let go")
+    XCTAssertEqual(tiles.tile(at: CGPoint(x: place.midX, y: place.midY)), AskSession.eachUsual)
+
+    session.choose(AskSession.eachUsual.answer, for: AskSession.eachUsual.question)
+    await session.run()
+    XCTAssertEqual(ran.sorted(), ["photo.png", "sound.wav"])
+    XCTAssertNil(session.answers[.format], "it is not a format, and is not kept as one")
+  }
+
   @MainActor
   func test_filesOfOneKindAreAskedAsBefore() throws {
     let photo = try ProcessableFile(url: try Fixture.image(at: path("photo.png")))

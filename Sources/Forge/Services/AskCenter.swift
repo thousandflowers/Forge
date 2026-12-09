@@ -162,6 +162,8 @@ final class AskSession: ObservableObject {
   private(set) var isUsual = false
 
   func chooseEachUsual() { isUsual = true }
+  /// Where each its usual way is, for files let go on it.
+  static let eachUsual = DropTiles.Tile(question: .format, answer: .usual)
 
   /// A lone question is answered by pressing the answer.
   var answersAtOnce: Bool { questions.count == 1 && questions[0] != .privacy }
@@ -170,6 +172,7 @@ final class AskSession: ObservableObject {
 
   func choose(_ answer: AskRequest.Answer?, for question: AskRequest.Question) {
     if answer == .cut { return openTheCutter() }
+    if answer == .usual { return chooseEachUsual() }
     // Alone, it is what it was measured as; beside another answer it is not.
     promised = answers.isEmpty ? answer.flatMap { measured[$0] } : nil
     answers[question] = answer
