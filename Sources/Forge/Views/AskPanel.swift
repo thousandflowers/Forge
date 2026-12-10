@@ -73,8 +73,6 @@ final class AskPanel {
     let room = NSSize(width: panel.frame.width, height: max(panel.frame.height, tallest()))
     let origin = Self.origin(for: room, at: mouse, in: screen, lead: takingKeys ? nil : Self.lead(of: panel.frame.height))
     panel.setFrameOrigin(NSPoint(x: origin.x, y: origin.y + room.height - panel.frame.height))
-    panel.alphaValue = 0
-    fade(to: 1, in: Self.fadeIn)
     guard takingKeys else { return panel.orderFrontRegardless() }
     takeKeys()
   }
@@ -113,17 +111,6 @@ final class AskPanel {
   /// The middle of the choices is where the file is: none of them is far.
   static func lead(of height: CGFloat) -> CGFloat { (height + AskView.headerHeight) / 2 }
 
-  private func fade(to alpha: CGFloat, in seconds: TimeInterval, then done: @escaping @Sendable () -> Void = {}) {
-    NSAnimationContext.runAnimationGroup({ context in
-      context.duration = seconds
-      context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-      panel.animator().alphaValue = alpha
-    }, completionHandler: done)
-  }
-
-  private static let fadeIn: TimeInterval = 0.1
-  private static let fadeOut: TimeInterval = 0.08
-
   var frame: NSRect { panel.frame }
   func owns(_ window: NSWindow) -> Bool { window === panel }
   var target: any NSDraggingDestination { panel }
@@ -150,7 +137,8 @@ final class AskPanel {
       DispatchQueue.main.asyncAfter(deadline: .now() + NotchReveal.seconds) { panel.orderOut(nil) }
       return
     }
-    fade(to: 0, in: Self.fadeOut) { Task { @MainActor in panel.orderOut(nil) } }
+    // There and then not: it does not fade, as it does not move.
+    panel.orderOut(nil)
   }
 }
 
@@ -678,10 +666,8 @@ struct AskView: View {
       .padding(.horizontal, Self.padding + Self.inset)
       .frame(width: width, height: Self.bar)
       .background(alignment: .leading) {
-        // As long as it takes to open, so that it is seen to be opening.
-        Color.accentColor.opacity(0.3)
-          .scaleEffect(x: tiles.isResting ? 1 : 0, anchor: .leading)
-          .animation(tiles.isResting ? .linear(duration: DropTiles.dwellSeconds) : nil, value: tiles.isResting)
+        // Lit while a file rests on it, for the moment it takes to open.
+        Color.accentColor.opacity(tiles.isResting ? 0.3 : 0)
       }
       .background(Color.primary.opacity(isOverMore && !tiles.isLive ? 0.06 : 0))
       .overlay(alignment: .top) { Rectangle().fill(Color.primary.opacity(0.1)).frame(height: 1) }
