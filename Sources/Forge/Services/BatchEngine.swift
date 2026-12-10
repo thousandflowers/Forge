@@ -152,6 +152,12 @@ actor BatchEngine {
     }
   }
 
+  /// What a word from the system about memory comes to: less while it is
+  /// short, and whatever the rest of the Mac says once it has passed.
+  static func pressure(after event: DispatchSource.MemoryPressureEvent, otherwise: Pressure) -> Pressure {
+    event.contains(.warning) || event.contains(.critical) ? .memory : otherwise
+  }
+
   var currentPressure: Pressure { pressure }
   var isPaused: Bool { paused }
   func running(_ workload: Workload) -> Int { running[workload, default: 0] }
@@ -244,15 +250,15 @@ private final class PressureMonitor: @unchecked Sendable {
   init(report: @escaping @Sendable (BatchEngine.Pressure) -> Void) {
     self.report = report
 
+    // Told when memory is short and when it no longer is. Without the second,
+    // one warning left Forge converting a file at a time until it was quit.
     let source = DispatchSource.makeMemoryPressureSource(
-      eventMask: [.warning, .critical],
+      eventMask: [.normal, .warning, .critical],
       queue: .global(qos: .utility)
     )
     source.setEventHandler { [weak self] in
-      guard let self else { return }
-      // Any event from this source is the system asking for less. What it looks
-      // like once that has passed is whatever the rest of the Mac says.
-      self.report(.memory)
+      guard let self, let event = self.memorySource?.data else { return }
+      self.report(BatchEngine.pressure(after: event, otherwise: Self.current()))
     }
     source.resume()
     memorySource = source

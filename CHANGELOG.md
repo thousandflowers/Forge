@@ -52,7 +52,7 @@ the commits; this is what somebody using it would notice.
   shows it too: a crop dims what it cuts away, a resize sits smaller inside
   the original's size. Each choice says only what it changes, the weight or
   the size, and one heavier than the original says *↑ 3.8 MB*. The header
-  fades from one choice to the next; with Reduce Motion it changes at once.
+  changes at once from one choice to the next.
 - **Subfolders: None, Named only, All.** Every watched folder says which of
   its subfolders it hears, in its menu under Folders, and it can be changed
   while the folder is watched, for the Desktop and Downloads too. Named only
@@ -316,6 +316,10 @@ the commits; this is what somebody using it would notice.
 
 ### Fixed
 
+- **One memory warning, and a file at a time for the rest of the day.**
+  Forge converts fewer files at once while the Mac is short of memory. It
+  was told when that began and never when it ended, so it stayed at one
+  until it was quit. It goes back up now.
 - **The menu beside the pointer came after the hand in jerks.** Every time
   what was held passed from one choice to the next, the whole list of
   choices was worked out again, formats sorted and all. It is worked out
@@ -427,7 +431,7 @@ the commits; this is what somebody using it would notice.
   slid or grew in: it now comes in once the panel is on the screen. Out of the
   notch it also waits for the work shown there, which it used to cover before
   its hammer had been seen. And over a choice in the drag menu, the picture
-  now fades with the line under the name instead of jumping.
+  now changes with the line under the name, not after it.
 - **The menu brought up while dragging did not always go**. Dropped on the
   menu, Esc did nothing, because the app the file came from took the keyboard
   back as its drag ended; the menu now takes it again. And a click elsewhere

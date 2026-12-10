@@ -273,4 +273,13 @@ final class BatchEngineTests: BaseTestCase {
       return peak
     }
   }
+
+  /// One warning used to leave Forge at a file at a time until it was quit:
+  /// it was never told that memory was no longer short.
+  func test_memoryNoLongerShort_isWhateverTheRestOfTheMacSays() {
+    XCTAssertEqual(BatchEngine.pressure(after: .warning, otherwise: .none), .memory)
+    XCTAssertEqual(BatchEngine.pressure(after: .critical, otherwise: .thermal), .memory)
+    XCTAssertEqual(BatchEngine.pressure(after: .normal, otherwise: .none), BatchEngine.Pressure.none)
+    XCTAssertEqual(BatchEngine.pressure(after: .normal, otherwise: .lowPower), .lowPower)
+  }
 }

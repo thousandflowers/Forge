@@ -36,8 +36,10 @@ final class ReviewBeforeLaunchTests: BaseTestCase {
 
   func test_aCompressedSoundHasSixteen_whateverItsFlagsSay() async throws {
     let wav = try Fixture.audio(at: path("song.wav"))
-    let preset = RulePreset(name: "m4a", description: "", category: .audio, actions: [.convertFormat(to: .mpeg4Audio)])
-    let aac = try await coordinator().preview(try ProcessableFile(url: wav), with: preset, into: try folder("out")).outputURL
+    let file = try ProcessableFile(url: wav)
+    // The format Forge itself offers for a sound, which every macOS it runs on can write.
+    let preset = RulePreset(name: "m4a", description: "", category: .audio, actions: [.convertFormat(to: try XCTUnwrap(ConvertKind.usual(for: file)))])
+    let aac = try await coordinator().preview(file, with: preset, into: try folder("out")).outputURL
     XCTAssertEqual(SampleDepth.of(try AVAudioFile(forReading: aac)), 16)
   }
 }
