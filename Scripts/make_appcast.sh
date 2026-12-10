@@ -8,7 +8,8 @@
 # takes no update that the SUPublicEDKey in its Info.plist does not vouch for.
 # The private key is read from SPARKLE_ED_PRIVATE_KEY, which is the release
 # workflow's secret; with that unset it is the one in the login Keychain,
-# where Sparkle's generate_keys left it. It is never written anywhere.
+# where Sparkle's generate_keys left it under the account "forge". It is
+# never written anywhere.
 #
 #   Scripts/make_appcast.sh [disk image] [the app's Info.plist] [feed to write]
 #
@@ -43,7 +44,7 @@ if [ -n "${SPARKLE_ED_PRIVATE_KEY:-}" ]; then
   # On standard input: an argument can be read by anything that lists processes.
   SIGNATURE="$(printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | "$SIGN" --ed-key-file - -p "$DMG")"
 else
-  SIGNATURE="$("$SIGN" -p "$DMG")"
+  SIGNATURE="$("$SIGN" --account forge -p "$DMG")"
 fi
 
 # A feed signed with any other key is one that every installed Forge refuses,

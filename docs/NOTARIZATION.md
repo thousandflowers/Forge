@@ -43,8 +43,10 @@ An installed Forge looks for a newer one in `appcast.xml`, attached to the
 latest release, and takes a disk image only if that key signed it.
 `Scripts/make_appcast.sh` signs the disk image and writes the feed, and
 refuses to write one that the app's own key does not vouch for. The private
-half is in the login Keychain of the Mac it was made on (Sparkle's
-`generate_keys` put it there, and `generate_keys -p` prints the public half).
+half is in the login Keychain of the Mac it was made on, under the account
+`forge`: a key of Forge's own, not the one another app is signed with
+(Sparkle's `generate_keys --account forge` put it there, and with `-p` it
+prints the public half).
 Lose it and no Forge already installed can be updated: keep a copy somewhere
 that is not this Mac.
 

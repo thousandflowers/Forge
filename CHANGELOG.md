@@ -5,7 +5,7 @@ the commits; this is what somebody using it would notice.
 
 ## Unreleased
 
-## 0.4.0 - 2026-12-09
+## 0.4.0 - 2026-12-10
 
 ### Added
 

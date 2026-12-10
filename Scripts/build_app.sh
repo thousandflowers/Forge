@@ -81,7 +81,7 @@ cat > "$CONTENTS/Info.plist" <<PLIST
        disk image has to be signed with. Scripts/make_appcast.sh writes the
        feed and the release workflow attaches it. -->
   <key>SUFeedURL</key><string>https://github.com/thousandflowers/Forge/releases/latest/download/appcast.xml</string>
-  <key>SUPublicEDKey</key><string>IA9eZ9C+2e+WWzy2TftXjhygp8z31LDwUh/tBSlnKos=</string>
+  <key>SUPublicEDKey</key><string>y5AoHu2x99w3LoCeIxYjz95pbzulK2axalXjOEwbNAk=</string>
   <key>CFBundleDocumentTypes</key>
   <array>
     <dict>
