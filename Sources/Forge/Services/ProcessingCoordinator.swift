@@ -265,7 +265,9 @@ actor ProcessingCoordinator {
     // Pages are counted in what it becomes: an RTF made into a PDF is divided
     // by the PDF's pages.
     let counting = FileManager.default.temporaryDirectory.appendingPathComponent("forge-count-\(UUID().uuidString)", isDirectory: true)
-    defer { try? FileManager.default.removeItem(at: counting) }
+    // Only where it was made. Built on GitHub, a removal that failed here was
+    // what the caller was told had gone wrong, in place of what really had.
+    defer { if FileManager.default.fileExists(atPath: counting.path) { try? FileManager.default.removeItem(at: counting) } }
     // `_800px_1600px`: one of each.
     let widths = NameTokens.widths(file.fileName)
     let wanted: [(branch: String?, actions: [Operation])] = widths.count < 2 ? resolution.chains : resolution.chains.flatMap { chain in
@@ -567,11 +569,22 @@ actor ProcessingCoordinator {
       return
     }
     do {
-      _ = try persistence.trash(source)
+      try Self.takeAway(source, trash: persistence.trash)
     } catch {
       throw ProcessingError.conversionFailed(
         reason: "\(file.fileName) could not be put in the Trash, so it was left where it was: \(error.localizedDescription)"
       )
+    }
+  }
+
+  /// Into the Trash. A disk that has none, a share or some cards, is where
+  /// the Finder deletes at once, and so does a move there: failing instead
+  /// took what had just been made away with it.
+  static func takeAway(_ source: URL, trash: (URL) throws -> URL?) throws {
+    do {
+      _ = try trash(source)
+    } catch let error as CocoaError where error.code == .featureUnsupported {
+      try FileManager.default.removeItem(at: source)
     }
   }
 
@@ -667,7 +680,7 @@ actor ProcessingCoordinator {
     // Opened first, so that whatever comes after finds a document like any other.
     var source = file.url
     let opened = FileManager.default.temporaryDirectory.appendingPathComponent("forge-open-\(UUID().uuidString)", isDirectory: true)
-    defer { try? FileManager.default.removeItem(at: opened) }
+    defer { if FileManager.default.fileExists(atPath: opened.path) { try? FileManager.default.removeItem(at: opened) } }
     if operations.tools.contains(.unlock) {
       try FileManager.default.createDirectory(at: opened, withIntermediateDirectories: true)
       source = opened.appendingPathComponent(file.fileName)

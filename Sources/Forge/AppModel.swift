@@ -878,6 +878,9 @@ final class AppModel: ObservableObject {
     dragMenu.ignored = Set(settings.dragMenuIgnored)
     dragMenu.convert = { [weak self] file, preset in try await self?.convertInHand(file, with: preset) ?? [] }
     dragMenu.cut = { [weak self] file in self?.cut(file) }
+    dragMenu.failed = { [weak self] url, reason in
+      Task { await self?.failedOutOfSight(url, ProcessingError.conversionFailed(reason: reason)) }
+    }
     dragMenu.join = { [weak self] files, kind in
       guard let self else { throw CancellationError() }
       let made = try await self.coordinator.join(files, as: kind, origin: .menu)

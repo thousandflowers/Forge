@@ -135,12 +135,23 @@ enum Redo {
     guard isPossible(for: entry), let record = entry.undoneTo else {
       throw Undo.NotPossible(reason: "\(entry.fileURL.lastPathComponent) cannot be done again: what Undo took away is not in the Trash any more.")
     }
-    // A copy of its backup, which stays where it is.
-    if let restored = record.restored { _ = try discard(restored) }
     let files = FileManager.default
-    for moved in record.trashed {
-      try files.createDirectory(at: moved.from.deletingLastPathComponent(), withIntermediateDirectories: true)
-      try files.moveItem(at: moved.to, to: moved.from)
+    var away: URL?
+    var back: [Undone.Moved] = []
+    do {
+      // A copy of its backup, which stays where it is.
+      if let restored = record.restored { away = try discard(restored) }
+      for moved in record.trashed {
+        try files.createDirectory(at: moved.from.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try files.moveItem(at: moved.to, to: moved.from)
+        back.append(moved)
+      }
+    } catch {
+      // Half done is neither: what came back goes where Undo left it, and
+      // the original where Undo put it, so that the row can be tried again.
+      for moved in back.reversed() { try? files.moveItem(at: moved.from, to: moved.to) }
+      if let away, let restored = record.restored { try? files.moveItem(at: away, to: restored) }
+      throw error
     }
     return record.trashed.map(\.from)
   }

@@ -14,8 +14,14 @@ enum SampleDepth {
   static func of(_ file: AVAudioFile) -> Int {
     let description = file.fileFormat.streamDescription.pointee
     if description.mFormatID == kAudioFormatLinearPCM, description.mBitsPerChannel > 0 { return Int(description.mBitsPerChannel) }
+    // The flags are a depth only in these two: in AAC the same field is the
+    // kind of AAC, and 2 would have read as twenty bits.
+    guard [kAudioFormatAppleLossless, kAudioFormatFLAC].contains(description.mFormatID) else { return 16 }
     return losslessFlags.first { $0.value == description.mFormatFlags }?.key ?? 16
   }
+
+  /// As many bits as plain samples are written in: whole bytes, so twenty go in 24.
+  static func whole(_ bits: Int) -> Int { (bits + 7) / 8 * 8 }
 
   /// A FLAC written at the depth asked for.
   ///

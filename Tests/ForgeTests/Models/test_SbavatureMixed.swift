@@ -96,6 +96,53 @@ final class SbavatureMixedTests: BaseTestCase {
     guard case .done = session.state else { return XCTFail("\(session.state)") }
   }
 
+  /// Held over the menu, files of several kinds are let go on that row, as
+  /// one file is on a format: it was a button that only a click could press.
+  @MainActor
+  func test_filesOfSeveralKindsAreLetGoOnEachItsUsualWay() async throws {
+    let photo = try ProcessableFile(url: try Fixture.image(at: path("photo.png")))
+    let sound = try ProcessableFile(url: try Fixture.audio(at: path("sound.wav")))
+    var ran: [String] = []
+    let session = AskSession(request: AskRequest(word: .everything, over: nil), file: photo, convert: { file, _ in
+      ran.append(file.fileName)
+      return []
+    })
+    session.files = [photo, sound]
+    let tiles = DropTiles(), panel = AskPanel(session: session, tiles: tiles) {}
+    defer { panel.close() }
+    tiles.isLive = true
+    panel.appear(takingKeys: false)
+    try await Task.sleep(nanoseconds: 800_000_000)
+
+    let place = try XCTUnwrap(tiles.frames[AskSession.eachUsual], "the row is somewhere files can be let go")
+    XCTAssertEqual(tiles.tile(at: CGPoint(x: place.midX, y: place.midY)), AskSession.eachUsual)
+
+    session.choose(AskSession.eachUsual.answer, for: AskSession.eachUsual.question)
+    await session.run()
+    XCTAssertEqual(ran.sorted(), ["photo.png", "sound.wav"])
+    XCTAssertNil(session.answers[.format], "it is not a format, and is not kept as one")
+  }
+
+  /// The menu is drawn again whenever what is held passes to another choice.
+  /// Its choices are worked out once, and again when what they come from changes.
+  @MainActor
+  func test_theMenusChoicesAreRemembered_untilTheFilesOrTheControlsChange() throws {
+    defer { DoThisTo.chosen = [:] }
+    let photo = try ProcessableFile(url: try Fixture.image(at: path("photo.png")))
+    let sound = try ProcessableFile(url: try Fixture.audio(at: path("sound.wav")))
+    let session = AskSession(request: AskRequest(word: .everything, over: nil), file: photo, convert: { _, _ in [] })
+
+    let tools = session.choices(for: .tool).map(\.label), formats = session.choices(for: .format).map(\.label)
+    XCTAssertGreaterThan(tools.count, 1)
+    XCTAssertEqual(session.choices(for: .tool).map(\.label), tools)
+
+    DoThisTo.chosen = [ConvertKind.image.rawValue: ["gray"]]
+    XCTAssertEqual(session.choices(for: .tool).count, 1, "the controls were changed, in the menu itself")
+
+    session.files = [sound]
+    XCTAssertNotEqual(session.choices(for: .format).map(\.label), formats, "another file in the hand")
+  }
+
   @MainActor
   func test_filesOfOneKindAreAskedAsBefore() throws {
     let photo = try ProcessableFile(url: try Fixture.image(at: path("photo.png")))

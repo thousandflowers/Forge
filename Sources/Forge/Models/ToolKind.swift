@@ -382,12 +382,13 @@ extension Tool {
   var short: String { title.count > 20 ? kind.title : title }
 
   /// What a kind of file has until somebody chooses: two rows of round
-  /// controls, the most reached for first.
+  /// controls, the most reached for first. None that fits one file and not
+  /// the next, as a part from here to there does: those are in the gallery.
   static let usual: [ConvertKind: [String]] = [
     .image: ["nobg", "gray", "crop1x1", "rotate90", "upscale2x", "round40", "blurbg", "enhance"],
-    .video: ["mute", "speed2x", "normalize", "rotate90", "crop1x1", "crop9x16", "trim0-30", "slowmo2x"],
-    .audio: ["normalize", "trim0-30", "speed1.5x", "split2", "voice", "mono", "fade2s", "nosilence"],
-    .document: ["splitpages", "rotate90", "crop1x1", "compress", "askpassword", "numbers", "images", "pages1-2"],
+    .video: ["mute", "speed2x", "normalize", "rotate90", "crop1x1", "crop9x16", "1080p", "slowmo2x"],
+    .audio: ["normalize", "speed1.5x", "split2", "voice", "mono", "fade2s", "nosilence", "wave"],
+    .document: ["splitpages", "rotate90", "crop1x1", "compress", "askpassword", "unlock", "numbers", "images"],
   ]
 
   /// How far into a sound or a film it reaches, in seconds: where a trim

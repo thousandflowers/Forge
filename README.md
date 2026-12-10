@@ -64,6 +64,10 @@ Words add up (`holiday_800px_privacy.jpg`), and the card in the corner of the sc
 - **Let a folder do it.** Whatever lands in a watched folder is converted as it arrives.
 - **Call it** from Shortcuts, from the command line, or from an assistant.
 
+<p align="center">
+  <img src="docs/screens/drag-menu.gif" alt="A photo dragged out of the Finder with Shift held: a menu opens beside the pointer with the formats it can become and what can be done to it, each with the size it would come out at. Let go on JPEG, and castle.jpg appears beside the original" width="820">
+</p>
+
 Dragging, dropping on the notch and the conversions nobody asks for are off until you turn them on in Settings. One thing is on from the start: on a Mac with a notch, a conversion shows its progress there. Settings moves that to the menu bar, or turns it off.
 
 **Forge can live in the menu bar alone.** Settings › General › Hide the Dock icon takes it out of the Dock and out of ⌘Tab at once, without quitting, and puts it back the same way. The hammer in the menu bar still opens the window, History and Settings. Started with the icon hidden, Forge opens no window: it is in the menu bar, watching its folders and hearing renames as always, and the window comes when the hammer is asked for it (on macOS 13 and 14 the window still opens at launch). With the icon hidden there is nothing in the Dock to drop on, and Forge has no menus at the top of the screen. If the hammer is out of reach behind the notch of a full menu bar, open Forge again from the Finder or Spotlight: its window comes, and the icon stays hidden. macOS shows the icon for an instant while Forge starts.

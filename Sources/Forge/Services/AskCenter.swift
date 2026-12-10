@@ -127,13 +127,27 @@ final class AskSession: ObservableObject {
 
   var isWorking: Bool { if case .working = state { return true } else { return false } }
 
+  /// Worked out once for these files and these controls. The menu asks for
+  /// each section's several times whenever it is drawn, and it is drawn
+  /// whenever what is held passes from one choice to the next: worked out
+  /// afresh, the formats were sorted a hundred times a second and the menu
+  /// came after the hand in jerks.
   func choices(for question: AskRequest.Question) -> [AskOptions.Choice] {
+    let controls = DoThisTo.chosen
+    if offered.controls != controls { offered = (controls, [:]) }
+    if let known = offered.choices[question] { return known }
     let found = AskOptions.choices(for: question, files: files)
-    guard question == .forYou else { return found }
-    return found + suggested.map { AskOptions.Choice(label: $0.name, value: .preset($0)) }
+    let all = question == .forYou ? found + suggested.map { AskOptions.Choice(label: $0.name, value: .preset($0)) } : found
+    offered.choices[question] = all
+    return all
   }
 
-  private func lookUp() { suggested = suggest?(files) ?? [] }
+  private var offered: (controls: [String: [String]], choices: [AskRequest.Question: [AskOptions.Choice]]) = ([:], [:])
+
+  private func lookUp() {
+    suggested = suggest?(files) ?? []
+    offered.choices = [:]
+  }
 
   /// The questions these files can really be asked.
   var questions: [AskRequest.Question] {
@@ -162,6 +176,8 @@ final class AskSession: ObservableObject {
   private(set) var isUsual = false
 
   func chooseEachUsual() { isUsual = true }
+  /// Where each its usual way is, for files let go on it.
+  static let eachUsual = DropTiles.Tile(question: .format, answer: .usual)
 
   /// A lone question is answered by pressing the answer.
   var answersAtOnce: Bool { questions.count == 1 && questions[0] != .privacy }
@@ -170,6 +186,7 @@ final class AskSession: ObservableObject {
 
   func choose(_ answer: AskRequest.Answer?, for question: AskRequest.Question) {
     if answer == .cut { return openTheCutter() }
+    if answer == .usual { return chooseEachUsual() }
     // Alone, it is what it was measured as; beside another answer it is not.
     promised = answers.isEmpty ? answer.flatMap { measured[$0] } : nil
     answers[question] = answer
@@ -325,7 +342,12 @@ final class AskSession: ObservableObject {
   ) async -> Weight {
     let folder = scratch.appendingPathComponent(UUID().uuidString, isDirectory: true)
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: folder) }
+    defer {
+      try? FileManager.default.removeItem(at: folder)
+      // A weighing that was under way when the menu went made the folder
+      // above it again. Gone if this was the last thing in it.
+      rmdir(scratch.path)
+    }
     let tried = given.merging([question: answer]) { _, new in new }
     let result = try? await preview(file, request.answered(with: tried), folder)
     return Weight(bytes: result?.outputSize, shape: result?.outputDimensions.map { Dimensions(width: $0.width, height: $0.height) })

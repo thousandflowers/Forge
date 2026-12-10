@@ -1035,7 +1035,7 @@ final class MediaProcessor: FileProcessor, @unchecked Sendable {
     if formatID == kAudioFormatLinearPCM {
       // Float stays float where the container takes it; AIFF does not.
       let isFloat = description.mFormatFlags & kAudioFormatFlagIsFloat != 0 && !FormatCatalog.usesBigEndianPCM(outputType)
-      settings[AVLinearPCMBitDepthKey] = isFloat ? 32 : min(sourceBits, 32)
+      settings[AVLinearPCMBitDepthKey] = isFloat ? 32 : min(SampleDepth.whole(sourceBits), 32)
       settings[AVLinearPCMIsFloatKey] = isFloat
       settings[AVLinearPCMIsBigEndianKey] = FormatCatalog.usesBigEndianPCM(outputType)
     } else if isLossy {

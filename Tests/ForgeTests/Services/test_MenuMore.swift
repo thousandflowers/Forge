@@ -43,8 +43,9 @@ final class MenuMoreTests: ToolTestCase {
     XCTAssertEqual(opened, 1)
   }
 
-  /// It used to come open all at once, under a file being held.
-  func test_itOpensByDegrees() async throws {
+  /// The rest is there at once: it came out a section at a time, and that
+  /// was not liked. It still only grows.
+  func test_itOpensAtOnce() async throws {
     try XCTSkipIf(NSScreen.main == nil, "no screen")
     try XCTSkipIf(isVirtualMac, "no display that refreshes")
     let session = try session(.everything)
@@ -58,15 +59,13 @@ final class MenuMoreTests: ToolTestCase {
       try await Task.sleep(nanoseconds: 16_000_000)
       if panel.frame.height != heights.last { heights.append(panel.frame.height) }
     }
-    XCTAssertGreaterThan(heights.count, 5, "\(heights)")
-    let total = try XCTUnwrap(heights.max()) - heights[0]
-    XCTAssertGreaterThan(total, 50)
+    XCTAssertGreaterThan(try XCTUnwrap(heights.max()) - heights[0], 50)
     XCTAssertEqual(heights, heights.sorted(), "never back")
-    XCTAssertLessThan(zip(heights, heights.dropFirst()).map { $1 - $0 }.max() ?? 0, total / 2, "\(heights)")
+    XCTAssertLessThanOrEqual(heights.count, 3, "no sizes on the way: \(heights)")
   }
 
-  /// Dropped on, it closes on where the file is, a little at a time, and stays
-  /// that size from the progress to the result.
+  /// Dropped on, it is at once the size of its result, where the file was let
+  /// go, and stays that size from the progress to the result.
   func test_itClosesOnWhereTheFileWasLetGo() async throws {
     try XCTSkipIf(NSScreen.main == nil, "no screen")
     try XCTSkipIf(isVirtualMac, "no display that refreshes")
@@ -89,23 +88,14 @@ final class MenuMoreTests: ToolTestCase {
     tiles.isLive = false
     panel.gather(at: NSPoint(x: before.midX, y: y))
     var frames: [NSRect] = [before]
-    // Looked at late, it has moved further in between: what counts is that no
-    // prompt look found it half the way on.
-    var late: Set<Int> = [], seen = Date()
     for _ in 0..<110 {
       try await Task.sleep(nanoseconds: 12_000_000)
-      let wait = Date().timeIntervalSince(seen)
-      seen = Date()
-      guard panel.frame != frames.last else { continue }
-      frames.append(panel.frame)
-      if wait > 0.03 { late.insert(frames.count - 1) }
+      if panel.frame != frames.last { frames.append(panel.frame) }
     }
-    XCTAssertGreaterThan(frames.count, 5, "\(frames.map(\.height))")
     XCTAssertEqual(frames.map(\.height), frames.map(\.height).sorted(by: >), "it only grows small")
+    XCTAssertLessThanOrEqual(frames.count, 3, "no sizes on the way: \(frames.map(\.height))")
     XCTAssertEqual(try XCTUnwrap(frames.last).height, AskView.restingHeight, accuracy: 1)
     XCTAssertEqual(try XCTUnwrap(frames.last).midY, y, accuracy: 2)
-    let steps = (1..<frames.count).filter { !late.contains($0) }.map { frames[$0 - 1].height - frames[$0].height }
-    XCTAssertLessThan(try XCTUnwrap(steps.max()), (before.height - AskView.restingHeight) / 2)
     if case .done = session.state {} else { XCTFail("\(session.state)") }
   }
 

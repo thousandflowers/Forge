@@ -48,12 +48,16 @@ enum Completeness {
   }
 
   private static func lastMarker(_ marker: UInt8, in bytes: Data, after start: Int = 0) -> Int? {
-    var index = bytes.endIndex - 2
-    while index >= bytes.startIndex + start {
-      if bytes[index] == 0xFF, bytes[index + 1] == marker { return index }
-      index -= 1
+    // Read where they lie. Asked for one at a time, the bytes of a large
+    // photograph took thirty thousandths of a second, before every one.
+    bytes.withUnsafeBytes { raw in
+      var index = raw.count - 2
+      while index >= start {
+        if raw[index] == 0xFF, raw[index + 1] == marker { return index }
+        index -= 1
+      }
+      return nil
     }
-    return nil
   }
 
   /// A PNG ends with an IEND chunk.

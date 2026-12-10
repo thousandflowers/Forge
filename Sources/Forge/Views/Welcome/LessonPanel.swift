@@ -59,6 +59,9 @@ final class LessonPanel {
     }, completionHandler: { [panel] in MainActor.assumeIsolated { panel.orderOut(nil) } })
   }
 
+  /// That file and no other, in the Finder's window that shows it.
+  func select(_ file: URL) { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+
   /// Opens it, and stays with the window that comes of that.
   func follow(_ url: URL) {
     let before = Set(Self.finderWindows().map(\.id))

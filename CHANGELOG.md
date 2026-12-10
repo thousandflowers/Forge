@@ -5,6 +5,8 @@ the commits; this is what somebody using it would notice.
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-10
+
 ### Added
 
 - **Forge updates itself.** The app looks in its releases on GitHub for a
@@ -50,7 +52,7 @@ the commits; this is what somebody using it would notice.
   shows it too: a crop dims what it cuts away, a resize sits smaller inside
   the original's size. Each choice says only what it changes, the weight or
   the size, and one heavier than the original says *↑ 3.8 MB*. The header
-  fades from one choice to the next; with Reduce Motion it changes at once.
+  changes at once from one choice to the next.
 - **Subfolders: None, Named only, All.** Every watched folder says which of
   its subfolders it hears, in its menu under Folders, and it can be changed
   while the folder is watched, for the Desktop and Downloads too. Named only
@@ -314,6 +316,43 @@ the commits; this is what somebody using it would notice.
 
 ### Fixed
 
+- **One memory warning, and a file at a time for the rest of the day.**
+  Forge converts fewer files at once while the Mac is short of memory. It
+  was told when that began and never when it ended, so it stayed at one
+  until it was quit. It goes back up now.
+- **The menu beside the pointer came after the hand in jerks.** Every time
+  what was held passed from one choice to the next, the whole list of
+  choices was worked out again, formats sorted and all. It is worked out
+  once. And the menu keeps still now: a choice lights up under what is
+  held, and nothing grows, unfolds, folds away or fades.
+- **Files of several kinds, let go on the menu.** Dragged together with the
+  key held, a photo, a sound and a PDF brought up *Each its usual way*, and
+  letting go on it did nothing: it could only be clicked. It takes them now,
+  as a format takes one file.
+- **Reading a name took half a second.** A name ending in a word Forge does
+  not know, `IMG_0001_edit.jpg`, was read by making thirty patterns again
+  for each of a few hundred guesses at what was meant. A folder of 500 such
+  files kept Forge busy for six and a half minutes; it takes under four
+  seconds now. The check for a full disk before each file is seven
+  thousandths of a second shorter as well.
+- **The first lesson's drag, with Shift held first.** The Finder adds to what
+  is selected when Shift is down before the click, so the recording renamed
+  a step earlier came along with the picture and the menu had no formats to
+  let go on. The lesson now selects the picture alone when it asks for the
+  drag.
+- A move on a disk that has no Trash, a network share or some cards, failed
+  and took what it had just made away with it. The original is deleted
+  there, as the Finder does and as Forge did before.
+- A Redo that could not finish left the row with neither Undo nor Redo and
+  the original in the Trash. What it had moved goes back, and the row can be
+  tried again.
+- A conversion from the drag menu that failed after the menu was put away
+  said nothing. It now says so on a card.
+- With shaking as the way to bring the menu up, one shake kept asking for the
+  rest of the drag: a menu closed came straight back.
+- A 20-bit lossless recording made into WAV or AIFF asked for 20-bit samples,
+  which cannot be written. It comes out at 24.
+
 - **A WebP lost everything the photo said about itself.** Camera, moment and
   place came through into a PNG or a HEIC and not into a WebP. They come
   through now, and taking the place or everything out works the same way.
@@ -392,7 +431,7 @@ the commits; this is what somebody using it would notice.
   slid or grew in: it now comes in once the panel is on the screen. Out of the
   notch it also waits for the work shown there, which it used to cover before
   its hammer had been seen. And over a choice in the drag menu, the picture
-  now fades with the line under the name instead of jumping.
+  now changes with the line under the name, not after it.
 - **The menu brought up while dragging did not always go**. Dropped on the
   menu, Esc did nothing, because the app the file came from took the keyboard
   back as its drag ended; the menu now takes it again. And a click elsewhere

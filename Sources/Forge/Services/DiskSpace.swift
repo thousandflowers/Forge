@@ -21,20 +21,23 @@ enum DiskSpace {
   static let margin: Int64 = 16 << 20
 
   /// Bytes free on the volume holding `folder`, or nil where it cannot be told.
+  /// Exact below the margin, where it is said to somebody; no less than what
+  /// is plainly free above it.
   static func free(at folder: URL) -> Int64? {
     var existing = folder
     while !FileManager.default.fileExists(atPath: existing.path), existing.pathComponents.count > 1 {
       existing = existing.deletingLastPathComponent()
     }
-    guard let values = try? existing.resourceValues(forKeys: [
-      .volumeAvailableCapacityKey, .volumeAvailableCapacityForImportantUsageKey, .volumeTotalCapacityKey,
-    ]) else { return nil }
+    guard let values = try? existing.resourceValues(forKeys: [.volumeAvailableCapacityKey, .volumeTotalCapacityKey]) else { return nil }
     // A disk that does not say how big it is does not say how full it is
     // either: some network disks answer nought to both, and nought free was
     // taken at its word, so nothing could be converted onto them at all.
     guard let total = values.volumeTotalCapacity, total > 0 else { return nil }
     let plain = values.volumeAvailableCapacity.map(Int64.init)
-    let important = values.volumeAvailableCapacityForImportantUsage
+    // Room enough as it is: what macOS could free on demand is not asked.
+    // That answer takes seven thousandths of a second, before every file.
+    if let plain, plain >= margin { return plain }
+    let important = (try? existing.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage
     // The larger of the two: "important" counts space macOS would free on
     // demand, and is missing or zero on some disk images.
     return [plain, important].compactMap { $0 }.max()

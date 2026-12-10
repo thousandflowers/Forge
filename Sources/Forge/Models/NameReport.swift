@@ -196,9 +196,10 @@ struct NameReport: Hashable, Sendable {
     func note(_ verdict: WordNote.Verdict, _ read: NameTokens.Read = .init()) -> (WordNote, NameTokens.Read) {
       (WordNote(word: piece, verdict: verdict), read)
     }
-    let kind = type.flatMap(ConvertKind.init(fileType:))
     func only(_ takes: (ConvertKind) -> Bool) -> WordNote.Verdict? {
-      guard let kind, !takes(kind) else { return nil }
+      // Asked only for a word that is one: every slip of a word nobody knows
+      // comes through here, and finding the kind was most of reading a name.
+      guard let kind = type.flatMap(ConvertKind.init(fileType:)), !takes(kind) else { return nil }
       return .notForThis(ConvertKind.allCases.filter(takes))
     }
     if let read = NameTokens.word(piece, for: type) {
